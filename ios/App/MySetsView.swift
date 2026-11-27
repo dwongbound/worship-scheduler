@@ -45,14 +45,14 @@ struct MySetsView: View {
         }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $coverFor) { seat in
+        .sheet(item: $coverFor) { seat in Group {
           RequestCoverSheet(seat: seat) { reason in
             await act(seat, .requestSwap, reason: reason)
           }
-        }
-        .sheet(item: $swapFor) { seat in
+        }.backdropFocus() }
+        .sheet(item: $swapFor) { seat in Group {
           SwapPickerSheet(seat: seat) { await load() }
-        }
+        }.backdropFocus() }
         .confirmationDialog(
           "Take this set?",
           isPresented: Binding(get: { takeCover != nil }, set: { if !$0 { takeCover = nil } }),

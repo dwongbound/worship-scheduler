@@ -94,12 +94,12 @@ struct AccountView: View {
       .listStyle(.insetGrouped)
       .twList()
       .pageHeader("Account") { EmptyView() }
-      .sheet(isPresented: $deleting) {
+      .sheet(isPresented: $deleting) { Group {
         DeleteAccountView()
-      }
-      .sheet(isPresented: $joining) {
+      }.backdropFocus() }
+      .sheet(isPresented: $joining) { Group {
         JoinAnotherOrgSheet { joinedName = $0 }
-      }
+      }.backdropFocus() }
     }
   }
 }

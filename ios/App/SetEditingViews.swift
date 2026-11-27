@@ -150,7 +150,7 @@ struct RosterEditorSheet: View {
         Button("Discard changes", role: .destructive) { dismiss() }
       }
       .interactiveDismissDisabled(!diff.isEmpty || saving)
-      .sheet(item: $picking) { pick in
+      .sheet(item: $picking) { pick in Group {
         CandidatePicker(
           role: pick.role,
           candidates: RosterEditing.candidates(
@@ -162,7 +162,7 @@ struct RosterEditorSheet: View {
         ) { candidate in
           choose(candidate, for: pick)
         }
-      }
+      }.backdropFocus() }
       .task {
         if seats.isEmpty { seats = RosterEditing.seats(of: set) }
         if users == nil { await load() }

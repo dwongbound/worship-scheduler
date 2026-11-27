@@ -102,6 +102,21 @@ struct MainTabView: View {
           barHeight = max(barHeight, h)
         }
     }
+    // Anything popped up over the app (a sheet, a drawer, the + menu) takes
+    // the focus: everything behind it softens and dims.
+    .blur(radius: model.backdropFocused ? 6 : 0)
+    .overlay {
+      if model.backdropFocused {
+        Color.black.opacity(0.12).ignoresSafeArea().allowsHitTesting(false)
+      }
+    }
+    .animation(.easeOut(duration: 0.25), value: model.backdropFocused)
+    // The + menu's options, drawn above the softened page (see AddMenuButton).
+    .overlay {
+      if let menu = model.addMenu {
+        AddMenuOverlay(options: menu, bottomInset: barHeight)
+      }
+    }
     // The web's page color behind everything, the clock's strip included.
     .background(Color.twPage.ignoresSafeArea())
   }

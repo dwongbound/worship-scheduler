@@ -24,7 +24,6 @@ struct AvailabilityView: View {
   @State private var taps = 0
   @State private var adding = false
   @State private var importingFrom: ApiAvailabilityRequest?
-  @State private var addMenuOpen = false
   @State private var submitting: ApiAvailabilityRequest?
   @State private var busyRequest: String?
   /// The day whose drawer is open.
@@ -49,7 +48,6 @@ struct AvailabilityView: View {
         .pageHeader("Unavailabilities") {
           if !model.readOnly {
             AddMenuButton(
-              open: $addMenuOpen,
               options: [
                 .init(title: "Add manually", systemImage: "square.and.pencil") { adding = true },
               ] + (importRequest.map { request in
@@ -61,13 +59,13 @@ struct AvailabilityView: View {
         }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $importingFrom) { request in
+        .sheet(item: $importingFrom) { request in Group {
           GoogleImportView(request: request) { await load() }
-        }
-        .sheet(isPresented: $adding) {
+        }.backdropFocus() }
+        .sheet(isPresented: $adding) { Group {
           AddBlockSheet { await write($0) }
-        }
-        .sheet(item: $openDay) { day in
+        }.backdropFocus() }
+        .sheet(item: $openDay) { day in Group {
           DayDrawer(
             date: day.date,
             blocks: Availability.dayDetails(data.entries, on: day.ymd, calendar: calendar),
@@ -79,8 +77,8 @@ struct AvailabilityView: View {
               await write { try await model.api.addTimed(date: day.ymd, startMinute: start, endMinute: end) }
             }
           )
-        }
-        .sheet(item: $submitting) { request in
+        }.backdropFocus() }
+        .sheet(item: $submitting) { request in Group {
           SubmitAvailabilitySheet(
             request: request,
             blocked: Availability.blockedDays(data.entries, from: request.startDate, to: request.endDate, calendar: calendar),
@@ -88,7 +86,7 @@ struct AvailabilityView: View {
           ) { note in
             await toggle(request, note: note)
           }
-        }
+        }.backdropFocus() }
         .alert("Couldn't save that", isPresented: Binding(
           get: { actionError != nil },
           set: { if !$0 { actionError = nil } }

@@ -151,9 +151,9 @@ struct PracticeRow: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityHint("Shows who on the roster is free for this practice")
-    .sheet(isPresented: $showing) {
+    .sheet(isPresented: $showing) { Group {
       PracticeFreeView(setId: setId, practice: practice)
-    }
+    }.backdropFocus() }
   }
 }
 
@@ -280,9 +280,9 @@ struct AddToCalendarButton: View {
     } label: {
       Label("Add to Calendar", systemImage: "calendar.badge.plus")
     }
-    .sheet(item: $showing) { draft in
+    .sheet(item: $showing) { draft in Group {
       EventEditor(draft: draft).ignoresSafeArea()
-    }
+    }.backdropFocus() }
   }
 }
 

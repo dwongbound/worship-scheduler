@@ -121,6 +121,12 @@ final class AppModel {
 
   /// How many pushed screens are showing; tab swipes are off while any is.
   var tabSwipePauses = 0
+  /// How many pop-ups (sheets, drawers) are up; while any is, the page
+  /// behind them softens. See `.backdropFocus()`.
+  var focusedPopups = 0
+  /// The + menu's options while it's open, drawn over the page by MainTabView.
+  var addMenu: [AddMenuButton.Option]?
+  var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
   /// The tab bar's thin, icons-only look while the page scrolls down.
   var tabBarCompact = false
   /// Follows any list's scroll: down shrinks the bar, up or the top grows it.
