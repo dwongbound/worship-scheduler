@@ -19,6 +19,8 @@ extension Color {
   static let twBorder = Color(light: 0xD9E0E4, dark: 0x374151)
   /// Raised control inside a card (chips, fields): a cool gray-100 / gray-700.
   static let twFill = Color(light: 0xEDF1F3, dark: 0x374151)
+  /// The web's admin accent: amber-600 / amber-400 (components/Navbar.tsx).
+  static let twAdmin = Color(light: 0xD97706, dark: 0xFBBF24)
   /// Teal tint behind a selected item: indigo-50 / indigo-900 at the web.
   static let twAccentSoft = Color(light: 0xDCEEF2, dark: 0x2B4C56)
 
