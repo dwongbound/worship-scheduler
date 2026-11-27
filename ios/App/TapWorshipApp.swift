@@ -220,7 +220,7 @@ struct MainTabView: View {
       case .calendar: AppTabBar.Item(tab: tab, title: "Calendar", systemImage: "calendar", badge: 0)
       case .mySets: AppTabBar.Item(tab: tab, title: "My Sets", systemImage: "music.note.list", badge: model.swapBadge)
       case .availability: AppTabBar.Item(tab: tab, title: "Unavailabilities", systemImage: "calendar.badge.clock", badge: model.availabilityBadge)
-      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "checkmark.seal", badge: model.pendingApprovals)
+      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "shield.lefthalf.filled", badge: model.pendingApprovals)
       case .account: AppTabBar.Item(tab: tab, title: "Account", systemImage: "person.crop.circle", badge: 0)
       }
     }
