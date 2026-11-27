@@ -194,9 +194,9 @@ struct ProfileView: View {
     } message: {
       Text("New sets won't be added either way.")
     }
-    .sheet(isPresented: $changingPassword) {
+    .sheet(isPresented: $changingPassword) { Group {
       ChangePasswordSheet(profile: me)
-    }
+    }.backdropFocus() }
   }
 
   private func load() async {

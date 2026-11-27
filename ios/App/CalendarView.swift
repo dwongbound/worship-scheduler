@@ -65,9 +65,9 @@ struct CalendarView: View {
           HeaderIconButton(label: "New set", systemImage: "plus") { creatingSet = true }
         }
       }
-      .sheet(isPresented: $creatingSet) {
+      .sheet(isPresented: $creatingSet) { Group {
         NewSetSheet(day: SetCalendar.date(ymd: selected, calendar: calendar) ?? Date(), created: load)
-      }
+      }.backdropFocus() }
       .navigationDestination(for: SetLink.self) { link in
         SetDetailView(set: allSets.first { $0.id == link.id }, reload: load)
           .pausesTabSwipe()
@@ -441,9 +441,9 @@ struct SetDetailView: View {
           AddToCalendarButton { CalendarEventDraft(set: set) }
         }
       }
-      .sheet(isPresented: $editingSetlist) { SetlistEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $editingRoster) { RosterEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $addingPractice) { AddPracticeSheet(set: set, saved: reload) }
+      .sheet(isPresented: $editingSetlist) { Group { SetlistEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $editingRoster) { Group { RosterEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $addingPractice) { Group { AddPracticeSheet(set: set, saved: reload) }.backdropFocus() }
       .confirmationDialog(
         "Cancel this practice?",
         isPresented: Binding(get: { deletingPractice != nil }, set: { if !$0 { deletingPractice = nil } }),

@@ -124,6 +124,12 @@ final class AppModel {
   /// side, so a set left open in My Sets used to switch swiping off on
   /// Calendar and everywhere else too (Dylan 2026-12-11).
   var tabSwipePauses: [AppTab: Int] = [:]
+  /// How many pop-ups (sheets, drawers) are up; while any is, the page
+  /// behind them softens. See `.backdropFocus()`.
+  var focusedPopups = 0
+  /// The + menu's options while it's open, drawn over the page by MainTabView.
+  var addMenu: [AddMenuButton.Option]?
+  var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
   /// The tab bar's thin, icons-only look while the page scrolls down.
   var tabBarCompact = false
   /// Follows any list's scroll: down shrinks the bar, up or the top grows it.
