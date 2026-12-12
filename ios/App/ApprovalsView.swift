@@ -301,33 +301,9 @@ private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    // The org switcher gets its own line above the Approvals · Team switch:
-    // squeezed beside it, a church's name was cut to "Grace…".
-    VStack(alignment: .leading, spacing: 10) {
-      if let orgs = model.adminOrgs, orgs.count > 1 {
-        Menu {
-          Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
-            ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
-          }
-        } label: {
-          // A filled teal pill with the org's name, so it reads as a button
-          // that switches orgs (Dylan 2026-12-11).
-          HStack(spacing: 6) {
-            Image(systemName: "building.2.fill")
-            Text(model.adminOrg?.orgName ?? "Org")
-              .lineLimit(1)
-              .truncationMode(.tail)
-            Image(systemName: "chevron.up.chevron.down")
-              .font(.caption.weight(.bold))
-          }
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.white)
-          .padding(.horizontal, 14)
-          .frame(height: 36)
-          .background(Capsule().fill(Color.accentColor))
-        }
-        .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
-      }
+    // One row (Dylan 2026-12-11): the switch takes what's left after the
+    // org pill, which keeps its icon and chevrons and shortens the name.
+    HStack(spacing: 10) {
       Picker("Section", selection: Binding(
         get: { model.adminSection },
         set: { section in withAnimation(.smooth(duration: 0.3)) { model.adminSection = section } }
@@ -338,8 +314,34 @@ private struct AdminHeader: View {
         }
       }
       .pickerStyle(.segmented)
+      .frame(minWidth: 0, maxWidth: .infinity)
+      .layoutPriority(1)
+
+      if let orgs = model.adminOrgs, orgs.count > 1 {
+        Menu {
+          Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
+            ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
+          }
+        } label: {
+          // A filled teal pill, so it reads as a button that switches orgs.
+          HStack(spacing: 5) {
+            Image(systemName: "building.2.fill")
+            Text(model.adminOrg?.orgName ?? "Org")
+              .lineLimit(1)
+              .truncationMode(.tail)
+            Image(systemName: "chevron.up.chevron.down")
+              .font(.caption.weight(.bold))
+          }
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 12)
+          .frame(width: 140, height: 44)
+          .background(Capsule().fill(Color.accentColor))
+        }
+        .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
+      }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity)
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
   }
