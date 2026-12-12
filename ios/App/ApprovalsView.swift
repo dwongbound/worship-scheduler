@@ -320,10 +320,23 @@ private struct AdminHeader: View {
             ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
           }
         } label: {
-          Label(model.adminOrg?.orgName ?? "Org", systemImage: "building.2")
-            .labelStyle(.iconOnly)
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(Color(.tertiarySystemFill)))
+          // A filled teal pill with the org's name, so it reads as a button
+          // that switches orgs; a grey icon alone was too easy to miss
+          // (Dylan 2026-12-11).
+          HStack(spacing: 6) {
+            Image(systemName: "building.2.fill")
+            Text(model.adminOrg?.orgName ?? "Org")
+              .lineLimit(1)
+              .truncationMode(.tail)
+            Image(systemName: "chevron.up.chevron.down")
+              .font(.caption.weight(.bold))
+          }
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 12)
+          .frame(height: 36)
+          .frame(maxWidth: 130)
+          .background(Capsule().fill(Color.accentColor))
         }
         .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
       }
