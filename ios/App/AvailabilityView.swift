@@ -327,11 +327,12 @@ struct AvailabilityView: View {
         }
         .accessibilityElement(children: .combine)
         .swipeActions(edge: .trailing) {
-          if !model.readOnly {
-            Button("Delete", role: .destructive) { delete(rule) }
-          }
+          // Offered in the read-only preview too: the row owns the swipe either
+          // way, and there the refused write says why and the row comes back.
+          Button("Remove", role: .destructive) { delete(rule) }
+            .tint(.red)
         }
-        .ownsSideSwipe(!model.readOnly)
+        .ownsSideSwipe()
       }
     } header: {
       Text("Every week")
@@ -362,11 +363,12 @@ struct AvailabilityView: View {
           }
           .accessibilityElement(children: .combine)
           .swipeActions(edge: .trailing) {
-            if !model.readOnly {
-              Button("Delete", role: .destructive) { delete(block) }
-            }
+            // Offered in the read-only preview too: the row owns the swipe either
+            // way, and there the refused write says why and the row comes back.
+            Button("Remove", role: .destructive) { delete(block) }
+              .tint(.red)
           }
-          .ownsSideSwipe(!model.readOnly)
+          .ownsSideSwipe()
         }
       }
     }
