@@ -271,14 +271,22 @@ struct CalendarSetRow: View {
     let status = SetCalendar.status(set)
     HStack(alignment: .top, spacing: 12) {
       // The time, where My Sets has the date: the day is already chosen.
+      // On a 24-hour phone there is no AM/PM: leave that line out, or its
+      // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
+      let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
       VStack(spacing: 0) {
         Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
           .font(TW.headline)
           .monospacedDigit()
-        Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter))
-          .font(TW.caption2.weight(.bold))
-          .foregroundStyle(Color.accentColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        if !amPM.isEmpty {
+          Text(amPM)
+            .font(TW.caption2.weight(.bold))
+            .foregroundStyle(Color.accentColor)
+        }
       }
+      .padding(.horizontal, 4)
       .frame(width: 52, height: 52)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
