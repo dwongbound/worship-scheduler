@@ -47,8 +47,13 @@ struct SwapProposalRow: View {
       VStack(alignment: .leading, spacing: 4) {
         Text("\(proposal.requestedBy.name) wants to swap \(RoleLabels.label(for: proposal.role))")
           .font(TW.headline)
-        LabeledContent("You give up", value: when(proposal.giveUp))
-        LabeledContent("You take", value: when(proposal.receive))
+        SwapTradeCard(
+          giveUp: .init(date: proposal.giveUp.startsAt, label: proposal.giveUp.label),
+          take: .init(date: proposal.receive.startsAt, label: proposal.receive.label),
+          role: RoleLabels.label(for: proposal.role),
+          with: proposal.requestedBy.name
+        )
+        .padding(.vertical, 2)
         if let reason = proposal.reason, !reason.isEmpty {
           Text("“\(reason)”")
             .font(TW.footnote)
@@ -61,10 +66,6 @@ struct SwapProposalRow: View {
       AnswerButtons(yes: "Accept", no: "Decline", busy: busy, onYes: { answer(.accept) }, onNo: { answer(.reject) })
     }
     .padding(.vertical, 4)
-  }
-
-  private func when(_ set: SwapSetRef) -> String {
-    "\(set.startsAt.formatted(.dateTime.weekday(.abbreviated).month().day())) · \(set.label ?? "Set")"
   }
 }
 
@@ -265,6 +266,96 @@ struct SwapWarningLabel: View {
   }
 }
 
+/// A warning as a soft tinted banner in its severity's colour.
+struct SwapWarningBanner: View {
+  let warning: Swaps.Warning
+
+  var body: some View {
+    SwapWarningLabel(warning: warning)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 12)
+      .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .padding(.bottom, 6)
+  }
+
+  private var tint: Color {
+    switch warning.severity {
+    case .fact: .red
+    case .intention: .orange
+    case .note: .gray
+    }
+  }
+}
+
+/// A swap as a picture instead of a table: the set I give up on top, the set
+/// I take below, each with its date tile, joined by a swap arrow, then who
+/// it's with (Dylan 2026-12-11: the label/value rows felt "too tabulated").
+struct SwapTradeCard: View {
+  struct Side {
+    let date: Date
+    let label: String?
+  }
+
+  let giveUp: Side
+  let take: Side
+  /// The role being traded, in words ("Electric Guitar").
+  let role: String
+  /// The other person's name.
+  let with: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      side(giveUp, caption: "You give up", tint: .red)
+      // The arrow sits on a hairline between the two sets, under the tiles.
+      HStack(spacing: 10) {
+        Image(systemName: "arrow.up.arrow.down")
+          .font(.footnote.weight(.bold))
+          .foregroundStyle(Color.accentColor)
+          .frame(width: 28, height: 28)
+          .background(Circle().fill(Color.twAccentSoft))
+          .frame(width: 52)
+        Rectangle().fill(Color.twBorder).frame(height: 1)
+      }
+      .padding(.vertical, 6)
+      .accessibilityHidden(true)
+      side(take, caption: "You take", tint: .green)
+      HStack(spacing: 8) {
+        Image(systemName: "person.2.fill")
+          .font(.footnote)
+          .foregroundStyle(Color.accentColor)
+        Text("With \(with)")
+          .font(TW.subheadline.weight(.semibold))
+        Spacer(minLength: 8)
+        RoleChip(text: role)
+      }
+      .padding(.top, 12)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// One set in the trade: date tile, a small coloured caption, the set's
+  /// name and its time.
+  private func side(_ side: Side, caption: String, tint: Color) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      DateTile(date: side.date)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(caption)
+          .font(TW.caption2.weight(.bold))
+          .textCase(.uppercase)
+          .foregroundStyle(tint)
+        Text(side.label ?? "Set")
+          .font(TW.headline)
+          .lineLimit(2)
+        Text(side.date.formatted(date: .omitted, time: .shortened))
+          .font(TW.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+    }
+  }
+}
+
 /// The last look before a swap request goes out.
 struct SwapConfirmView: View {
   let seat: ApiMyAssignment
@@ -279,14 +370,21 @@ struct SwapConfirmView: View {
   var body: some View {
     Form { Group {
       Section {
-        LabeledContent("You give up", value: when(seat.set.startsAt, seat.set.label))
-        LabeledContent("You take", value: when(candidate.set.startsAt, candidate.set.label))
-        LabeledContent("With", value: candidate.counterparty.name)
+        SwapTradeCard(
+          giveUp: .init(date: seat.set.startsAt, label: seat.set.label),
+          take: .init(date: candidate.set.startsAt, label: candidate.set.label),
+          role: RoleLabels.label(for: seat.role),
+          with: candidate.counterparty.name
+        )
+        .padding(.vertical, 6)
       }
       let warnings = Swaps.warnings(for: candidate)
       if !warnings.isEmpty {
+        // Each warning is its own tinted banner, not another table row.
         Section("Before you send") {
-          ForEach(warnings) { SwapWarningLabel(warning: $0) }
+          ForEach(warnings) { SwapWarningBanner(warning: $0) }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
       }
       Section {
@@ -322,10 +420,6 @@ struct SwapConfirmView: View {
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(sending)
     .interactiveDismissDisabled(sending)
-  }
-
-  private func when(_ date: Date, _ label: String?) -> String {
-    "\(date.formatted(.dateTime.weekday(.abbreviated).month().day())) · \(label ?? "Set")"
   }
 
   private func send() {
