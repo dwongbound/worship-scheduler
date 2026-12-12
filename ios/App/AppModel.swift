@@ -119,8 +119,17 @@ final class AppModel {
   /// A read-only preview of production: screens hide what would write.
   var readOnly: Bool { api.readOnly }
 
-  /// How many pushed screens are showing; tab swipes are off while any is.
-  var tabSwipePauses = 0
+  /// How many pushed screens are showing in each tab. Tab swipes are off
+  /// only while the tab on screen has one: every tab stays loaded side by
+  /// side, so a set left open in My Sets used to switch swiping off on
+  /// Calendar and everywhere else too (Dylan 2026-12-11).
+  var tabSwipePauses: [AppTab: Int] = [:]
+  /// How many pop-ups (sheets, drawers) are up; while any is, the page
+  /// behind them softens. See `.backdropFocus()`.
+  var focusedPopups = 0
+  /// The + menu's options while it's open, drawn over the page by MainTabView.
+  var addMenu: [AddMenuButton.Option]?
+  var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
   /// The tab bar's thin, icons-only look while the page scrolls down.
   var tabBarCompact = false
   /// Follows any list's scroll: down shrinks the bar, up or the top grows it.
@@ -151,7 +160,7 @@ final class AppModel {
         && point.y >= $0.frame.minY - 12 && point.y <= $0.frame.maxY + 12
     }
   }
-  var tabSwipePaused: Bool { tabSwipePauses > 0 }
+  func tabSwipePaused(on tab: AppTab) -> Bool { (tabSwipePauses[tab] ?? 0) > 0 }
 
   private(set) var adminOrgs: [ApiMyOrg]?
   /// Which org the admin tabs are looking at. Shared, so switching on one

@@ -301,6 +301,8 @@ private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
+    // One row (Dylan 2026-12-11): the switch takes what's left after the
+    // org pill, which keeps its icon and chevrons and shortens the name.
     HStack(spacing: 10) {
       Picker("Section", selection: Binding(
         get: { model.adminSection },
@@ -312,7 +314,8 @@ private struct AdminHeader: View {
         }
       }
       .pickerStyle(.segmented)
-      .frame(maxWidth: 280)
+      .frame(minWidth: 0, maxWidth: .infinity)
+      .layoutPriority(1)
 
       if let orgs = model.adminOrgs, orgs.count > 1 {
         Menu {
@@ -320,10 +323,20 @@ private struct AdminHeader: View {
             ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
           }
         } label: {
-          Label(model.adminOrg?.orgName ?? "Org", systemImage: "building.2")
-            .labelStyle(.iconOnly)
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(Color(.tertiarySystemFill)))
+          // A filled teal pill, so it reads as a button that switches orgs.
+          HStack(spacing: 5) {
+            Image(systemName: "building.2.fill")
+            Text(model.adminOrg?.orgName ?? "Org")
+              .lineLimit(1)
+              .truncationMode(.tail)
+            Image(systemName: "chevron.up.chevron.down")
+              .font(.caption.weight(.bold))
+          }
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 12)
+          .frame(width: 140, height: 44)
+          .background(Capsule().fill(Color.accentColor))
         }
         .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
       }

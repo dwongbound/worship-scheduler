@@ -11,24 +11,29 @@ struct OpenCoverRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("\(cover.user.name) needs cover on \(RoleLabels.label(for: cover.role))")
-          .font(TW.headline)
-        Text(cover.set.startsAt, format: .dateTime.weekday(.wide).month().day())
-          .font(TW.subheadline)
-        Text("\(cover.set.startsAt.formatted(date: .omitted, time: .shortened)) · \(cover.set.label ?? "Set")")
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-        if let org = cover.set.org?.name {
-          Text(org).font(TW.footnote).foregroundStyle(.secondary)
-        }
-        if let reason = cover.reason, !reason.isEmpty {
-          Text("“\(reason)”")
-            .font(TW.footnote)
+      // Date tile, set, then who and which role as chips: the same picture
+      // a swap gets, instead of a sentence to read (Dylan 2026-12-11).
+      HStack(alignment: .top, spacing: 12) {
+        DateTile(date: cover.set.startsAt)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(cover.set.label ?? "Set")
+            .font(TW.headline)
+          Text([cover.set.startsAt.formatted(date: .omitted, time: .shortened), cover.set.org?.name].compactMap { $0 }.joined(separator: " · "))
+            .font(TW.subheadline)
             .foregroundStyle(.secondary)
+          FlowLayout(spacing: 6) {
+            TeamPill(text: "For \(cover.user.name)")
+            RoleChip(text: RoleLabels.label(for: cover.role))
+          }
+          if let reason = cover.reason, !reason.isEmpty {
+            Text("“\(reason)”")
+              .font(TW.footnote)
+              .foregroundStyle(.secondary)
+          }
         }
       }
       .accessibilityElement(children: .combine)
+      .accessibilityLabel("\(cover.user.name) needs cover on \(RoleLabels.label(for: cover.role)), \(cover.set.label ?? "Set"), \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))")
 
       AnswerButtons(yes: "Take it", no: "Not me", busy: busy, onYes: take, onNo: decline)
     }
@@ -47,8 +52,15 @@ struct SwapProposalRow: View {
       VStack(alignment: .leading, spacing: 4) {
         Text("\(proposal.requestedBy.name) wants to swap \(RoleLabels.label(for: proposal.role))")
           .font(TW.headline)
-        LabeledContent("You give up", value: when(proposal.giveUp))
-        LabeledContent("You take", value: when(proposal.receive))
+        SwapTradeCard(
+          giveUp: .init(date: proposal.giveUp.startsAt, label: proposal.giveUp.label),
+          take: .init(date: proposal.receive.startsAt, label: proposal.receive.label),
+          role: RoleLabels.label(for: proposal.role),
+          with: proposal.requestedBy.name,
+          // The headline above already names them and the role.
+          showsWith: false
+        )
+        .padding(.vertical, 2)
         if let reason = proposal.reason, !reason.isEmpty {
           Text("“\(reason)”")
             .font(TW.footnote)
@@ -61,10 +73,6 @@ struct SwapProposalRow: View {
       AnswerButtons(yes: "Accept", no: "Decline", busy: busy, onYes: { answer(.accept) }, onNo: { answer(.reject) })
     }
     .padding(.vertical, 4)
-  }
-
-  private func when(_ set: SwapSetRef) -> String {
-    "\(set.startsAt.formatted(.dateTime.weekday(.abbreviated).month().day())) · \(set.label ?? "Set")"
   }
 }
 
@@ -184,7 +192,7 @@ struct SwapPickerSheet: View {
               .task { await load(reset: false) }
             }
           } header: {
-            Text("Your \(seat.set.startsAt.formatted(.dateTime.weekday(.abbreviated).month().day())) set for…")
+            Text("Trade your \(seat.set.startsAt.formatted(.dateTime.month().day())) for")
           }
         }
 .listRowBackground(Color.twCard)
@@ -220,16 +228,19 @@ struct SwapCandidateRow: View {
   let candidate: ApiSwapCandidate
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(candidate.set.startsAt, format: .dateTime.weekday(.wide).month().day())
-        .font(TW.headline)
-      Text("\(candidate.set.startsAt.formatted(date: .omitted, time: .shortened)) · \(candidate.set.label ?? "Set")")
-        .font(TW.subheadline)
-      Text("With \(candidate.counterparty.name)")
-        .font(TW.subheadline)
-        .foregroundStyle(.secondary)
-      ForEach(Swaps.warnings(for: candidate)) { warning in
-        SwapWarningLabel(warning: warning)
+    // Same shape as a My Sets row: the date tile, the set's name, then the
+    // time and who it's with on one quiet line; warnings underneath.
+    HStack(alignment: .top, spacing: 12) {
+      DateTile(date: candidate.set.startsAt)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(candidate.set.label ?? "Set")
+          .font(TW.headline)
+        Text("\(candidate.set.startsAt.formatted(date: .omitted, time: .shortened)) · with \(candidate.counterparty.name)")
+          .font(TW.subheadline)
+          .foregroundStyle(.secondary)
+        ForEach(Swaps.warnings(for: candidate)) { warning in
+          SwapWarningLabel(warning: warning)
+        }
       }
     }
     .padding(.vertical, 4)
@@ -265,6 +276,100 @@ struct SwapWarningLabel: View {
   }
 }
 
+/// A warning as a soft tinted banner in its severity's colour.
+struct SwapWarningBanner: View {
+  let warning: Swaps.Warning
+
+  var body: some View {
+    SwapWarningLabel(warning: warning)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 12)
+      .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .padding(.bottom, 6)
+  }
+
+  private var tint: Color {
+    switch warning.severity {
+    case .fact: .red
+    case .intention: .orange
+    case .note: .gray
+    }
+  }
+}
+
+/// A swap as a picture instead of a table: the set I give up on top, the set
+/// I take below, each with its date tile, joined by a swap arrow, then who
+/// it's with (Dylan 2026-12-11: the label/value rows felt "too tabulated").
+struct SwapTradeCard: View {
+  struct Side {
+    let date: Date
+    let label: String?
+  }
+
+  let giveUp: Side
+  let take: Side
+  /// The role being traded, in words ("Electric Guitar").
+  let role: String
+  /// The other person's name.
+  let with: String
+  /// The "With … · role" line, left off where a headline already says it.
+  var showsWith = true
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      side(giveUp, caption: "You give", tint: .secondary)
+      // The arrow sits on a hairline between the two sets, under the tiles.
+      HStack(spacing: 10) {
+        Image(systemName: "arrow.up.arrow.down")
+          .font(.footnote.weight(.bold))
+          .foregroundStyle(Color.accentColor)
+          .frame(width: 28, height: 28)
+          .background(Circle().fill(Color.twAccentSoft))
+          .frame(width: 52)
+        Rectangle().fill(Color.twBorder).frame(height: 1)
+      }
+      .padding(.vertical, 6)
+      .accessibilityHidden(true)
+      side(take, caption: "You get", tint: .accentColor)
+      if showsWith {
+      HStack(spacing: 8) {
+        Image(systemName: "person.2.fill")
+          .font(.footnote)
+          .foregroundStyle(Color.accentColor)
+        Text("With \(with)")
+          .font(TW.subheadline.weight(.semibold))
+        Spacer(minLength: 8)
+        RoleChip(text: role)
+      }
+      .padding(.top, 12)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// One set in the trade: date tile, a small coloured caption, the set's
+  /// name and its time.
+  private func side(_ side: Side, caption: String, tint: Color) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      DateTile(date: side.date)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(caption)
+          .font(TW.caption2.weight(.bold))
+          .textCase(.uppercase)
+          .foregroundStyle(tint)
+        Text(side.label ?? "Set")
+          .font(TW.headline)
+          .lineLimit(2)
+        Text(side.date.formatted(date: .omitted, time: .shortened))
+          .font(TW.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+    }
+  }
+}
+
 /// The last look before a swap request goes out.
 struct SwapConfirmView: View {
   let seat: ApiMyAssignment
@@ -279,14 +384,21 @@ struct SwapConfirmView: View {
   var body: some View {
     Form { Group {
       Section {
-        LabeledContent("You give up", value: when(seat.set.startsAt, seat.set.label))
-        LabeledContent("You take", value: when(candidate.set.startsAt, candidate.set.label))
-        LabeledContent("With", value: candidate.counterparty.name)
+        SwapTradeCard(
+          giveUp: .init(date: seat.set.startsAt, label: seat.set.label),
+          take: .init(date: candidate.set.startsAt, label: candidate.set.label),
+          role: RoleLabels.label(for: seat.role),
+          with: candidate.counterparty.name
+        )
+        .padding(.vertical, 6)
       }
       let warnings = Swaps.warnings(for: candidate)
       if !warnings.isEmpty {
+        // Each warning is its own tinted banner, not another table row.
         Section("Before you send") {
-          ForEach(warnings) { SwapWarningLabel(warning: $0) }
+          ForEach(warnings) { SwapWarningBanner(warning: $0) }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
       }
       Section {
@@ -322,10 +434,6 @@ struct SwapConfirmView: View {
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(sending)
     .interactiveDismissDisabled(sending)
-  }
-
-  private func when(_ date: Date, _ label: String?) -> String {
-    "\(date.formatted(.dateTime.weekday(.abbreviated).month().day())) · \(label ?? "Set")"
   }
 
   private func send() {

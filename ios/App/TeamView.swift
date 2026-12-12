@@ -127,8 +127,8 @@ struct MemberRow: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 6) {
         Text(user.name).font(TW.body.weight(.medium))
-        if user.isAdmin { MemberTag("Admin", tint: .indigo) }
-        if user.isMD { MemberTag("MD", tint: .purple) }
+        if user.isAdmin { MemberTag("Admin", tint: .twAdmin) }
+        if user.isMD { MemberTag("MD", tint: .accentColor) }
         if membership?.active == false { MemberTag("Inactive", tint: .gray) }
       }
       if let membership {
@@ -215,8 +215,9 @@ struct MemberDetailView: View {
 
         Section {
           Toggle("Org admin", isOn: binding(user.isAdmin) { MemberPatch(isAdmin: $0) } apply: { $0.with(isAdmin: $1) })
-            .disabled(isMe)
+            .disabled(isMe || model.readOnly)
           Toggle("Musical director", isOn: binding(user.isMD) { MemberPatch(isMD: $0) } apply: { $0.with(isMD: $1) })
+            .disabled(model.readOnly)
         } footer: {
           if isMe { Text("You can't change your own admin access.") }
         }
@@ -236,7 +237,9 @@ struct MemberDetailView: View {
       }
 .listRowBackground(Color.twCard)
 }.twList()
-      .disabled(model.readOnly)
+      // Read-only switches off each control, never the Form itself: a
+      // disabled Form doesn't scroll either (Dylan 2026-12-11: "can't scroll
+      // down" on a person).
       .navigationTitle(user.name)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -278,6 +281,7 @@ struct MemberDetailView: View {
         get: { membership != nil },
         set: { on in setTeam(team, on: on, user: user) }
       ))
+      .disabled(model.readOnly)
       if let membership {
         Toggle("Scheduled automatically", isOn: Binding(
           get: { membership.active },
@@ -287,6 +291,7 @@ struct MemberDetailView: View {
             }
           }
         ))
+        .disabled(model.readOnly)
         // Every role as a chip in one wrapping row: tap to give or take it.
         FlowLayout(spacing: 8) {
           ForEach(team.roles, id: \.key) { role in
