@@ -2,7 +2,7 @@ import Foundation
 
 /// The Unavailabilities week view's layout, a port of the web's
 /// lib/weekView.ts: each day's blocks positioned in hours, coloured by where
-/// they came from, spread into side-by-side lanes where they overlap.
+/// they came from, one block per moment (see `dayBlocks`).
 public enum WeekView {
   /// Where a block came from; each draws in its own colour.
   public enum Kind: String, Sendable { case google, specific, recurring }
@@ -36,57 +36,53 @@ public enum WeekView {
     return e.type == .recurring ? .recurring : .specific
   }
 
-  /// One day's blocks, positioned. Overlapping imported blocks merge into one
-  /// (another import over the same afternoon shouldn't draw two half columns);
-  /// anything else that overlaps takes the first free lane in its cluster.
+  /// Which kind wins where blocks overlap: by hand, then weekly, then Google.
+  public static let priority: [Kind] = [.specific, .recurring, .google]
+
+  /// One day's blocks, positioned. App-only rule (Dylan 2026-12-11: side-by-
+  /// side lanes were "too busy"): every moment shows at most ONE full-width
+  /// block, the highest-priority kind covering it (by hand > weekly >
+  /// Google). A lower kind keeps only the stretches nothing higher covers,
+  /// and touching pieces of one kind join up. The web's lib/weekView.ts still
+  /// draws lanes; this is a presentation choice for the phone.
   public static func dayBlocks(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> [Block] {
-    var raw = Availability.blocks(on: ymd, in: entries, calendar: calendar)
-      .map { e -> Block in
+    let spans = Availability.blocks(on: ymd, in: entries, calendar: calendar)
+      .map { e -> (kind: Kind, start: Int, end: Int) in
         let allDay = e.isAllDay
-        return Block(
-          id: e.id, kind: kind(e),
-          startMinute: allDay ? 0 : (e.startMinute ?? 0),
-          endMinute: allDay ? Availability.fullDay : (e.endMinute ?? Availability.fullDay),
-          lane: 0, lanes: 1
+        return (
+          kind(e),
+          allDay ? 0 : (e.startMinute ?? 0),
+          allDay ? Availability.fullDay : (e.endMinute ?? Availability.fullDay)
         )
       }
-      .filter { $0.endMinute > $0.startMinute }
-      .sorted { ($0.startMinute, -$0.endMinute, $0.id) < ($1.startMinute, -$1.endMinute, $1.id) }
-
-    // Merge overlapping imports.
-    var merged: [Block] = []
-    var openGoogle: Int?
-    for b in raw {
-      guard b.kind == .google else { merged.append(b); continue }
-      if let i = openGoogle, b.startMinute <= merged[i].endMinute {
-        merged[i].endMinute = max(merged[i].endMinute, b.endMinute)
-        continue
-      }
-      merged.append(b)
-      openGoogle = merged.count - 1
-    }
-    raw = merged
-
-    // Lanes, per cluster of mutually overlapping blocks.
+      .filter { $0.end > $0.start }
+    // Every edge is where the winning kind can change.
+    let edges = Array(Set(spans.flatMap { [$0.start, $0.end] })).sorted()
     var out: [Block] = []
-    var cluster: [Block] = []
-    var clusterEnd = -1
-    var laneEnds: [Int] = []
-    func close() {
-      let lanes = max(1, (cluster.map(\.lane).max() ?? 0) + 1)
-      out += cluster.map { var b = $0; b.lanes = lanes; return b }
-      cluster = []
-      laneEnds = []
+    for (from, to) in zip(edges, edges.dropFirst()) {
+      let covering = spans.filter { $0.start <= from && $0.end >= to }.map(\.kind)
+      guard let winner = priority.first(where: covering.contains) else { continue }
+      if var last = out.last, last.kind == winner, last.endMinute == from {
+        last.endMinute = to
+        out[out.count - 1] = last
+      } else {
+        out.append(Block(id: "\(winner.rawValue)-\(from)", kind: winner, startMinute: from, endMinute: to, lane: 0, lanes: 1))
+      }
     }
-    for var b in raw {
-      if b.startMinute >= clusterEnd && !cluster.isEmpty { close() }
-      let lane = laneEnds.firstIndex { $0 <= b.startMinute } ?? laneEnds.count
-      if lane == laneEnds.count { laneEnds.append(b.endMinute) } else { laneEnds[lane] = b.endMinute }
-      b.lane = lane
-      cluster.append(b)
-      clusterEnd = max(clusterEnd, b.endMinute)
+    return out
+  }
+
+  /// The day's unavailable times as plain ranges, whatever kind each part
+  /// is: what VoiceOver reads for a day.
+  public static func busyRanges(_ blocks: [Block]) -> [(start: Int, end: Int)] {
+    var out: [(start: Int, end: Int)] = []
+    for b in blocks.sorted(by: { $0.startMinute < $1.startMinute }) {
+      if let last = out.last, b.startMinute <= last.end {
+        out[out.count - 1].end = max(last.end, b.endMinute)
+      } else {
+        out.append((b.startMinute, b.endMinute))
+      }
     }
-    if !cluster.isEmpty { close() }
     return out
   }
 

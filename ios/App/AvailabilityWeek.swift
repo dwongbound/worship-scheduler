@@ -121,7 +121,8 @@ struct AvailabilityWeekGrid: View {
 
   private var legendKinds: [WeekView.Kind] {
     let hasGoogle = entries.contains { $0.fromGoogle == true }
-    return hasGoogle ? [.google, .specific, .recurring] : [.specific, .recurring]
+    // In the order they win where they overlap.
+    return hasGoogle ? WeekView.priority : [.specific, .recurring]
   }
 
   private func dayColumn(_ day: Date) -> some View {
@@ -138,7 +139,6 @@ struct AvailabilityWeekGrid: View {
         }
         Rectangle().fill(Color.twBorder.opacity(0.6)).frame(width: 0.5)
         ForEach(blocks, id: \.block.id) { item in
-          let laneW = (w - 3) / CGFloat(item.block.lanes)
           RoundedRectangle(cornerRadius: 4, style: .continuous)
             .fill(item.block.kind.color.opacity(0.28))
             .overlay(
@@ -146,11 +146,11 @@ struct AvailabilityWeekGrid: View {
                 .strokeBorder(item.block.kind.color.opacity(0.8), lineWidth: 1)
             )
             .frame(
-              width: max(laneW - 2, 2),
+              width: max(w - 5, 2),
               height: max(CGFloat(item.bottom - item.top) / 60 * hourHeight - 1, 3)
             )
             .offset(
-              x: 2 + CGFloat(item.block.lane) * laneW,
+              x: 2,
               y: CGFloat(item.top - WeekView.viewStart) / 60 * hourHeight
             )
         }
@@ -168,8 +168,8 @@ struct AvailabilityWeekGrid: View {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     if blocks.isEmpty { return "\(day.formatted(style)), free" }
-    let times = blocks.map { $0.startMinute == 0 && $0.endMinute >= Availability.fullDay
-      ? "all day" : "\(Availability.timeLabel($0.startMinute)) to \(Availability.timeLabel($0.endMinute))" }
+    let times = WeekView.busyRanges(blocks).map { $0.start == 0 && $0.end >= Availability.fullDay
+      ? "all day" : "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
     return "\(day.formatted(style)), unavailable \(times.joined(separator: ", "))"
   }
 
