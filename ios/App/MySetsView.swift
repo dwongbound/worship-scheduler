@@ -290,8 +290,7 @@ struct SetRow: View {
           .foregroundStyle(.secondary)
         FlowLayout(spacing: 6) {
           ForEach(group.seats) { seat in
-            RoleChip(text: RoleLabels.label(for: seat.role))
-            StatusPill(status: seat.status)
+            SeatChip(role: RoleLabels.label(for: seat.role), status: seat.status)
           }
         }
       }
@@ -306,7 +305,9 @@ struct SetRow: View {
 struct StatusPill: View {
   let status: AssignmentStatus
 
-  private var tint: Color {
+  private var tint: Color { Self.tint(status) }
+
+  static func tint(_ status: AssignmentStatus) -> Color {
     switch status {
     case .pending, .pendingApproval: .orange
     case .confirmed: .green
@@ -315,8 +316,23 @@ struct StatusPill: View {
     }
   }
 
+  /// The pill's word: short, since it sits beside a name. VoiceOver and
+  /// longer copy still use MySets.statusLabel.
+  static func shortLabel(_ status: AssignmentStatus) -> String {
+    status == .pending ? "Pending" : MySets.statusLabel(status)
+  }
+
+  static func icon(_ status: AssignmentStatus) -> String {
+    switch status {
+    case .pending, .pendingApproval: "clock"
+    case .confirmed: "checkmark"
+    case .swapRequested: "person.badge.plus"
+    case .pendingSwap: "arrow.left.arrow.right"
+    }
+  }
+
   var body: some View {
-    Text(MySets.statusLabel(status))
+    Text(Self.shortLabel(status))
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
@@ -351,9 +367,7 @@ struct SetSeatsView: View {
     if let group {
       List { Group {
         Section {
-          LabeledContent("Date", value: group.set.startsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-          LabeledContent("Time", value: "\(group.set.startsAt.formatted(date: .omitted, time: .shortened)) – \(group.set.endsAt.formatted(date: .omitted, time: .shortened))")
-          if let org = group.set.org?.name { LabeledContent("Org", value: org) }
+          SetHeaderRow(start: group.set.startsAt, end: group.set.endsAt, details: [group.set.org?.name])
         }
         ForEach(group.seats) { seat in
           Section {
@@ -368,13 +382,16 @@ struct SetSeatsView: View {
               // Real buttons, side by side, so what you can do about this
               // seat is the first thing you see. Each has its own style, so
               // a tap lands on one button and not on the whole row.
-              HStack(spacing: 8) {
+              // Confirm is the answer this seat is waiting for, so it gets
+              // the full width; Cover and Swap share the row under it.
+              VStack(spacing: 8) {
                 if actions.contains(.confirm) {
                   Button { run(seat, .confirm) } label: {
                     seatButtonLabel("Confirm", systemImage: "checkmark", spinning: busy == seat.id)
                   }
                   .buttonStyle(.borderedProminent)
                 }
+                HStack(spacing: 8) {
                 if actions.contains(.requestSwap) {
                   Button { requestCover(seat) } label: {
                     seatButtonLabel("Cover", systemImage: "person.badge.plus")
@@ -388,6 +405,7 @@ struct SetSeatsView: View {
                   }
                   .buttonStyle(.bordered)
                   .accessibilityLabel("Swap with someone")
+                }
                 }
               }
               .disabled(busy != nil)

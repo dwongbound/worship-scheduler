@@ -14,21 +14,30 @@ struct AccountView: View {
   var body: some View {
     NavigationStack {
       List { Group {
-        if let user = model.session?.user {
-          Section {
-            LabeledContent("Name", value: user.name ?? "—")
-            if let email = user.email { LabeledContent("Email", value: email) }
-          }
-        }
+        // Who I am, as one row that opens my profile: the name and email
+        // used to sit in a card of their own above a separate Profile row.
         Section {
           NavigationLink {
             ProfileView()
               .pausesTabSwipe()
           } label: {
-            Label("Profile", systemImage: "person.text.rectangle")
+            HStack(spacing: 12) {
+              let name = model.session?.user.name ?? "Profile"
+              Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
+                .font(TW.headline)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.twAccentSoft))
+                .accessibilityHidden(true)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(TW.headline)
+                if let email = model.session?.user.email {
+                  Text(email).font(TW.subheadline).foregroundStyle(.secondary)
+                }
+              }
+            }
+            .padding(.vertical, 4)
           }
-        } footer: {
-          EmptyView()
         }
         if model.readOnly {
           Section {
@@ -211,7 +220,7 @@ struct DeleteAccountView: View {
               Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
             }
-            Text("There's no way to get your account back, and no one, admins included, can restore it.")
+            Text("No one can restore it, admins included.")
               .font(TW.subheadline)
           }
           .padding(.vertical, 4)

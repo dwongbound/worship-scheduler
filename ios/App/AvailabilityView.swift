@@ -214,7 +214,7 @@ struct AvailabilityView: View {
           .animation(.smooth, value: done)
         }
       } header: {
-        Text("Asked for")
+        Text("Requested")
       } footer: {
         if model.readOnly { Text("Read-only preview: submit on tapworship.com.") }
       }

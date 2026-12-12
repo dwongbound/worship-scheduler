@@ -127,8 +127,8 @@ struct MemberRow: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 6) {
         Text(user.name).font(TW.body.weight(.medium))
-        if user.isAdmin { MemberTag("Admin", tint: .indigo) }
-        if user.isMD { MemberTag("MD", tint: .purple) }
+        if user.isAdmin { MemberTag("Admin", tint: .twAdmin) }
+        if user.isMD { MemberTag("MD", tint: .accentColor) }
         if membership?.active == false { MemberTag("Inactive", tint: .gray) }
       }
       if let membership {

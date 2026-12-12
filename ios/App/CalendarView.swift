@@ -254,10 +254,9 @@ struct SetStatusPill: View {
 
 struct CalendarLegend: View {
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { items }
-      VStack(alignment: .leading, spacing: 4) { items }
-    }
+    // Wraps like text when the four don't fit one line, instead of
+    // stacking into a four-line list under the month.
+    FlowLayout(spacing: 12) { items }
     .font(TW.footnote)
     .accessibilityElement(children: .combine)
   }
@@ -331,8 +330,9 @@ struct CalendarSetRow: View {
         FlowLayout(spacing: 6) {
           SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
-          ForEach(mySeats, id: \.id) { seat in
-            RoleChip(text: "You · \(RoleLabels.label(for: seat.role, in: set.team?.roles))")
+          // All my roles in one chip ("You · Keys, Vox"), not a chip each.
+          if !mySeats.isEmpty {
+            RoleChip(text: "You · " + mySeats.map { RoleLabels.label(for: $0.role, in: set.team?.roles) }.joined(separator: ", "))
           }
         }
       }
@@ -366,11 +366,9 @@ struct SetDetailView: View {
       let isAdmin = model.isAdmin(of: set.org?.id) && !model.readOnly
       List { Group {
         Section {
-          LabeledContent("Date", value: set.startsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-          LabeledContent("Time", value: "\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened))")
-          if let team = set.team?.name { LabeledContent("Team", value: team) }
-          if let org = set.org?.name { LabeledContent("Org", value: org) }
-          LabeledContent("Status") { SetStatusPill(status: SetCalendar.status(set)) }
+          SetHeaderRow(start: set.startsAt, end: set.endsAt, details: [set.team?.name, set.org?.name]) {
+            SetStatusPill(status: SetCalendar.status(set)).padding(.top, 2)
+          }
         }
 
         Section {

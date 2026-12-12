@@ -301,19 +301,9 @@ private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    HStack(spacing: 10) {
-      Picker("Section", selection: Binding(
-        get: { model.adminSection },
-        set: { section in withAnimation(.smooth(duration: 0.3)) { model.adminSection = section } }
-      )) {
-        ForEach(AdminSection.allCases) { section in
-          Text(section == .approvals && model.pendingApprovals > 0 ? "Approvals (\(model.pendingApprovals))" : section.rawValue)
-            .tag(section)
-        }
-      }
-      .pickerStyle(.segmented)
-      .frame(maxWidth: 280)
-
+    // The org switcher gets its own line above the Approvals · Team switch:
+    // squeezed beside it, a church's name was cut to "Grace…".
+    VStack(alignment: .leading, spacing: 10) {
       if let orgs = model.adminOrgs, orgs.count > 1 {
         Menu {
           Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
@@ -321,8 +311,7 @@ private struct AdminHeader: View {
           }
         } label: {
           // A filled teal pill with the org's name, so it reads as a button
-          // that switches orgs; a grey icon alone was too easy to miss
-          // (Dylan 2026-12-11).
+          // that switches orgs (Dylan 2026-12-11).
           HStack(spacing: 6) {
             Image(systemName: "building.2.fill")
             Text(model.adminOrg?.orgName ?? "Org")
@@ -333,15 +322,24 @@ private struct AdminHeader: View {
           }
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(.white)
-          .padding(.horizontal, 12)
+          .padding(.horizontal, 14)
           .frame(height: 36)
-          .frame(maxWidth: 130)
           .background(Capsule().fill(Color.accentColor))
         }
         .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
       }
+      Picker("Section", selection: Binding(
+        get: { model.adminSection },
+        set: { section in withAnimation(.smooth(duration: 0.3)) { model.adminSection = section } }
+      )) {
+        ForEach(AdminSection.allCases) { section in
+          Text(section == .approvals && model.pendingApprovals > 0 ? "Approvals (\(model.pendingApprovals))" : section.rawValue)
+            .tag(section)
+        }
+      }
+      .pickerStyle(.segmented)
     }
-    .frame(maxWidth: .infinity)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
   }

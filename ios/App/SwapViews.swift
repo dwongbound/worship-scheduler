@@ -56,7 +56,9 @@ struct SwapProposalRow: View {
           giveUp: .init(date: proposal.giveUp.startsAt, label: proposal.giveUp.label),
           take: .init(date: proposal.receive.startsAt, label: proposal.receive.label),
           role: RoleLabels.label(for: proposal.role),
-          with: proposal.requestedBy.name
+          with: proposal.requestedBy.name,
+          // The headline above already names them and the role.
+          showsWith: false
         )
         .padding(.vertical, 2)
         if let reason = proposal.reason, !reason.isEmpty {
@@ -190,7 +192,7 @@ struct SwapPickerSheet: View {
               .task { await load(reset: false) }
             }
           } header: {
-            Text("Your \(seat.set.startsAt.formatted(.dateTime.weekday(.abbreviated).month().day())) set for…")
+            Text("Trade your \(seat.set.startsAt.formatted(.dateTime.month().day())) for")
           }
         }
 .listRowBackground(Color.twCard)
@@ -226,16 +228,19 @@ struct SwapCandidateRow: View {
   let candidate: ApiSwapCandidate
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(candidate.set.startsAt, format: .dateTime.weekday(.wide).month().day())
-        .font(TW.headline)
-      Text("\(candidate.set.startsAt.formatted(date: .omitted, time: .shortened)) · \(candidate.set.label ?? "Set")")
-        .font(TW.subheadline)
-      Text("With \(candidate.counterparty.name)")
-        .font(TW.subheadline)
-        .foregroundStyle(.secondary)
-      ForEach(Swaps.warnings(for: candidate)) { warning in
-        SwapWarningLabel(warning: warning)
+    // Same shape as a My Sets row: the date tile, the set's name, then the
+    // time and who it's with on one quiet line; warnings underneath.
+    HStack(alignment: .top, spacing: 12) {
+      DateTile(date: candidate.set.startsAt)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(candidate.set.label ?? "Set")
+          .font(TW.headline)
+        Text("\(candidate.set.startsAt.formatted(date: .omitted, time: .shortened)) · with \(candidate.counterparty.name)")
+          .font(TW.subheadline)
+          .foregroundStyle(.secondary)
+        ForEach(Swaps.warnings(for: candidate)) { warning in
+          SwapWarningLabel(warning: warning)
+        }
       }
     }
     .padding(.vertical, 4)
@@ -308,10 +313,12 @@ struct SwapTradeCard: View {
   let role: String
   /// The other person's name.
   let with: String
+  /// The "With … · role" line, left off where a headline already says it.
+  var showsWith = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      side(giveUp, caption: "You give up", tint: .red)
+      side(giveUp, caption: "You give", tint: .secondary)
       // The arrow sits on a hairline between the two sets, under the tiles.
       HStack(spacing: 10) {
         Image(systemName: "arrow.up.arrow.down")
@@ -324,7 +331,8 @@ struct SwapTradeCard: View {
       }
       .padding(.vertical, 6)
       .accessibilityHidden(true)
-      side(take, caption: "You take", tint: .green)
+      side(take, caption: "You get", tint: .accentColor)
+      if showsWith {
       HStack(spacing: 8) {
         Image(systemName: "person.2.fill")
           .font(.footnote)
@@ -335,6 +343,7 @@ struct SwapTradeCard: View {
         RoleChip(text: role)
       }
       .padding(.top, 12)
+      }
     }
     .accessibilityElement(children: .combine)
   }
