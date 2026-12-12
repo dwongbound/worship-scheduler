@@ -155,7 +155,7 @@ struct AvailabilityView: View {
 .listRowBackground(Color.twCard)
 }
     .listStyle(.insetGrouped)
-    .twList()
+    .twList(clearsAdd: true)
   }
 
   // MARK: Requests
@@ -256,10 +256,12 @@ struct AvailabilityView: View {
             }
           }
         Image(systemName: "repeat")
-          .font(.system(size: 8, weight: .bold))
+          // A text style, so it grows with the person's text size.
+          .font(.caption2.weight(.bold))
+          .imageScale(.small)
           .foregroundStyle(.secondary)
           .opacity(repeating ? 1 : 0)
-          .frame(height: 8)
+          .frame(height: 10)
           .accessibilityHidden(true)
       }
       .frame(maxWidth: .infinity, minHeight: 44)

@@ -62,7 +62,7 @@ struct MySetsView: View {
           Button("Take it") { Task { await take(cover) } }
           Button("Close", role: .cancel) {}
         } message: { cover in
-          Text("You'll play \(RoleLabels.label(for: cover.role)) for \(cover.user.name) on \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day())). An admin approves it before it's final.")
+          Text("You'll play \(RoleLabels.label(for: cover.role)) for \(cover.user.name) on \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day())). An admin approves it.")
         }
         .alert(
           "Not me",
@@ -73,7 +73,7 @@ struct MySetsView: View {
           Button("Send") { Task { await decline(cover) } }
           Button("Close", role: .cancel) {}
         } message: { cover in
-          Text("\(cover.user.name) is told you can't take it. It stays open for everyone else.")
+          Text("\(cover.user.name) is told. It stays open for others.")
         }
         .sensoryFeedback(.success, trigger: done)
         .alert("Couldn't save that", isPresented: Binding(
@@ -121,7 +121,7 @@ struct MySetsView: View {
         } header: {
           Text("Swap requests")
         } footer: {
-          Text("Accepting trades your set for theirs once an admin approves it.")
+          Text("An admin approves after you accept.")
         }
       }
       if !covers.isEmpty {

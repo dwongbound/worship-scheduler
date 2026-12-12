@@ -46,12 +46,14 @@ extension View {
   /// A List or Form on the web's page color. (Each list's rows get the card
   /// color from a `.listRowBackground` around its contents: set on the List
   /// itself it never reaches the rows.)
-  func twList() -> some View {
+  /// `clearsAdd`: the page has a floating + button, so the list leaves room
+  /// for it too and its last rows can scroll out from under it.
+  func twList(clearsAdd: Bool = false) -> some View {
     self
       .scrollContentBackground(.hidden)
       .background(Color.twPage)
       .modifier(ReportsScroll())
-      .modifier(ClearsTabBar())
+      .modifier(ClearsTabBar(extra: clearsAdd ? 72 : 0))
   }
 }
 
@@ -75,7 +77,9 @@ private struct ReportsScroll: ViewModifier {
 /// scroll clear of it (the list still runs underneath the glass).
 private struct ClearsTabBar: ViewModifier {
   @Environment(\.tabBarHeight) private var barHeight
+  /// More room on top of the bar's, for a floating + button.
+  var extra: CGFloat = 0
   func body(content: Content) -> some View {
-    content.contentMargins(.bottom, barHeight, for: .scrollContent)
+    content.contentMargins(.bottom, barHeight + extra, for: .scrollContent)
   }
 }

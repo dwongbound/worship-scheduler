@@ -82,9 +82,9 @@ struct ProfileView: View {
         } else if model.readOnly {
           Text("Read-only preview: edit your profile on tapworship.com.")
         } else if !me.hasPassword {
-          Text("You sign in with Google or Apple, so your email comes from that account.")
+          Text("Your email comes from Google or Apple.")
         } else {
-          Text("Your email is where calendar invites for your sets go.")
+          Text("Calendar invites go here.")
         }
       }
 

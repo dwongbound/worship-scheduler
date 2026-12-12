@@ -34,7 +34,7 @@ struct AccountView: View {
           Section {
             LabeledContent("Mode", value: "Read-only preview")
           } footer: {
-            Text("This build can look at everything on tapworship.com but can't change anything. Make changes on the website for now.")
+            Text("Make changes on tapworship.com for now.")
           }
         }
         if !model.readOnly {

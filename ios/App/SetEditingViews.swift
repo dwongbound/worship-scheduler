@@ -368,7 +368,7 @@ struct AddPracticeSheet: View {
           } else if let problem = PracticeRules.problem(start: start, end: end) {
             Text(problem)
           } else {
-            Text("Everyone on the set gets a calendar invite, and it follows any roster change.")
+            Text("Everyone on the set gets an invite.")
           }
         }
       }
@@ -462,7 +462,7 @@ struct NewSetSheet: View {
           } else if let problem = newSet?.problem {
             Text(problem)
           } else {
-            Text("The team's usual roles, with nobody on it yet. Add people from the set's page.")
+            Text("Starts empty. Add people from the set's page.")
           }
         }
       }

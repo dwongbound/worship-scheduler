@@ -11,24 +11,29 @@ struct OpenCoverRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("\(cover.user.name) needs cover on \(RoleLabels.label(for: cover.role))")
-          .font(TW.headline)
-        Text(cover.set.startsAt, format: .dateTime.weekday(.wide).month().day())
-          .font(TW.subheadline)
-        Text("\(cover.set.startsAt.formatted(date: .omitted, time: .shortened)) · \(cover.set.label ?? "Set")")
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-        if let org = cover.set.org?.name {
-          Text(org).font(TW.footnote).foregroundStyle(.secondary)
-        }
-        if let reason = cover.reason, !reason.isEmpty {
-          Text("“\(reason)”")
-            .font(TW.footnote)
+      // Date tile, set, then who and which role as chips: the same picture
+      // a swap gets, instead of a sentence to read (Dylan 2026-12-11).
+      HStack(alignment: .top, spacing: 12) {
+        DateTile(date: cover.set.startsAt)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(cover.set.label ?? "Set")
+            .font(TW.headline)
+          Text([cover.set.startsAt.formatted(date: .omitted, time: .shortened), cover.set.org?.name].compactMap { $0 }.joined(separator: " · "))
+            .font(TW.subheadline)
             .foregroundStyle(.secondary)
+          FlowLayout(spacing: 6) {
+            TeamPill(text: "For \(cover.user.name)")
+            RoleChip(text: RoleLabels.label(for: cover.role))
+          }
+          if let reason = cover.reason, !reason.isEmpty {
+            Text("“\(reason)”")
+              .font(TW.footnote)
+              .foregroundStyle(.secondary)
+          }
         }
       }
       .accessibilityElement(children: .combine)
+      .accessibilityLabel("\(cover.user.name) needs cover on \(RoleLabels.label(for: cover.role)), \(cover.set.label ?? "Set"), \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))")
 
       AnswerButtons(yes: "Take it", no: "Not me", busy: busy, onYes: take, onNo: decline)
     }

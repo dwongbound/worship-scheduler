@@ -99,7 +99,7 @@ struct CalendarView: View {
 .listRowBackground(Color.twCard)
 }
       .listStyle(.insetGrouped)
-      .twList()
+      .twList(clearsAdd: true)
   }
 
   private func dayCell(_ date: Date) -> some View {
@@ -226,6 +226,32 @@ enum SetStatusStyle {
   }
 }
 
+/// A set's status as a small coloured pill, the same shape as a seat's
+/// StatusPill, so status reads one way on every screen. Short words.
+struct SetStatusPill: View {
+  let status: SetCalendar.Status
+
+  private var text: String {
+    switch status {
+    case .understaffed: "Needs people"
+    case .confirmed: "Confirmed"
+    case .unconfirmed: "Waiting"
+    case .cover: "Needs cover"
+    }
+  }
+
+  var body: some View {
+    let tint = SetStatusStyle.color(status)
+    Text(text)
+      .font(TW.caption.weight(.semibold))
+      .padding(.horizontal, 8)
+      .padding(.vertical, 3)
+      .foregroundStyle(tint)
+      .background(tint.opacity(0.15), in: Capsule())
+      .accessibilityLabel(status.label)
+  }
+}
+
 struct CalendarLegend: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -239,7 +265,12 @@ struct CalendarLegend: View {
   @ViewBuilder private var items: some View {
     legend(.green, "Confirmed")
     legend(.orange, "Waiting")
-    legend(.red, "Needs people or cover")
+    legend(.red, "Needs people")
+    // The tinted days: ones I'm playing on.
+    HStack(spacing: 4) {
+      RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.25)).frame(width: 10, height: 10)
+      Text("You're on")
+    }
   }
 
   private func legend(_ color: Color, _ text: String) -> some View {
@@ -292,15 +323,13 @@ struct CalendarSetRow: View {
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          Circle().fill(SetStatusStyle.color(status)).frame(width: 8, height: 8)
-          Text(set.label ?? "Worship Set")
-            .font(TW.headline)
-        }
-        Text("\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened)) · \(status.label)")
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
+        // The tile already says when it starts: the row is the name, then
+        // its status as a coloured pill beside the team (it used to repeat
+        // the time in a second line that wrapped; Dylan 2026-12-11).
+        Text(set.label ?? "Worship Set")
+          .font(TW.headline)
         FlowLayout(spacing: 6) {
+          SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
           ForEach(mySeats, id: \.id) { seat in
             RoleChip(text: "You · \(RoleLabels.label(for: seat.role, in: set.team?.roles))")
@@ -341,11 +370,7 @@ struct SetDetailView: View {
           LabeledContent("Time", value: "\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened))")
           if let team = set.team?.name { LabeledContent("Team", value: team) }
           if let org = set.org?.name { LabeledContent("Org", value: org) }
-          HStack(spacing: 6) {
-            Circle().fill(SetStatusStyle.color(SetCalendar.status(set))).frame(width: 8, height: 8)
-            Text(SetCalendar.status(set).label)
-          }
-          .accessibilityElement(children: .combine)
+          LabeledContent("Status") { SetStatusPill(status: SetCalendar.status(set)) }
         }
 
         Section {
