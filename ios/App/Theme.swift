@@ -8,16 +8,19 @@ import UIKit
 // The accent itself is the AccentColor asset (teal 600 light, teal 400 dark).
 
 extension Color {
-  /// Page background: gray-50 / gray-900.
-  static let twPage = Color(light: 0xF9FAFB, dark: 0x111827)
+  /// Page background. Dark is the web's gray-900. Light is deeper and a touch
+  /// teal next to the web's gray-50: on a phone, white cards on gray-50 read as
+  /// one sheet of white (Dylan 2026-12-11), so the page steps back and the
+  /// cards stand out.
+  static let twPage = Color(light: 0xE9EFF1, dark: 0x111827)
   /// Card / list row: white / gray-800.
   static let twCard = Color(light: 0xFFFFFF, dark: 0x1F2937)
-  /// Card border and dividers: gray-200 / gray-700.
-  static let twBorder = Color(light: 0xE5E7EB, dark: 0x374151)
-  /// Raised control inside a card (chips, fields): gray-100 / gray-700.
-  static let twFill = Color(light: 0xF3F4F6, dark: 0x374151)
+  /// Card border and dividers: a cool gray-200 / gray-700.
+  static let twBorder = Color(light: 0xD9E0E4, dark: 0x374151)
+  /// Raised control inside a card (chips, fields): a cool gray-100 / gray-700.
+  static let twFill = Color(light: 0xEDF1F3, dark: 0x374151)
   /// Teal tint behind a selected item: indigo-50 / indigo-900 at the web.
-  static let twAccentSoft = Color(light: 0xF1F8F9, dark: 0x2B4C56)
+  static let twAccentSoft = Color(light: 0xDCEEF2, dark: 0x2B4C56)
 
   init(light: UInt32, dark: UInt32) {
     self.init(UIColor { traits in
