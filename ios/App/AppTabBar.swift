@@ -44,11 +44,16 @@ struct AppTabBar: View {
               Text(item.title)
                 .font(TW.caption2.weight(on ? .semibold : .regular))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                // Never narrower than its words: a long label
+                // ("Unavailabilities") takes the room it needs from the
+                // shorter tabs, so it stays inside its own highlight
+                // (Dylan 2026-12-11).
+                .fixedSize(horizontal: true, vertical: false)
                 .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .top)))
             }
           }
           .foregroundStyle(on ? Color.accentColor : Color.primary)
+          .padding(.horizontal, compact ? 0 : 5)
           .frame(maxWidth: .infinity)
           .padding(.vertical, compact ? 6 : 7)
           .background {
