@@ -174,6 +174,8 @@ final class AppModel {
   var availabilityBadge = 0
   /// Which half of the Admin tab is showing.
   var adminSection = AdminSection.approvals
+  /// How many people the Team list holds, for the Admin header's count.
+  var adminPeopleCount: Int?
 
   var isAdminAnywhere: Bool {
     if let adminOrgs { return !adminOrgs.isEmpty }

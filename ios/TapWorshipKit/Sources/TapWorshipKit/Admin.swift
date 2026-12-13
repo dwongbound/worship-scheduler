@@ -257,6 +257,28 @@ public enum TeamList {
     if !teamless.isEmpty { out.append((noTeamTitle, teamless)) }
     return out.map { (title: $0.0, members: $0.1) }
   }
+
+  /// The Team list's rows: everyone once (`teamID` nil, the "All" chip), or
+  /// one team's members.
+  public static func members(_ users: [ApiAdminUser], teamID: String?) -> [ApiAdminUser] {
+    guard let teamID else { return users }
+    return users.filter { $0.teams.contains { $0.id == teamID } }
+  }
+
+  /// The roles a row shows: that team's, or with "All" every team's, each
+  /// once, in the order first met.
+  public static func roles(of user: ApiAdminUser, teamID: String?) -> [RoleKey] {
+    var seen = Set<RoleKey>()
+    return user.teams
+      .filter { teamID == nil || $0.id == teamID }
+      .flatMap(\.roles)
+      .filter { seen.insert($0).inserted }
+  }
+
+  /// Up to two initials for the row's circle.
+  public static func initials(_ name: String) -> String {
+    name.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()
+  }
 }
 
 extension APIClient {

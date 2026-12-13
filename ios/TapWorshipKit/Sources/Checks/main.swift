@@ -737,6 +737,19 @@ do {
   check("members carry how they sign in", people[0].signInWith == "google" && people[1].signInWith == nil)
 } catch { check("members carry how they sign in", false) }
 
+// Team list rows
+do {
+  let band = ApiMemberTeam(id: "t1", name: "Band", roles: ["KEYS", "VOCALS"], active: true)
+  let choir = ApiMemberTeam(id: "t2", name: "Choir", roles: ["VOCALS", "CHOIR"], active: true)
+  let joon = ApiAdminUser(id: "u1", name: "Joon ahn", username: "joon", isMD: false, isAdmin: false, teams: [band, choir])
+  let solo = ApiAdminUser(id: "u2", name: "Al", username: "al", isMD: false, isAdmin: false, teams: [])
+  check("team list: All lists each person once", TeamList.members([joon, solo], teamID: nil).map(\.id) == ["u1", "u2"])
+  check("team list: a team chip lists its members only", TeamList.members([joon, solo], teamID: "t2").map(\.id) == ["u1"])
+  check("team list: All shows every role once", TeamList.roles(of: joon, teamID: nil) == ["KEYS", "VOCALS", "CHOIR"])
+  check("team list: a team shows that team's roles", TeamList.roles(of: joon, teamID: "t2") == ["VOCALS", "CHOIR"])
+  check("team list: initials", TeamList.initials("Joon ahn") == "JA" && TeamList.initials("Al") == "A")
+}
+
 // Week view
 do {
   let evening = ApiUnavailability(id: "w1", type: .specific, startMinute: 18 * 60, endMinute: 21 * 60, startDate: laDay("2026-11-24"))

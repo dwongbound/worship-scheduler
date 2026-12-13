@@ -12,11 +12,15 @@ struct TeamView: View {
   @State private var teams: [ApiOrgTeam] = []
   @State private var phase: Phase = .loading
   @State private var query = ""
+  /// The team chip picked; nil = All.
+  @State private var teamFilter: String?
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var sections: [(title: String, members: [ApiAdminUser])] {
-    TeamList.byTeam(TeamList.filter(users, query: query), teams: teams)
+  /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
+  /// narrows it to that team.
+  private var rows: [ApiAdminUser] {
+    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
   }
 
   var body: some View {
@@ -38,7 +42,11 @@ struct TeamView: View {
         // halves), so the search box lives at the top of the page instead.
         .safeAreaInset(edge: .top, spacing: 0) {
           if phase == .loaded && !users.isEmpty {
-            TeamSearchField(query: $query)
+            VStack(spacing: 0) {
+              TeamSearchField(query: $query)
+              TeamFilterChips(teams: teams, selection: $teamFilter)
+            }
+            .background(Color.twPage)
           }
         }
         .refreshable { await load() }
@@ -65,22 +73,14 @@ struct TeamView: View {
     default:
       if users.isEmpty {
         BrandedEmpty(title: "No one here yet", systemImage: "person.3", message: "People join with your org key, then show up here.")
-      } else if sections.isEmpty {
+      } else if rows.isEmpty {
         ContentUnavailableView.search(text: query)
       } else {
         List { Group {
-          ForEach(sections, id: \.title) { section in
-            Section {
-              ForEach(section.members) { user in
-                NavigationLink(value: user.id) {
-                  MemberRow(user: user, teamID: teams.first { $0.name == section.title }?.id)
-                }
-              }
-            } header: {
-              Text(section.title)
-            } footer: {
-              if section.title == TeamList.noTeamTitle {
-                Text("Not scheduled until added to a team.")
+          Section {
+            ForEach(rows) { user in
+              NavigationLink(value: user.id) {
+                MemberRow(user: user, teamID: teamFilter)
               }
             }
           }
@@ -90,6 +90,9 @@ struct TeamView: View {
         .listStyle(.insetGrouped)
         .twList()
         .animation(.smooth, value: query)
+        .animation(.smooth, value: teamFilter)
+        // The chips sit right above the card, not a section's gap away.
+        .contentMargins(.top, 4, for: .scrollContent)
       }
     }
   }
@@ -107,6 +110,9 @@ struct TeamView: View {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         teams = freshTeams
       }
+      model.adminPeopleCount = freshUsers.count
+      // A chip for a team this org doesn't have (after switching org) resets.
+      if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
@@ -114,33 +120,88 @@ struct TeamView: View {
   }
 }
 
-/// One person in one team's section: what they play there, and the flags
-/// worth seeing at a glance. Words, not colour alone.
+/// One person: initials, name, an amber shield for admins, then MD and the
+/// roles they play (on the chosen team, or every team with "All").
 struct MemberRow: View {
   let user: ApiAdminUser
-  /// The section's team, so the roles shown are the ones they play there.
+  /// The team chip picked; nil = All.
   let teamID: String?
 
-  private var membership: ApiMemberTeam? { user.teams.first { $0.id == teamID } }
+  private var roles: [RoleKey] { TeamList.roles(of: user, teamID: teamID) }
+  private var inactive: Bool {
+    teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
-        Text(user.name).font(TW.body.weight(.medium))
-        if user.isAdmin { MemberTag("Admin", tint: .twAdmin) }
-        if user.isMD { MemberTag("MD", tint: .accentColor) }
-        if membership?.active == false { MemberTag("Inactive", tint: .gray) }
-      }
-      if let membership {
-        Text(membership.roles.isEmpty ? "No roles yet" : membership.roles.map { RoleLabels.label(for: $0) }.joined(separator: ", "))
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-      } else {
-        SignInMethod(user: user, compact: true)
+    HStack(spacing: 12) {
+      Text(TeamList.initials(user.name))
+        .font(TW.subheadline.weight(.semibold))
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 36, height: 36)
+        .background(Circle().fill(Color.twAccentSoft))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 5) {
+          Text(user.name).font(TW.body.weight(.medium))
+          if user.isAdmin {
+            Image(systemName: "shield.lefthalf.filled")
+              .font(TW.caption)
+              .foregroundStyle(Color.twAdmin)
+              .accessibilityLabel("Admin")
+          }
+          if inactive { MemberTag("Inactive", tint: .gray) }
+        }
+        if user.isMD || !roles.isEmpty {
+          FlowLayout(spacing: 4) {
+            if user.isMD { MemberTag("MD", tint: .accentColor) }
+            ForEach(roles, id: \.self) { MemberTag(RoleLabels.label(for: $0), tint: .secondary) }
+          }
+        } else if user.isOnNoTeam {
+          Text("On no team").font(TW.footnote).foregroundStyle(.secondary)
+        } else {
+          Text("No roles yet").font(TW.footnote).foregroundStyle(.secondary)
+        }
       }
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// All, then one chip per team: picks whose roster the list shows.
+private struct TeamFilterChips: View {
+  let teams: [ApiOrgTeam]
+  @Binding var selection: String?
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        chip("All", id: nil)
+        ForEach(teams) { chip($0.name, id: $0.id) }
+      }
+      .padding(.horizontal, 16)
+    }
+    .padding(.bottom, 8)
+    .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private func chip(_ title: String, id: String?) -> some View {
+    let on = selection == id
+    return Button {
+      withAnimation(.smooth(duration: 0.2)) { selection = id }
+    } label: {
+      Text(title)
+        .font(TW.subheadline.weight(on ? .semibold : .regular))
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 34)
+        .foregroundStyle(on ? Color.white : Color.primary)
+        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .contentShape(Capsule())
+        .frame(minHeight: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
 
@@ -452,7 +513,7 @@ private struct TeamSearchField: View {
   var body: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-      TextField("Name or username", text: $query)
+      TextField("Search", text: $query)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .submitLabel(.search)
@@ -469,7 +530,6 @@ private struct TeamSearchField: View {
     .background(Capsule().fill(Color(.tertiarySystemFill)))
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
-    .background(Color.twPage)
   }
 }
 

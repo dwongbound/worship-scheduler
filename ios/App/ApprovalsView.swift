@@ -296,54 +296,111 @@ struct AdminView: View {
   }
 }
 
-/// Approvals · Team, plus the org menu when there's more than one org.
+/// The Admin header, layout A (Dylan 2026-12-12): the org's name as the
+/// page title, which is also the org menu when there's more than one, then
+/// Approvals | Team across the full width with an amber count.
 private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    // One row (Dylan 2026-12-11): the switch takes what's left after the
-    // org pill, which keeps its icon and chevrons and shortens the name.
-    HStack(spacing: 10) {
-      Picker("Section", selection: Binding(
-        get: { model.adminSection },
-        set: { section in withAnimation(.smooth(duration: 0.3)) { model.adminSection = section } }
-      )) {
-        ForEach(AdminSection.allCases) { section in
-          Text(section == .approvals && model.pendingApprovals > 0 ? "Approvals (\(model.pendingApprovals))" : section.rawValue)
-            .tag(section)
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        orgTitle
+        Spacer(minLength: 8)
+        if model.adminSection == .team, let count = model.adminPeopleCount {
+          Text(count == 1 ? "1 person" : "\(count) people")
+            .font(TW.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize()
         }
       }
-      .pickerStyle(.segmented)
-      .frame(minWidth: 0, maxWidth: .infinity)
-      .layoutPriority(1)
+      SectionSwitch()
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 16)
+    .padding(.top, 8)
+    .padding(.bottom, 8)
+  }
 
-      if let orgs = model.adminOrgs, orgs.count > 1 {
-        Menu {
-          Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
-            ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
-          }
-        } label: {
-          // A filled teal pill, so it reads as a button that switches orgs.
-          HStack(spacing: 5) {
-            Image(systemName: "building.2.fill")
-            Text(model.adminOrg?.orgName ?? "Org")
-              .lineLimit(1)
-              .truncationMode(.tail)
-            Image(systemName: "chevron.up.chevron.down")
-              .font(.caption.weight(.bold))
-          }
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.white)
-          .padding(.horizontal, 12)
-          .frame(width: 140, height: 44)
-          .background(Capsule().fill(Color.accentColor))
+  @ViewBuilder private var orgTitle: some View {
+    let name = model.adminOrg?.orgName ?? "Admin"
+    let title = Text(name)
+      .font(TW.title.weight(.bold))
+      .foregroundStyle(.primary)
+      .lineLimit(2)
+      .minimumScaleFactor(0.7)
+      .multilineTextAlignment(.leading)
+    if let orgs = model.adminOrgs, orgs.count > 1 {
+      Menu {
+        Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
+          ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
         }
-        .accessibilityLabel("Org: \(model.adminOrg?.orgName ?? "none")")
+      } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          title
+          Image(systemName: "chevron.down")
+            .font(TW.headline.weight(.bold))
+            .foregroundStyle(Color.accentColor)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+      }
+      // The name reads as the page title; only the chevron is teal.
+      .tint(Color.primary)
+      .accessibilityLabel("Org: \(name)")
+      .accessibilityHint("Switches org")
+    } else {
+      title.accessibilityAddTraits(.isHeader)
+    }
+  }
+}
+
+/// Approvals | Team as a full-width two-way switch. Hand-drawn rather than a
+/// segmented Picker, which can't carry the amber count badge.
+private struct SectionSwitch: View {
+  @Environment(AppModel.self) private var model
+  @Namespace private var pill
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(AdminSection.allCases) { section in
+        let on = model.adminSection == section
+        Button {
+          withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
+        } label: {
+          HStack(spacing: 6) {
+            Text(section.rawValue)
+              .font(TW.subheadline.weight(on ? .semibold : .regular))
+            if section == .approvals && model.pendingApprovals > 0 {
+              Text("\(model.pendingApprovals)")
+                .font(TW.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(Capsule().fill(Color.twAdmin))
+            }
+          }
+          .foregroundStyle(.primary)
+          .frame(maxWidth: .infinity, minHeight: 36)
+          .background {
+            if on {
+              Capsule().fill(Color.twCard)
+                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                .matchedGeometryEffect(id: "pill", in: pill)
+            }
+          }
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(section == .approvals && model.pendingApprovals > 0
+          ? "Approvals, \(model.pendingApprovals) waiting" : section.rawValue)
+        .accessibilityAddTraits(on ? .isSelected : [])
       }
     }
-    .frame(maxWidth: .infinity)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
+    .padding(4)
+    .frame(minHeight: 44)
+    .background(Capsule().fill(Color(.tertiarySystemFill)))
+    .sensoryFeedback(.selection, trigger: model.adminSection)
   }
 }
 
