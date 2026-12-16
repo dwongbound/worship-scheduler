@@ -11,6 +11,7 @@ import TapWorshipKit
 enum AdminSection: String, CaseIterable, Identifiable {
   case approvals = "Approvals"
   case team = "Team"
+  case chats = "Chats"
   var id: String { rawValue }
 }
 
@@ -176,6 +177,10 @@ final class AppModel {
   var adminSection = AdminSection.approvals
   /// How many people the Team list holds, for the Admin header's count.
   var adminPeopleCount: Int?
+  /// The Team list scrolled down: the Admin title and switch tuck away.
+  var adminHeaderCollapsed = false
+  /// The Team list's search field is open in place of its team chips.
+  var teamSearchOpen = false
 
   var isAdminAnywhere: Bool {
     if let adminOrgs { return !adminOrgs.isEmpty }

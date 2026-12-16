@@ -66,12 +66,14 @@ struct ToggleChip: View {
         }
         Text(title)
       }
-      .font(TW.subheadline.weight(isOn ? .semibold : .regular))
-      .padding(.horizontal, 12)
-      .frame(minHeight: 34)
+      .font(TW.footnote.weight(isOn ? .semibold : .regular))
+      .padding(.horizontal, 11)
+      .frame(minHeight: 30)
       .foregroundStyle(isOn ? Color.white : Color.primary)
       .background(Capsule().fill(isOn ? Color.accentColor : Color(.tertiarySystemFill)))
-      .contentShape(Capsule())
+      // Drawn at 30pt, but the tap reaches a little past the pill.
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .animation(.snappy(duration: 0.2), value: isOn)

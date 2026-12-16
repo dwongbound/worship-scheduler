@@ -285,8 +285,10 @@ struct AdminView: View {
         HStack(spacing: 0) {
           ApprovalsView().frame(width: width)
           TeamView().frame(width: width)
+          ChatsView().frame(width: width)
         }
-        .offset(x: (model.adminSection == .approvals ? 0 : -width) + pull)
+        .frame(width: width, alignment: .leading)
+        .offset(x: -width * CGFloat(AdminSection.allCases.firstIndex(of: model.adminSection) ?? 0) + pull)
       }
       // Hide the other half off to the side, but let the list run under the
       // home indicator like any list (a plain clip stopped it short).
@@ -303,23 +305,36 @@ private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        orgTitle
-        Spacer(minLength: 8)
-        if model.adminSection == .team, let count = model.adminPeopleCount {
-          Text(count == 1 ? "1 person" : "\(count) people")
-            .font(TW.subheadline)
-            .foregroundStyle(.secondary)
-            .fixedSize()
+    // Scrolling the Team list down tucks the title and switch away, leaving
+    // the list's own chip row pinned (Dylan 2026-12-14: less vertical space).
+    let tucked = model.adminSection == .team && model.adminHeaderCollapsed
+    VStack(alignment: .leading, spacing: 10) {
+      if !tucked {
+        HStack(alignment: .center, spacing: 8) {
+          orgTitle
+          Spacer(minLength: 8)
+          if model.adminSection == .team && !model.teamSearchOpen {
+            Button {
+              withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
+            } label: {
+              Image(systemName: "magnifyingglass")
+                .font(TW.headline)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(.tertiarySystemFill)))
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search people")
+          }
         }
+        SectionSwitch()
       }
-      SectionSwitch()
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
-    .padding(.top, 8)
-    .padding(.bottom, 8)
+    .padding(.top, tucked ? 0 : 4)
+    .padding(.bottom, tucked ? 0 : 8)
+    .clipped()
   }
 
   @ViewBuilder private var orgTitle: some View {

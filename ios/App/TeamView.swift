@@ -42,11 +42,23 @@ struct TeamView: View {
         // halves), so the search box lives at the top of the page instead.
         .safeAreaInset(edge: .top, spacing: 0) {
           if phase == .loaded && !users.isEmpty {
-            VStack(spacing: 0) {
-              TeamSearchField(query: $query)
-              TeamFilterChips(teams: teams, selection: $teamFilter)
+            Group {
+              if model.teamSearchOpen {
+                TeamSearchField(query: $query) {
+                  withAnimation(.smooth(duration: 0.25)) {
+                    query = ""
+                    model.teamSearchOpen = false
+                  }
+                }
+                .transition(.opacity)
+              } else {
+                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                  .transition(.opacity)
+              }
             }
-            .background(Color.twPage)
+            .frame(minHeight: 52)
+            // Opaque enough that rows passing under it don't read through.
+            .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
         }
         .refreshable { await load() }
@@ -82,6 +94,8 @@ struct TeamView: View {
               NavigationLink(value: user.id) {
                 MemberRow(user: user, teamID: teamFilter)
               }
+              .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+              .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             }
           }
         }
@@ -89,10 +103,14 @@ struct TeamView: View {
 }
         .listStyle(.insetGrouped)
         .twList()
+        .environment(\.defaultMinListRowHeight, 44)
+        // A new chip is a new list from the top: diffing one roster into
+        // another left the card squared off with a stray line (Dylan 2026-12-14).
+        .id(teamFilter)
         .animation(.smooth, value: query)
-        .animation(.smooth, value: teamFilter)
         // The chips sit right above the card, not a section's gap away.
         .contentMargins(.top, 4, for: .scrollContent)
+        .modifier(TucksAdminHeader())
       }
     }
   }
@@ -111,6 +129,7 @@ struct TeamView: View {
         teams = freshTeams
       }
       model.adminPeopleCount = freshUsers.count
+      model.adminHeaderCollapsed = false
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
@@ -120,9 +139,11 @@ struct TeamView: View {
   }
 }
 
-/// One person: initials, name, an amber shield for admins, then MD and the
-/// roles they play (on the chosen team, or every team with "All").
+/// One person on one line: initials, name, an amber shield for admins, then
+/// MD and the roles they play (on the chosen team, or every team with "All"),
+/// folding into "+2" when they don't fit. Two lines at the largest text sizes.
 struct MemberRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let user: ApiAdminUser
   /// The team chip picked; nil = All.
   let teamID: String?
@@ -131,57 +152,127 @@ struct MemberRow: View {
   private var inactive: Bool {
     teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
   }
+  private var tags: [(text: String, tint: Color)] {
+    (user.isMD ? [("MD", Color.accentColor)] : [])
+      + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
+  }
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
       Text(TeamList.initials(user.name))
-        .font(TW.subheadline.weight(.semibold))
+        .font(TW.caption.weight(.semibold))
         .foregroundStyle(Color.accentColor)
-        .frame(width: 36, height: 36)
+        .frame(width: 30, height: 30)
         .background(Circle().fill(Color.twAccentSoft))
         .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 5) {
-          Text(user.name).font(TW.body.weight(.medium))
-          if user.isAdmin {
-            Image(systemName: "shield.lefthalf.filled")
-              .font(TW.caption)
-              .foregroundStyle(Color.twAdmin)
-              .accessibilityLabel("Admin")
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 4) {
+          nameLine
+          if tags.isEmpty { emptyNote } else {
+            FlowLayout(spacing: 4) { ForEach(tags, id: \.text) { MemberTag($0.text, tint: $0.tint) } }
           }
-          if inactive { MemberTag("Inactive", tint: .gray) }
         }
-        if user.isMD || !roles.isEmpty {
-          FlowLayout(spacing: 4) {
-            if user.isMD { MemberTag("MD", tint: .accentColor) }
-            ForEach(roles, id: \.self) { MemberTag(RoleLabels.label(for: $0), tint: .secondary) }
-          }
-        } else if user.isOnNoTeam {
-          Text("On no team").font(TW.footnote).foregroundStyle(.secondary)
-        } else {
-          Text("No roles yet").font(TW.footnote).foregroundStyle(.secondary)
+      } else {
+        HStack(spacing: 6) {
+          nameLine.layoutPriority(1)
+          if tags.isEmpty { emptyNote.lineLimit(1) } else { FoldingTags(tags: tags) }
+          Spacer(minLength: 0)
         }
       }
     }
-    .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
+  }
+
+  private var nameLine: some View {
+    HStack(spacing: 5) {
+      Text(user.name).font(TW.body.weight(.medium)).lineLimit(1)
+      if user.isAdmin {
+        Image(systemName: "shield.lefthalf.filled")
+          .font(TW.caption)
+          .foregroundStyle(Color.twAdmin)
+          .accessibilityLabel("Admin")
+      }
+      if inactive { MemberTag("Inactive", tint: .gray) }
+    }
+  }
+
+  private var emptyNote: some View {
+    Text(user.isOnNoTeam ? "On no team" : "No roles yet")
+      .font(TW.footnote)
+      .foregroundStyle(.secondary)
+  }
+}
+
+/// As many tags as fit on the rest of the line, then "+N" for the others.
+private struct FoldingTags: View {
+  let tags: [(text: String, tint: Color)]
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach(Array((0...tags.count).reversed()), id: \.self) { shown in
+        HStack(spacing: 4) {
+          ForEach(0..<shown, id: \.self) { MemberTag(tags[$0].text, tint: tags[$0].tint) }
+          if shown < tags.count { MemberTag("+\(tags.count - shown)", tint: .secondary) }
+        }
+        .fixedSize()
+      }
+    }
+  }
+}
+
+/// Scrolling the list down tucks the Admin title and switch away; scrolling
+/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
+/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
+private struct TucksAdminHeader: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var anchor: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    if #available(iOS 18.0, *) {
+      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+        if y <= 4 {
+          anchor = y
+          set(false)
+        } else if model.adminHeaderCollapsed {
+          anchor = max(anchor, y)
+          if y < anchor - 30 { anchor = y; set(false) }
+        } else {
+          anchor = min(anchor, y)
+          if y > anchor + 30 { anchor = y; set(true) }
+        }
+      }
+    } else {
+      content
+    }
+  }
+
+  private func set(_ collapsed: Bool) {
+    guard model.adminHeaderCollapsed != collapsed else { return }
+    if reduceMotion {
+      model.adminHeaderCollapsed = collapsed
+    } else {
+      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
+    }
   }
 }
 
 /// All, then one chip per team: picks whose roster the list shows.
 private struct TeamFilterChips: View {
   let teams: [ApiOrgTeam]
+  /// Everyone in the org: the "All" chip carries the count.
+  let total: Int
   @Binding var selection: String?
 
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 8) {
-        chip("All", id: nil)
+        chip("All \(total)", id: nil)
         ForEach(teams) { chip($0.name, id: $0.id) }
       }
       .padding(.horizontal, 16)
     }
-    .padding(.bottom, 8)
+    .padding(.vertical, 4)
     .sensoryFeedback(.selection, trigger: selection)
   }
 
@@ -303,6 +394,7 @@ struct MemberDetailView: View {
       }
 .listRowBackground(Color.twCard)
 }.twList()
+      .listSectionSpacing(.compact)
       // Read-only switches off each control, never the Form itself: a
       // disabled Form doesn't scroll either (Dylan 2026-12-11: "can't scroll
       // down" on a person).
@@ -364,7 +456,7 @@ struct MemberDetailView: View {
         ))
         .disabled(model.readOnly)
         // Every role as a chip in one wrapping row: tap to give or take it.
-        FlowLayout(spacing: 8) {
+        FlowLayout(spacing: 6) {
           ForEach(team.roles, id: \.key) { role in
             let plays = membership.roles.contains(role.key)
             ToggleChip(title: role.label, isOn: plays) {
@@ -511,27 +603,35 @@ private struct MemberPreview: View {
 /// Search box for the Team list: the system's look, without needing a bar.
 private struct TeamSearchField: View {
   @Binding var query: String
+  let close: () -> Void
+  @FocusState private var focused: Bool
 
   var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-      TextField("Search", text: $query)
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.search)
-      if !query.isEmpty {
-        Button { query = "" } label: {
-          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Clear search")
+    HStack(spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search", text: $query)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.search)
+          .focused($focused)
       }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 40)
+      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      Button(action: close) {
+        Image(systemName: "xmark")
+          .font(TW.subheadline.weight(.semibold))
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Close search")
     }
-    .padding(.horizontal, 12)
-    .frame(minHeight: 40)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
+    .padding(.leading, 16)
+    .padding(.trailing, 8)
+    .padding(.vertical, 4)
+    .onAppear { focused = true }
   }
 }
 

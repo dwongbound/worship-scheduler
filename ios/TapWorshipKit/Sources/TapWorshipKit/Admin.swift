@@ -169,8 +169,16 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
   /// "google" or "apple" for someone who signs in that way (no username of
   /// their own); nil for a username + password account, or an older server.
   public let signInWith: String?
+  /// In every Slack group chat of this org (Org settings' "Include in all
+  /// group chats"). Absent from an older server = no.
+  public let alwaysInGroupChats: Bool?
+  /// Slack is linked for them in this org. Absent = unknown.
+  public let slackConnected: Bool?
 
-  public init(id: String, name: String, username: String, isMD: Bool, isAdmin: Bool, teams: [ApiMemberTeam], signInWith: String? = nil) {
+  public init(
+    id: String, name: String, username: String, isMD: Bool, isAdmin: Bool, teams: [ApiMemberTeam],
+    signInWith: String? = nil, alwaysInGroupChats: Bool? = nil, slackConnected: Bool? = nil
+  ) {
     self.id = id
     self.name = name
     self.username = username
@@ -178,7 +186,11 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
     self.isAdmin = isAdmin
     self.teams = teams
     self.signInWith = signInWith
+    self.alwaysInGroupChats = alwaysInGroupChats
+    self.slackConnected = slackConnected
   }
+
+  public var inEveryChat: Bool { alwaysInGroupChats ?? false }
 
   /// On no team = scheduled for nothing — worth flagging to an admin.
   public var isOnNoTeam: Bool { teams.isEmpty }
@@ -220,16 +232,85 @@ public struct MemberPatch: Encodable, Sendable {
   public var teamIds: [String]?
   public var teamRoles: [TeamRoles]?
   public var teamActive: [TeamActive]?
+  public var alwaysInGroupChats: Bool?
 
   public init(
     isAdmin: Bool? = nil, isMD: Bool? = nil, teamIds: [String]? = nil,
-    teamRoles: [TeamRoles]? = nil, teamActive: [TeamActive]? = nil
+    teamRoles: [TeamRoles]? = nil, teamActive: [TeamActive]? = nil,
+    alwaysInGroupChats: Bool? = nil
   ) {
+    self.alwaysInGroupChats = alwaysInGroupChats
     self.isAdmin = isAdmin
     self.isMD = isMD
     self.teamIds = teamIds
     self.teamRoles = teamRoles
     self.teamActive = teamActive
+  }
+}
+
+/// A weekly set time (GET /api/admin/templates), as much as the Chats page needs.
+public struct ApiSetTemplate: Codable, Hashable, Identifiable, Sendable {
+  public struct Team: Codable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+  }
+  public let id: String
+  public let label: String
+  public let dayOfWeek: Int
+  public let startMinute: Int
+  public let durationMinutes: Int
+  public let team: Team?
+  /// Extra people in every group chat of this recurring set. Absent on a
+  /// server from before the per-set lists = none.
+  public let chatMemberIds: [String]?
+
+  public init(id: String, label: String, dayOfWeek: Int, startMinute: Int, durationMinutes: Int, team: Team?, chatMemberIds: [String]?) {
+    self.id = id
+    self.label = label
+    self.dayOfWeek = dayOfWeek
+    self.startMinute = startMinute
+    self.durationMinutes = durationMinutes
+    self.team = team
+    self.chatMemberIds = chatMemberIds
+  }
+}
+
+/// Who a Slack group chat adds on top of the set's own people: the org-wide
+/// list, plus each recurring set's own. The two STACK (web 8231773).
+public enum GroupChats {
+  /// The org-wide list, by name.
+  public static func everyChat(_ users: [ApiAdminUser]) -> [ApiAdminUser] {
+    users.filter(\.inEveryChat).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
+
+  /// One recurring set's own extra people, by name (ids nobody answers to are dropped).
+  public static func own(_ template: ApiSetTemplate, _ users: [ApiAdminUser]) -> [ApiAdminUser] {
+    let ids = Set(template.chatMemberIds ?? [])
+    return users.filter { ids.contains($0.id) }
+      .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
+
+  /// The org-wide people a recurring set's chat gets anyway, minus anyone
+  /// it also lists itself: shown dimmed, so the stacking reads.
+  public static func inherited(_ template: ApiSetTemplate, _ users: [ApiAdminUser]) -> [ApiAdminUser] {
+    let ids = Set(template.chatMemberIds ?? [])
+    return everyChat(users).filter { !ids.contains($0.id) }
+  }
+
+  /// Who the Add sheet offers: everyone not already listed, matching the search.
+  public static func candidates(_ users: [ApiAdminUser], excluding ids: Set<String>, query: String) -> [ApiAdminUser] {
+    TeamList.filter(users.filter { !ids.contains($0.id) }, query: query)
+  }
+
+  /// The list with one more (kept once) or one fewer.
+  public static func adding(_ id: String, to ids: [String]) -> [String] { ids.contains(id) ? ids : ids + [id] }
+  public static func removing(_ id: String, from ids: [String]) -> [String] { ids.filter { $0 != id } }
+
+  /// "Sunday · 9 AM".
+  public static func when(_ template: ApiSetTemplate) -> String {
+    let day = Availability.dayNames.indices.contains(template.dayOfWeek) ? Availability.dayNames[template.dayOfWeek] : ""
+    return "\(day) · \(Availability.timeLabel(template.startMinute))"
   }
 }
 
@@ -304,6 +385,21 @@ extension APIClient {
 
   public func teams(orgId: String) async throws -> [ApiOrgTeam] {
     try await send("GET", "/api/teams?orgId=\(orgId)")
+  }
+
+  public func templates(orgId: String) async throws -> [ApiSetTemplate] {
+    try await send("GET", "/api/admin/templates", orgId: orgId)
+  }
+
+  private struct ChatMembers: Codable { let chatMemberIds: [String] }
+
+  /// Replaces ONE recurring set's extra group-chat people (never the
+  /// template PATCH, which takes the whole template). Answers the saved list.
+  public func setTemplateChatMembers(templateId: String, ids: [String], orgId: String) async throws -> [String] {
+    let saved: ChatMembers = try await send(
+      "PUT", "/api/admin/templates/\(templateId)/chat-members", body: ChatMembers(chatMemberIds: ids), orgId: orgId
+    )
+    return saved.chatMemberIds
   }
 
   public func updateMember(_ userId: String, _ patch: MemberPatch, orgId: String) async throws {

@@ -737,6 +737,27 @@ do {
   check("members carry how they sign in", people[0].signInWith == "google" && people[1].signInWith == nil)
 } catch { check("members carry how they sign in", false) }
 
+// Group chat lists stack
+do {
+  let a = ApiAdminUser(id: "a", name: "Ana", username: "ana", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: true)
+  let b = ApiAdminUser(id: "b", name: "Ben", username: "ben", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: false)
+  let c = ApiAdminUser(id: "c", name: "Cal", username: "cal", isMD: false, isAdmin: false, teams: [])
+  let users = [c, b, a]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 540, durationMinutes: 90, team: nil, chatMemberIds: ["b", "a", "gone"])
+  let old = ApiSetTemplate(id: "o", label: "Old", dayOfWeek: 3, startMinute: 1140, durationMinutes: 60, team: nil, chatMemberIds: nil)
+  check("every chat = the org-wide flag only", GroupChats.everyChat(users).map(\.id) == ["a"])
+  check("own list by name, unknown ids dropped", GroupChats.own(t, users).map(\.id) == ["a", "b"])
+  check("inherited skips people the set lists itself", GroupChats.inherited(t, users).isEmpty)
+  check("absent chatMemberIds reads as none", GroupChats.own(old, users).isEmpty && GroupChats.inherited(old, users).map(\.id) == ["a"])
+  check("candidates hide the already-added", GroupChats.candidates(users, excluding: ["a", "b"], query: "").map(\.id) == ["c"])
+  check("adding keeps one copy", GroupChats.adding("a", to: ["a"]) == ["a"] && GroupChats.adding("c", to: ["a"]) == ["a", "c"])
+  check("removing", GroupChats.removing("a", from: ["a", "c"]) == ["c"])
+  check("when", GroupChats.when(old) == "Wednesday · 7 PM")
+  let json = #"{"id":"u","name":"U","username":"u","isMD":false,"isAdmin":false,"teams":[]}"#
+  let decoded = try? TapWorship.makeDecoder().decode(ApiAdminUser.self, from: Data(json.utf8))
+  check("older server: no alwaysInGroupChats = not in every chat", decoded?.inEveryChat == false)
+}
+
 // Team list rows
 do {
   let band = ApiMemberTeam(id: "t1", name: "Band", roles: ["KEYS", "VOCALS"], active: true)
