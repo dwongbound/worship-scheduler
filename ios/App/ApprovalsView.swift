@@ -295,6 +295,13 @@ struct AdminView: View {
       .mask { Rectangle().ignoresSafeArea(edges: .bottom) }
     }
     .background(Color.twPage)
+    // A tucked header belongs to the Team list; any section change brings it
+    // back at once, so it isn't still growing while the pages slide.
+    .onChange(of: model.adminSection) {
+      var plain = Transaction()
+      plain.disablesAnimations = true
+      withTransaction(plain) { model.adminHeaderCollapsed = false }
+    }
   }
 }
 
@@ -313,7 +320,11 @@ private struct AdminHeader: View {
         HStack(alignment: .center, spacing: 8) {
           orgTitle
           Spacer(minLength: 8)
-          if model.adminSection == .team && !model.teamSearchOpen {
+          // Always laid out, only faded: appearing on Team alone, the 44pt
+          // button made the row taller there, so the switch below jumped
+          // every time a section changed.
+          let searchable = model.adminSection == .team && !model.teamSearchOpen
+          Group {
             Button {
               withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
             } label: {
@@ -325,8 +336,12 @@ private struct AdminHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Search people")
+            .opacity(searchable ? 1 : 0)
+            .allowsHitTesting(searchable)
+            .accessibilityHidden(!searchable)
           }
         }
+        .frame(minHeight: 44)
         SectionSwitch()
       }
     }
