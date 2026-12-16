@@ -100,8 +100,15 @@ enum AdminPreviewData {
                  teams: [ApiMemberTeam(id: "t1", name: "Band", roles: ["ELECTRIC_GUITAR"], active: true),
                          ApiMemberTeam(id: "t2", name: "Choir", roles: ["CHOIR"], active: true)]),
     ApiAdminUser(id: "u3", name: "Priya Nair", username: "priya.nair.with.a.long.username", isMD: false, isAdmin: false,
-                 teams: [ApiMemberTeam(id: "t1", name: "Band", roles: [], active: true)]),
-    ApiAdminUser(id: "u5", name: "Theo Grant", username: "theo", isMD: false, isAdmin: false, teams: []),
+                 teams: [ApiMemberTeam(id: "t1", name: "Band", roles: [], active: true)], alwaysInGroupChats: true, slackConnected: true),
+    ApiAdminUser(id: "u5", name: "Theo Grant", username: "theo", isMD: false, isAdmin: false, teams: [], slackConnected: false),
+  ]
+  static let templates: [ApiSetTemplate] = [
+    ApiSetTemplate(id: "w1", label: "Sunday Service", dayOfWeek: 0, startMinute: 540, durationMinutes: 90,
+                   team: .init(id: "t1", name: "Band"), chatMemberIds: ["u2"], requiresMD: true,
+                   groupChatLeadDays: 3, practices: [TemplatePractice(dayOfWeek: 3, startMinute: 1140, endMinute: 1260)]),
+    ApiSetTemplate(id: "w2", label: "Wednesday Prayer", dayOfWeek: 3, startMinute: 1140, durationMinutes: 60,
+                   team: .init(id: "t2", name: "Choir"), chatMemberIds: []),
   ]
 }
 
@@ -110,6 +117,7 @@ extension AppModel {
   static func adminPreview(approvals: String = AdminPreviewData.approvalsJSON, failWith error: Error? = nil) -> AppModel {
     let usersJSON = (try? TapWorship.makeEncoder().encode(AdminPreviewData.users)) ?? Data("[]".utf8)
     let teamsJSON = (try? TapWorship.makeEncoder().encode(AdminPreviewData.teams)) ?? Data("[]".utf8)
+    let templatesJSON = (try? TapWorship.makeEncoder().encode(AdminPreviewData.templates)) ?? Data("[]".utf8)
     let api = APIClient(baseURL: AppConfig.productionURL, token: { "preview" }) { request in
       let path = request.url?.path ?? ""
       if let error, path != "/api/me" { throw error }
@@ -120,6 +128,7 @@ extension AppModel {
       case "/api/admin/approvals": return (Data(approvals.utf8), response)
       case "/api/admin/users": return (usersJSON, response)
       case "/api/teams": return (teamsJSON, response)
+      case "/api/admin/templates": return (templatesJSON, response)
       default: return (Data("[]".utf8), response)
       }
     }
@@ -206,8 +215,10 @@ enum FullPreviewData {
         { "id": "e3", "type": "SPECIFIC", "dayOfWeek": null, "startMinute": 540, "endMinute": 720,
           "startDate": "\(appDay(11))", "endDate": null, "exceptDates": [], "requestId": "q1", "fromGoogle": true, "note": null } ],
       "requests": [ { "id": "q1", "name": "December schedule", "startDate": "\(appDay(0))", "endDate": "\(appDay(30))",
-                      "orgId": "o1", "createdAt": "\(iso(-3))", "org": { "id": "o1", "name": "Grace Chapel" } } ],
-      "responses": [], "googleImport": false }
+                      "orgId": "o1", "createdAt": "\(iso(-3))", "org": { "id": "o1", "name": "Grace Chapel" } },
+                    { "id": "q2", "name": "Christmas week", "startDate": "\(appDay(5))", "endDate": "\(appDay(12))",
+                      "orgId": "o1", "createdAt": "\(iso(-6))", "org": { "id": "o1", "name": "Grace Chapel" } } ],
+      "responses": [ { "requestId": "q2", "completedAt": "\(iso(-1))" } ], "googleImport": false }
     """
   }
 

@@ -104,3 +104,38 @@ private struct LeadingTitle: ViewModifier {
     }
   }
 }
+
+/// Hides the page's title bar while the list is scrolled down and brings it
+/// back on any scroll up or at the top, so the content gets the room (the
+/// Admin Team page does the same). iOS 18+; earlier, the bar just stays.
+struct TucksNavBar: ViewModifier {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var hidden = false
+  @State private var anchor: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    if #available(iOS 18.0, *) {
+      content
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+          // The anchor is the turning point: the deepest scroll while hidden,
+          // the highest while shown. 30pt past it in the other direction flips.
+          var next = hidden
+          if y <= 4 {
+            next = false
+          } else if hidden {
+            anchor = max(anchor, y)
+            if y < anchor - 30 { next = false }
+          } else {
+            anchor = min(anchor, y)
+            if y > anchor + 30 { next = true }
+          }
+          guard next != hidden else { return }
+          anchor = y
+          withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { hidden = next }
+        }
+        .toolbar(hidden ? .hidden : .visible, for: .navigationBar)
+    } else {
+      content
+    }
+  }
+}

@@ -167,17 +167,25 @@ struct MainTabView: View {
                 )
           else { return }
           model.tabSwipeAt = Date()
-          // Inside Admin, Approvals and Team come before the next tab.
+          // Inside Admin, its own sections come before the next tab.
           if let section = adminStep(step) {
             // Both halves are already laid out side by side: just glide
             // from wherever the finger left the page.
             withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
           } else if let next = neighbour(step) {
-            slide(step: step) {
-              selection = next
-              // Arriving on Admin from the right lands on its right half.
-              if next == .admin { model.adminSection = step > 0 ? .approvals : .team }
+            // Arriving on Admin from the right lands on its last section.
+            // Set it with no animation BEFORE the slide: inside the slide it
+            // glided Admin's own pager at the same time as the strip, so the
+            // page arrived moving twice.
+            if next == .admin {
+              let section: AdminSection = step > 0 ? .approvals : (AdminSection.allCases.last ?? .approvals)
+              if model.adminSection != section {
+                var plain = Transaction()
+                plain.disablesAnimations = true
+                withTransaction(plain) { model.adminSection = section }
+              }
             }
+            slide(step: step) { selection = next }
           }
         }
     )
@@ -259,14 +267,14 @@ struct MainTabView: View {
     withAnimation(.smooth(duration: 0.3)) { change() }
   }
 
-  /// The Admin half a swipe moves to before leaving the tab, if any.
+  /// The Admin section a swipe moves to before leaving the tab, if any:
+  /// only the first and last sections hand the swipe on to the next tab.
   private func adminStep(_ step: Int) -> AdminSection? {
     guard selection == .admin else { return nil }
-    switch (model.adminSection, step) {
-    case (.approvals, 1): return .team
-    case (.team, -1): return .approvals
-    default: return nil
-    }
+    let all = AdminSection.allCases
+    guard let index = all.firstIndex(of: model.adminSection) else { return nil }
+    let next = index + step
+    return all.indices.contains(next) ? all[next] : nil
   }
 }
 
