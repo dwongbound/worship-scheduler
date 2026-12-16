@@ -266,21 +266,26 @@ struct MemberDetailView: View {
             Text("Display name")
           }
           SignInMethod(user: user, compact: false)
+          // Admin access is granted on the web; MD is a role per team
+          // (Dylan 2026-12-14), so neither has a switch here.
+          if user.isAdmin {
+            HStack(spacing: 6) {
+              Text("Access")
+              Spacer()
+              Group {
+                Image(systemName: "shield.lefthalf.filled")
+                Text("Admin")
+              }
+              .foregroundStyle(Color.twAdmin)
+            }
+            .accessibilityElement(children: .combine)
+          }
         } header: {
           Text("Account")
         } footer: {
           if model.readOnly {
             Text("Read-only preview: make changes on tapworship.com.")
           }
-        }
-
-        Section {
-          Toggle("Org admin", isOn: binding(user.isAdmin) { MemberPatch(isAdmin: $0) } apply: { $0.with(isAdmin: $1) })
-            .disabled(isMe || model.readOnly)
-          Toggle("Musical director", isOn: binding(user.isMD) { MemberPatch(isMD: $0) } apply: { $0.with(isMD: $1) })
-            .disabled(model.readOnly)
-        } footer: {
-          if isMe { Text("You can't change your own admin access.") }
         }
 
         ForEach(teams) { team in
@@ -303,6 +308,11 @@ struct MemberDetailView: View {
       // down" on a person).
       .navigationTitle(user.name)
       .navigationBarTitleDisplayMode(.inline)
+      // A solid bar: the translucent one let the rows show through under
+      // the name as they scrolled.
+      .toolbarBackground(Color.twPage, for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
+      .modifier(HardTopEdge())
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           if saving { ProgressView().accessibilityLabel("Saving") }
@@ -388,14 +398,6 @@ struct MemberDetailView: View {
       if on { teamsNow.append(ApiMemberTeam(id: team.id, name: team.name, roles: [], active: true)) }
       return current.with(teams: teamsNow)
     }
-  }
-
-  private func binding(
-    _ value: Bool,
-    _ patch: @escaping (Bool) -> MemberPatch,
-    apply: @escaping (ApiAdminUser, Bool) -> ApiAdminUser
-  ) -> Binding<Bool> {
-    Binding(get: { value }, set: { on in save(patch(on)) { apply($0, on) } })
   }
 
   /// Shows the change at once, sends it, and puts it back if refused.
@@ -567,5 +569,16 @@ struct SignInMethod: View {
         .foregroundStyle(compact ? .secondary : .primary)
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// iOS 26's soft scroll edge blurs rows into the bar; a hard edge doesn't.
+private struct HardTopEdge: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+      content.scrollEdgeEffectStyle(.hard, for: .top)
+    } else {
+      content
+    }
   }
 }
