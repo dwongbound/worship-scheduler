@@ -102,6 +102,21 @@ struct MainTabView: View {
           barHeight = max(barHeight, h)
         }
     }
+    // Anything popped up over the app (a sheet, a drawer, the + menu) takes
+    // the focus: everything behind it softens and dims.
+    .blur(radius: model.backdropFocused ? 6 : 0)
+    .overlay {
+      if model.backdropFocused {
+        Color.black.opacity(0.12).ignoresSafeArea().allowsHitTesting(false)
+      }
+    }
+    .animation(.easeOut(duration: 0.25), value: model.backdropFocused)
+    // The + menu's options, drawn above the softened page (see AddMenuButton).
+    .overlay {
+      if let menu = model.addMenu {
+        AddMenuOverlay(options: menu, bottomInset: barHeight)
+      }
+    }
     // The web's page color behind everything, the clock's strip included.
     .background(Color.twPage.ignoresSafeArea())
   }
@@ -132,7 +147,7 @@ struct MainTabView: View {
     .simultaneousGesture(
       DragGesture(minimumDistance: 24, coordinateSpace: .global)
         .updating($pull) { value, pull, _ in
-          guard !model.tabSwipePaused,
+          guard !model.tabSwipePaused(on: selection),
                 !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
                 TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
           else { return }
@@ -143,7 +158,7 @@ struct MainTabView: View {
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
         }
         .onEnded { value in
-          guard !model.tabSwipePaused,
+          guard !model.tabSwipePaused(on: selection),
                 !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
                 let step = TabSwipe.step(
                   start: value.startLocation,
@@ -152,17 +167,25 @@ struct MainTabView: View {
                 )
           else { return }
           model.tabSwipeAt = Date()
-          // Inside Admin, Approvals and Team come before the next tab.
+          // Inside Admin, its own sections come before the next tab.
           if let section = adminStep(step) {
             // Both halves are already laid out side by side: just glide
             // from wherever the finger left the page.
             withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
           } else if let next = neighbour(step) {
-            slide(step: step) {
-              selection = next
-              // Arriving on Admin from the right lands on its right half.
-              if next == .admin { model.adminSection = step > 0 ? .approvals : .team }
+            // Arriving on Admin from the right lands on its last section.
+            // Set it with no animation BEFORE the slide: inside the slide it
+            // glided Admin's own pager at the same time as the strip, so the
+            // page arrived moving twice.
+            if next == .admin {
+              let section: AdminSection = step > 0 ? .approvals : (AdminSection.allCases.last ?? .approvals)
+              if model.adminSection != section {
+                var plain = Transaction()
+                plain.disablesAnimations = true
+                withTransaction(plain) { model.adminSection = section }
+              }
             }
+            slide(step: step) { selection = next }
           }
         }
     )
@@ -220,7 +243,7 @@ struct MainTabView: View {
       case .calendar: AppTabBar.Item(tab: tab, title: "Calendar", systemImage: "calendar", badge: 0)
       case .mySets: AppTabBar.Item(tab: tab, title: "My Sets", systemImage: "music.note.list", badge: model.swapBadge)
       case .availability: AppTabBar.Item(tab: tab, title: "Unavailabilities", systemImage: "calendar.badge.clock", badge: model.availabilityBadge)
-      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "checkmark.seal", badge: model.pendingApprovals)
+      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "shield.lefthalf.filled", badge: model.pendingApprovals)
       case .account: AppTabBar.Item(tab: tab, title: "Account", systemImage: "person.crop.circle", badge: 0)
       }
     }
@@ -244,25 +267,26 @@ struct MainTabView: View {
     withAnimation(.smooth(duration: 0.3)) { change() }
   }
 
-  /// The Admin half a swipe moves to before leaving the tab, if any.
+  /// The Admin section a swipe moves to before leaving the tab, if any:
+  /// only the first and last sections hand the swipe on to the next tab.
   private func adminStep(_ step: Int) -> AdminSection? {
     guard selection == .admin else { return nil }
-    switch (model.adminSection, step) {
-    case (.approvals, 1): return .team
-    case (.team, -1): return .approvals
-    default: return nil
-    }
+    let all = AdminSection.allCases
+    guard let index = all.firstIndex(of: model.adminSection) else { return nil }
+    let next = index + step
+    return all.indices.contains(next) ? all[next] : nil
   }
 }
 
-/// Marks a pushed screen: while it's showing, swiping sideways doesn't
-/// switch tabs (it's for its rows, and for Back).
+/// Marks a pushed screen: while it's showing in the tab on screen, swiping
+/// sideways doesn't switch tabs (it's for its rows, and for Back).
 struct PausesTabSwipe: ViewModifier {
   @Environment(AppModel.self) private var model
+  @Environment(\.appTab) private var tab
   func body(content: Content) -> some View {
     content
-      .onAppear { model.tabSwipePauses += 1 }
-      .onDisappear { model.tabSwipePauses = max(0, model.tabSwipePauses - 1) }
+      .onAppear { if let tab { model.tabSwipePauses[tab, default: 0] += 1 } }
+      .onDisappear { if let tab { model.tabSwipePauses[tab] = max(0, (model.tabSwipePauses[tab] ?? 0) - 1) } }
   }
 }
 

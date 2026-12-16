@@ -206,7 +206,7 @@ test("Confirm waits until a long summary has been scrolled to the end", async ({
   // LENGTH of the summary — clicking 28 days through the calendar would be a
   // slow way to say that. The range starts a week out (so none of it is in the
   // past) and stays inside the request's own window, which is what decides
-  // which days the confirmation lists (2026-07-01 → 2026-12-31, see
+  // which days the confirmation lists (2026-07-01 → 2027-12-31, see
   // helpers.requestAvailability).
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   const from = new Date();

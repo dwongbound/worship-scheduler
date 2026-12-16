@@ -4,6 +4,8 @@
 // 10 AM chat without being on those sets. Chips for who's in, and a type-ahead
 // to add more. Controlled: the weekly set time form owns the list and saves it
 // with the rest of the time (SetTemplateChatMember).
+// Org settings reuses it for the org-wide list (OrgMembership.alwaysInGroupChats),
+// which every chat gets as well; `title`, `hint` and `inputLabel` say which.
 import { useState } from "react";
 import type { ApiAdminUser } from "@/lib/types";
 
@@ -12,11 +14,17 @@ export default function GroupChatPeoplePicker({
   selectedIds,
   onChange,
   disabled,
+  title = "Also add to the group chat",
+  hint = "Added to this set\u2019s Slack chat every week, on top of the org\u2019s own list, even when they aren\u2019t on it.",
+  inputLabel = "Add someone to this set's group chat",
 }: {
   users: ApiAdminUser[];
   selectedIds: string[];
   onChange: (ids: string[]) => void;
   disabled?: boolean;
+  title?: string;
+  hint?: string;
+  inputLabel?: string;
 }) {
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
@@ -46,10 +54,8 @@ export default function GroupChatPeoplePicker({
 
   return (
     <div>
-      <p className="mb-1 text-sm font-medium">Also add to the group chat</p>
-      <p className="mb-2 text-sm text-gray-500">
-        Added to this set&rsquo;s Slack chat every week, even when they aren&rsquo;t on it.
-      </p>
+      <p className="mb-1 text-sm font-medium">{title}</p>
+      <p className="mb-2 text-sm text-gray-500">{hint}</p>
       <div className="flex flex-wrap items-center gap-2">
         {chosen.map((u) => (
           <span
@@ -99,7 +105,7 @@ export default function GroupChatPeoplePicker({
               // The suggestions cancel this with onMouseDown, so a click lands.
               onBlur={close}
               placeholder="Start typing a name…"
-              aria-label="Add someone to this set's group chat"
+              aria-label={inputLabel}
               className="w-56 rounded-full border border-gray-300 bg-white px-3 py-1 text-base sm:text-sm
                 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500
                 dark:border-gray-600 dark:bg-gray-800"

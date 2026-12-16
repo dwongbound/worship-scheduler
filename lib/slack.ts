@@ -1071,17 +1071,26 @@ export async function messageSetTeamOnSlack(
   }
 
   // Per-org member ids (workspace-scoped) for everyone who should be in the
-  // channel: the set's assigned people, PLUS the extra people on this set's
-  // RECURRING SET (its weekly time's chat list, e.g. a ministry lead who wants
-  // to be in every Sunday 10 AM chat). Looked up now, not copied onto sets, so
-  // a change to the list reaches every set of that type, existing ones too.
+  // channel: the set's assigned people, PLUS the org's "include in all group
+  // chats" people, PLUS the extra people on this set's RECURRING SET (its
+  // weekly time's chat list, e.g. a ministry lead who wants to be in every
+  // Sunday 10 AM chat). The three stack. Looked up now, not copied onto sets,
+  // so a change to either list reaches existing sets too.
   // People without a linked Slack are silently excluded; duplicates de-duped.
   const extraIds = await templateChatMemberIds(set);
+  const orgWide = await prisma.orgMembership.findMany({
+    where: { orgId: set.orgId, alwaysInGroupChats: true },
+    select: { userId: true },
+  });
   const linked = await prisma.orgMembership.findMany({
     where: {
       orgId: set.orgId,
       slackUserId: { not: null },
-      userId: { in: groupChatUserIds(set.assignments.map((a) => a.userId), extraIds) },
+      userId: { in: groupChatUserIds(
+          set.assignments.map((a) => a.userId),
+          orgWide.map((m) => m.userId),
+          extraIds
+        ) },
     },
     select: { slackUserId: true },
   });

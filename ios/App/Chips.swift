@@ -66,12 +66,14 @@ struct ToggleChip: View {
         }
         Text(title)
       }
-      .font(TW.subheadline.weight(isOn ? .semibold : .regular))
-      .padding(.horizontal, 12)
-      .frame(minHeight: 34)
+      .font(TW.footnote.weight(isOn ? .semibold : .regular))
+      .padding(.horizontal, 11)
+      .frame(minHeight: 30)
       .foregroundStyle(isOn ? Color.white : Color.primary)
       .background(Capsule().fill(isOn ? Color.accentColor : Color(.tertiarySystemFill)))
-      .contentShape(Capsule())
+      // Drawn at 30pt, but the tap reaches a little past the pill.
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .animation(.snappy(duration: 0.2), value: isOn)
@@ -84,13 +86,15 @@ struct ToggleChip: View {
 /// on the weekly set-time form). The full day name is the accessible label.
 struct WeekdayPicker: View {
   @Binding var selection: Set<Int>
+  /// One day only: a tap moves the pick instead of adding to it.
+  var single = false
 
   var body: some View {
     HStack(spacing: 6) {
       ForEach(0..<7, id: \.self) { index in
         let on = selection.contains(index)
         Button {
-          if on { selection.remove(index) } else { selection.insert(index) }
+          if single { selection = [index] } else if on { selection.remove(index) } else { selection.insert(index) }
         } label: {
           Text(String(Availability.dayNames[index].prefix(1)))
             .font(TW.subheadline.weight(.semibold))

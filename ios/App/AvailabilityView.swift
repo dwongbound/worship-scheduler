@@ -24,9 +24,10 @@ struct AvailabilityView: View {
   @State private var taps = 0
   @State private var adding = false
   @State private var importingFrom: ApiAvailabilityRequest?
-  @State private var addMenuOpen = false
   @State private var submitting: ApiAvailabilityRequest?
   @State private var busyRequest: String?
+  /// The request the one-row selector shows; nil = the default pick.
+  @State private var pickedRequest: String?
   /// The day whose drawer is open.
   @State private var openDay: OpenDay?
 
@@ -49,7 +50,6 @@ struct AvailabilityView: View {
         .pageHeader("Unavailabilities") {
           if !model.readOnly {
             AddMenuButton(
-              open: $addMenuOpen,
               options: [
                 .init(title: "Add manually", systemImage: "square.and.pencil") { adding = true },
               ] + (importRequest.map { request in
@@ -61,13 +61,13 @@ struct AvailabilityView: View {
         }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $importingFrom) { request in
+        .sheet(item: $importingFrom) { request in Group {
           GoogleImportView(request: request) { await load() }
-        }
-        .sheet(isPresented: $adding) {
+        }.backdropFocus() }
+        .sheet(isPresented: $adding) { Group {
           AddBlockSheet { await write($0) }
-        }
-        .sheet(item: $openDay) { day in
+        }.backdropFocus() }
+        .sheet(item: $openDay) { day in Group {
           DayDrawer(
             date: day.date,
             blocks: Availability.dayDetails(data.entries, on: day.ymd, calendar: calendar),
@@ -79,8 +79,8 @@ struct AvailabilityView: View {
               await write { try await model.api.addTimed(date: day.ymd, startMinute: start, endMinute: end) }
             }
           )
-        }
-        .sheet(item: $submitting) { request in
+        }.backdropFocus() }
+        .sheet(item: $submitting) { request in Group {
           SubmitAvailabilitySheet(
             request: request,
             blocked: Availability.blockedDays(data.entries, from: request.startDate, to: request.endDate, calendar: calendar),
@@ -88,7 +88,7 @@ struct AvailabilityView: View {
           ) { note in
             await toggle(request, note: note)
           }
-        }
+        }.backdropFocus() }
         .alert("Couldn't save that", isPresented: Binding(
           get: { actionError != nil },
           set: { if !$0 { actionError = nil } }
@@ -124,8 +124,6 @@ struct AvailabilityView: View {
 
   private var list: some View {
     List { Group {
-      requestsSection
-
       Section {
         if mode == .week {
           AvailabilityWeekGrid(entries: data.entries, weekStart: $weekStart, calendar: calendar) { day in
@@ -141,10 +139,15 @@ struct AvailabilityView: View {
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
         }
       } header: {
-        Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
-          ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
+        // The requests and the Week | Month switch share one tight header
+        // (Dylan 2026-12-16: the Requested card wasted half a screen).
+        VStack(spacing: 8) {
+          requestSelector
+          Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
+            ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
+          }
+          .pickerStyle(.segmented)
         }
-        .pickerStyle(.segmented)
         .textCase(nil)
         .padding(.bottom, 4)
       } footer: {
@@ -157,70 +160,113 @@ struct AvailabilityView: View {
 .listRowBackground(Color.twCard)
 }
     .listStyle(.insetGrouped)
-    .twList()
+    .twList(clearsAdd: true)
+    .modifier(TucksNavBar())
   }
 
   // MARK: Requests
 
-  @ViewBuilder private var requestsSection: some View {
+  /// One row for every open request (Dylan 2026-12-16): a menu naming the
+  /// one picked, with its status, and its Submit or Edit on the same row.
+  /// The dates and org live in the menu.
+  @ViewBuilder private var requestSelector: some View {
     let requests = Availability.activeRequests(data.requests)
-    if !requests.isEmpty {
-      Section {
-        ForEach(requests) { request in
-          let done = Availability.isSubmitted(request, responses: data.responses)
-          // One compact row: what was asked, and a small button on the right.
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-              HStack(spacing: 6) {
-                Text(request.name ?? "Availability request")
-                  .font(TW.headline)
-                if done {
-                  Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .accessibilityLabel("Submitted")
-                    .transition(.scale.combined(with: .opacity))
-                }
+    let isDone = { (r: ApiAvailabilityRequest) in Availability.isSubmitted(r, responses: data.responses) }
+    if let request = requests.first(where: { $0.id == pickedRequest })
+      ?? requests.first(where: { !isDone($0) }) ?? requests.first {
+      let done = isDone(request)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+          let pill = Group {
+            HStack(spacing: 8) {
+              statusMark(done)
+              Text(request.name ?? "Availability request")
+                .font(TW.subheadline.weight(.semibold))
+                // Color, not .primary: a list header dims .primary to grey.
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+              if requests.count > 1 {
+                Image(systemName: "chevron.up.chevron.down")
+                  .font(TW.caption.weight(.semibold))
+                  .foregroundStyle(.secondary)
               }
-              Text([
-                "\(dayText(request.startDate)) – \(dayText(request.endDate))",
-                request.org?.name,
-              ].compactMap { $0 }.joined(separator: " · "))
-                .font(TW.subheadline)
-                .foregroundStyle(.secondary)
+              Spacer(minLength: 0)
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            if !model.readOnly {
-              if done {
-                Button {
-                  Task { await toggle(request, note: nil) }
-                } label: {
-                  compactBusyLabel("Edit", busy: busyRequest == request.id)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(
+              Capsule().fill(done ? Color.twCard : Color.orange.opacity(0.14))
+            )
+            .contentShape(Capsule())
+          }
+          Group {
+            if requests.count > 1 {
+              Menu {
+              Picker("Request", selection: Binding(get: { request.id }, set: { pickedRequest = $0 })) {
+                ForEach(requests) { r in
+                  Label {
+                    Text(r.name ?? "Availability request")
+                    Text(requestDetail(r))
+                  } icon: {
+                    Image(systemName: isDone(r) ? "checkmark.circle.fill" : "circle.fill")
+                  }
+                  .tag(r.id)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .buttonBorderShape(.capsule)
-              } else {
-                Button {
-                  submitting = request
-                } label: {
-                  Text("Submit")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .buttonBorderShape(.capsule)
               }
+            } label: { pill }
+            } else {
+              // One request: nothing to pick, so a plain label, not a dimmed menu.
+              pill
             }
           }
-          .disabled(busyRequest != nil)
-          .animation(.smooth, value: done)
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel("\(request.name ?? "Availability request"), \(done ? "submitted" : "not submitted yet")")
+          .accessibilityHint(requests.count > 1 ? "Picks another request" : "")
+
+          if !model.readOnly {
+            if done {
+              Button {
+                Task { await toggle(request, note: nil) }
+              } label: {
+                compactBusyLabel("Edit", busy: busyRequest == request.id)
+                  .frame(minHeight: 30)
+              }
+              .buttonStyle(.bordered)
+              .buttonBorderShape(.capsule)
+            } else {
+              Button("Submit") { submitting = request }
+                .frame(minHeight: 30)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+            }
+          }
         }
-      } header: {
-        Text("Asked for")
-      } footer: {
-        if model.readOnly { Text("Read-only preview: submit on tapworship.com.") }
+        .font(TW.subheadline)
+        .disabled(busyRequest != nil)
+        .animation(.smooth, value: done)
+        .sensoryFeedback(.selection, trigger: pickedRequest)
+        if model.readOnly {
+          Text("Read-only preview").font(TW.caption2).foregroundStyle(.secondary).padding(.leading, 12)
+        }
       }
     }
+  }
+
+  private func statusMark(_ done: Bool) -> some View {
+    Group {
+      if done {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+      } else {
+        Circle().fill(Color.orange).frame(width: 9, height: 9).frame(width: 17)
+      }
+    }
+    .font(TW.subheadline)
+    .transition(.scale.combined(with: .opacity))
+  }
+
+  private func requestDetail(_ request: ApiAvailabilityRequest) -> String {
+    ["\(dayText(request.startDate)) – \(dayText(request.endDate))", request.org?.name]
+      .compactMap { $0 }.joined(separator: " · ")
   }
 
   /// A small button's word with a spinner laid over it, same width either way.
@@ -258,10 +304,12 @@ struct AvailabilityView: View {
             }
           }
         Image(systemName: "repeat")
-          .font(.system(size: 8, weight: .bold))
+          // A text style, so it grows with the person's text size.
+          .font(.caption2.weight(.bold))
+          .imageScale(.small)
           .foregroundStyle(.secondary)
           .opacity(repeating ? 1 : 0)
-          .frame(height: 8)
+          .frame(height: 10)
           .accessibilityHidden(true)
       }
       .frame(maxWidth: .infinity, minHeight: 44)
@@ -327,11 +375,12 @@ struct AvailabilityView: View {
         }
         .accessibilityElement(children: .combine)
         .swipeActions(edge: .trailing) {
-          if !model.readOnly {
-            Button("Delete", role: .destructive) { delete(rule) }
-          }
+          // Offered in the read-only preview too: the row owns the swipe either
+          // way, and there the refused write says why and the row comes back.
+          Button("Remove", role: .destructive) { delete(rule) }
+            .tint(.red)
         }
-        .ownsSideSwipe(!model.readOnly)
+        .ownsSideSwipe()
       }
     } header: {
       Text("Every week")
@@ -362,11 +411,12 @@ struct AvailabilityView: View {
           }
           .accessibilityElement(children: .combine)
           .swipeActions(edge: .trailing) {
-            if !model.readOnly {
-              Button("Delete", role: .destructive) { delete(block) }
-            }
+            // Offered in the read-only preview too: the row owns the swipe either
+            // way, and there the refused write says why and the row comes back.
+            Button("Remove", role: .destructive) { delete(block) }
+              .tint(.red)
           }
-          .ownsSideSwipe(!model.readOnly)
+          .ownsSideSwipe()
         }
       }
     }
