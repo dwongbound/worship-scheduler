@@ -758,6 +758,42 @@ do {
   check("older server: no alwaysInGroupChats = not in every chat", decoded?.inEveryChat == false)
 }
 
+// Weekly set time form
+do {
+  let p = { (d: Int, s: Int, e: Int) in TemplatePractice(dayOfWeek: d, startMinute: s, endMinute: e) }
+  if case .success(let list) = TemplatePractices.validate([p(0, 600, 660), p(3, 1140, 1260), p(3, 1140, 1200)]) {
+    check("practices: duplicate dropped, Mon–Sun order", list.map(\.dayOfWeek) == [3, 0] && list.count == 2)
+  } else { check("practices valid", false) }
+  check("practice ending before it starts", TemplatePractices.validate([p(1, 600, 600)]) == .failure(.init("A practice has to end after it starts.")))
+  check("practice too short", TemplatePractices.validate([p(1, 600, 610)]) == .failure(.init("A practice has to run at least 15 minutes.")))
+  check("practice too long", TemplatePractices.validate([p(1, 0, 800)]) == .failure(.init("A practice can't run longer than 12 hours.")))
+
+  let shape: SlotCapacityMap = ["KEYS": 2]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 1380, durationMinutes: 90,
+                         team: .init(id: "band", name: "Band"), chatMemberIds: ["u1"], requiresMD: true,
+                         groupChatLeadDays: 3, slotCapacities: shape, practices: [p(3, 1140, 1260)])
+  var draft = TemplateDraft(t)
+  check("draft: end wraps past midnight", draft.endMinute == 30 && draft.durationMinutes == 90)
+  let body = draft.body(batch: false)
+  check("edit keeps the team shape and sends everything", body?.slotCapacities == shape && body?.dayOfWeek == 0
+        && body?.daysOfWeek == nil && body?.groupChatLeadDays == 3 && body?.requiresMD == true
+        && body?.chatMemberIds == ["u1"] && body?.practices.count == 1)
+  draft.teamId = "choir"
+  check("changing team drops the custom shape", draft.body(batch: false)?.slotCapacities == nil)
+  draft.leadDays = "0"
+  check("lead days 0 = off", draft.groupChatLeadDays == nil)
+  draft.leadDays = "900"
+  check("lead days capped", draft.groupChatLeadDays == 365)
+  draft.label = "  "
+  check("blank name refused", draft.problem == "Give it a name." && draft.body(batch: false) == nil)
+  var fresh = TemplateDraft.new(teams: ["band"])
+  fresh.label = "Youth"
+  fresh.days = [5, 0]
+  check("new: batch sends every day, sorted", fresh.body(batch: true)?.daysOfWeek == [0, 5] && fresh.body(batch: true)?.dayOfWeek == nil)
+  fresh.endMinute = fresh.startMinute
+  check("same start and end refused", fresh.problem != nil)
+}
+
 // Team list rows
 do {
   let band = ApiMemberTeam(id: "t1", name: "Band", roles: ["KEYS", "VOCALS"], active: true)

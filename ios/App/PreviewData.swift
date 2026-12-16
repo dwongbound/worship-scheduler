@@ -105,9 +105,10 @@ enum AdminPreviewData {
   ]
   static let templates: [ApiSetTemplate] = [
     ApiSetTemplate(id: "w1", label: "Sunday Service", dayOfWeek: 0, startMinute: 540, durationMinutes: 90,
-                   team: .init(id: "t1", name: "Band"), chatMemberIds: ["u2"]),
+                   team: .init(id: "t1", name: "Band"), chatMemberIds: ["u2"], requiresMD: true,
+                   groupChatLeadDays: 3, practices: [TemplatePractice(dayOfWeek: 3, startMinute: 1140, endMinute: 1260)]),
     ApiSetTemplate(id: "w2", label: "Wednesday Prayer", dayOfWeek: 3, startMinute: 1140, durationMinutes: 60,
-                   team: .init(id: "t2", name: "Choir"), chatMemberIds: nil),
+                   team: .init(id: "t2", name: "Choir"), chatMemberIds: []),
   ]
 }
 

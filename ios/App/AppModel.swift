@@ -11,7 +11,7 @@ import TapWorshipKit
 enum AdminSection: String, CaseIterable, Identifiable {
   case approvals = "Approvals"
   case team = "Team"
-  case chats = "Chats"
+  case chats = "Sets"
   var id: String { rawValue }
 }
 

@@ -1,15 +1,33 @@
 import SwiftUI
 import TapWorshipKit
 
-/// Who's added to the Slack group chats on top of each set's own people
-/// (Dylan 2026-12-13): the org-wide list, then each recurring set's own list,
-/// which STACKS on it. Each card shows the org-wide people dimmed so the
-/// stacking reads. Every change saves at once, like the rest of Admin.
+/// Admin › Sets: the org's weekly set times, editable (Dylan 2026-12-16), and
+/// who's added to their Slack group chats on top of each set's own people
+/// (2026-12-13): the org-wide list, then each recurring set's own list, which
+/// STACKS on it. Each card shows the org-wide people dimmed so the stacking
+/// reads. Chat chips save at once; the set-time form saves on Save.
 struct ChatsView: View {
   @Environment(AppModel.self) private var model
 
   @State private var users: [ApiAdminUser] = []
   @State private var templates: [ApiSetTemplate] = []
+  @State private var teams: [ApiOrgTeam] = []
+  @State private var editing: EditTarget?
+
+  enum EditTarget: Identifiable {
+    case new
+    case edit(ApiSetTemplate)
+    var id: String {
+      switch self {
+      case .new: "new"
+      case .edit(let t): t.id
+      }
+    }
+  }
+
+  /// The live site doesn't send per-set chat lists until this branch reaches
+  /// main: a server that does sends `chatMemberIds` on every row.
+  private var perSetChatsLive: Bool { templates.contains { $0.chatMemberIds != nil } }
   @State private var phase: Phase = .loading
   @State private var adding: AddTarget?
   @State private var error: String?
@@ -55,15 +73,37 @@ struct ChatsView: View {
           }
           .padding(.horizontal, 16)
           .padding(.top, 4)
-          // Clears the floating tab bar.
-          .padding(.bottom, 110)
+          // Clears the floating tab bar and the + button.
+          .padding(.bottom, 170)
         }
         .refreshable { await load() }
+        .overlay(alignment: .bottomTrailing) {
+          if !model.readOnly {
+            Button { editing = .new } label: {
+              Image(systemName: "plus")
+                .font(TW.title3.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Color.accentColor))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New weekly set time")
+            .padding(.trailing, 20)
+            .padding(.bottom, 104)
+          }
+        }
       }
     }
     .background(Color.twPage)
     .task(id: model.adminOrgID) { await load() }
     .sensoryFeedback(.success, trigger: saved)
+    .sheet(item: $editing) { target in
+      TemplateEditor(
+        template: { if case .edit(let t) = target { t } else { nil } }(),
+        teams: teams, users: users, perSetChatsLive: perSetChatsLive
+      ) { await load() }
+    }
     .sheet(item: $adding) { target in
       AddChatPeopleSheet(people: users, excluded: excluded(for: target)) { person in
         add(person, to: target)
@@ -105,19 +145,34 @@ struct ChatsView: View {
     let own = GroupChats.own(template, users)
     let inherited = GroupChats.inherited(template, users)
     return VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 12) {
-        WeekdayTile(dayOfWeek: template.dayOfWeek)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(template.label).font(TW.headline)
-          HStack(spacing: 6) {
-            Text(GroupChats.when(template))
-              .font(TW.footnote)
-              .foregroundStyle(.secondary)
-            if let team = template.team { TeamPill(text: team.name) }
+      Button { editing = .edit(template) } label: {
+        HStack(spacing: 12) {
+          WeekdayTile(dayOfWeek: template.dayOfWeek)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(template.label).font(TW.headline).foregroundStyle(.primary)
+            HStack(spacing: 6) {
+              Text(GroupChats.timeRange(template))
+                .font(TW.footnote)
+                .foregroundStyle(.secondary)
+              if let team = template.team { TeamPill(text: team.name) }
+              let practices = template.practices?.count ?? 0
+              if practices > 0 {
+                Text("+\(practices)")
+                  .font(TW.caption.weight(.semibold))
+                  .foregroundStyle(Color.accentColor)
+                  .accessibilityLabel("\(practices) practices")
+              }
+            }
           }
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right")
+            .font(TW.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
         }
+        .contentShape(Rectangle())
       }
-      .accessibilityElement(children: .combine)
+      .buttonStyle(.plain)
+      .accessibilityHint(model.readOnly ? "Shows its details" : "Edits this weekly set time")
       FlowLayout(spacing: 6) {
         ForEach(own) { person in
           ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setOwn(template, ids: GroupChats.removing(person.id, from: template.chatMemberIds ?? [])) })
@@ -125,9 +180,13 @@ struct ChatsView: View {
         ForEach(inherited) { person in
           ChatPersonChip(name: person.name, inherited: true)
         }
-        if !model.readOnly { AddChatChip { adding = .template(template.id) } }
+        if !model.readOnly && template.chatMemberIds != nil { AddChatChip { adding = .template(template.id) } }
       }
-      if own.isEmpty && inherited.isEmpty && model.readOnly {
+      if template.chatMemberIds == nil {
+        Text("Adding people to just this set's chat isn't on the live site yet.")
+          .font(TW.caption)
+          .foregroundStyle(.secondary)
+      } else if own.isEmpty && inherited.isEmpty && model.readOnly {
         Text("No one added").font(TW.footnote).foregroundStyle(.secondary)
       }
     }
@@ -190,7 +249,11 @@ struct ChatsView: View {
 
   /// A refused save: say why, and show what's really stored.
   private func failed(_ failure: Error) async {
-    if let message = model.handle(failure) { error = message }
+    if case APIError.server(status: 404, _) = failure {
+      error = "Not on the live site yet."
+    } else if let message = model.handle(failure) {
+      error = message
+    }
     await load()
   }
 
@@ -202,22 +265,17 @@ struct ChatsView: View {
     do {
       async let people = model.api.adminUsers(orgId: orgId)
       async let times = model.api.templates(orgId: orgId)
-      let (freshUsers, freshTemplates) = try await (people, times)
+      async let catalog = model.api.teams(orgId: orgId)
+      let (freshUsers, freshTemplates, freshTeams) = try await (people, times, catalog)
       withAnimation(.smooth) {
         users = freshUsers
         templates = freshTemplates
+        teams = freshTeams
         phase = .loaded
       }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }
-  }
-}
-
-private extension ApiSetTemplate {
-  func with(chatMemberIds ids: [String]) -> ApiSetTemplate {
-    ApiSetTemplate(id: id, label: label, dayOfWeek: dayOfWeek, startMinute: startMinute,
-                   durationMinutes: durationMinutes, team: team, chatMemberIds: ids)
   }
 }
 
@@ -247,7 +305,7 @@ private struct WeekdayTile: View {
 
 /// A person on a chat list. With `remove`, an x takes them off; `inherited`
 /// (from the org-wide list) is dimmed and fixed.
-private struct ChatPersonChip: View {
+struct ChatPersonChip: View {
   let name: String
   var inherited = false
   var remove: (() -> Void)?
@@ -277,12 +335,13 @@ private struct ChatPersonChip: View {
   }
 }
 
-private struct AddChatChip: View {
+struct AddChatChip: View {
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Label("Add", systemImage: "plus")
+      // Not a Label: inside a Form a Label drops its title.
+      HStack(spacing: 4) { Image(systemName: "plus"); Text("Add") }
         .font(TW.footnote.weight(.semibold))
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
@@ -296,7 +355,7 @@ private struct AddChatChip: View {
 
 /// The org's people, to add one at a time. Already-listed people are hidden;
 /// someone without Slack linked is marked, since a chat can't add them yet.
-private struct AddChatPeopleSheet: View {
+struct AddChatPeopleSheet: View {
   let people: [ApiAdminUser]
   let excluded: Set<String>
   let add: (ApiAdminUser) -> Void

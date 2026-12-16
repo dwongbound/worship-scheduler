@@ -86,13 +86,15 @@ struct ToggleChip: View {
 /// on the weekly set-time form). The full day name is the accessible label.
 struct WeekdayPicker: View {
   @Binding var selection: Set<Int>
+  /// One day only: a tap moves the pick instead of adding to it.
+  var single = false
 
   var body: some View {
     HStack(spacing: 6) {
       ForEach(0..<7, id: \.self) { index in
         let on = selection.contains(index)
         Button {
-          if on { selection.remove(index) } else { selection.insert(index) }
+          if single { selection = [index] } else if on { selection.remove(index) } else { selection.insert(index) }
         } label: {
           Text(String(Availability.dayNames[index].prefix(1)))
             .font(TW.subheadline.weight(.semibold))
