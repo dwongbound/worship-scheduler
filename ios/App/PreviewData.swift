@@ -215,8 +215,10 @@ enum FullPreviewData {
         { "id": "e3", "type": "SPECIFIC", "dayOfWeek": null, "startMinute": 540, "endMinute": 720,
           "startDate": "\(appDay(11))", "endDate": null, "exceptDates": [], "requestId": "q1", "fromGoogle": true, "note": null } ],
       "requests": [ { "id": "q1", "name": "December schedule", "startDate": "\(appDay(0))", "endDate": "\(appDay(30))",
-                      "orgId": "o1", "createdAt": "\(iso(-3))", "org": { "id": "o1", "name": "Grace Chapel" } } ],
-      "responses": [], "googleImport": false }
+                      "orgId": "o1", "createdAt": "\(iso(-3))", "org": { "id": "o1", "name": "Grace Chapel" } },
+                    { "id": "q2", "name": "Christmas week", "startDate": "\(appDay(5))", "endDate": "\(appDay(12))",
+                      "orgId": "o1", "createdAt": "\(iso(-6))", "org": { "id": "o1", "name": "Grace Chapel" } } ],
+      "responses": [ { "requestId": "q2", "completedAt": "\(iso(-1))" } ], "googleImport": false }
     """
   }
 
