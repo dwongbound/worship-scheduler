@@ -102,6 +102,21 @@ struct MainTabView: View {
           barHeight = max(barHeight, h)
         }
     }
+    // Anything popped up over the app (a sheet, a drawer, the + menu) takes
+    // the focus: everything behind it softens and dims.
+    .blur(radius: model.backdropFocused ? 6 : 0)
+    .overlay {
+      if model.backdropFocused {
+        Color.black.opacity(0.12).ignoresSafeArea().allowsHitTesting(false)
+      }
+    }
+    .animation(.easeOut(duration: 0.25), value: model.backdropFocused)
+    // The + menu's options, drawn above the softened page (see AddMenuButton).
+    .overlay {
+      if let menu = model.addMenu {
+        AddMenuOverlay(options: menu, bottomInset: barHeight)
+      }
+    }
     // The web's page color behind everything, the clock's strip included.
     .background(Color.twPage.ignoresSafeArea())
   }
@@ -132,7 +147,7 @@ struct MainTabView: View {
     .simultaneousGesture(
       DragGesture(minimumDistance: 24, coordinateSpace: .global)
         .updating($pull) { value, pull, _ in
-          guard !model.tabSwipePaused,
+          guard !model.tabSwipePaused(on: selection),
                 !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
                 TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
           else { return }
@@ -143,7 +158,7 @@ struct MainTabView: View {
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
         }
         .onEnded { value in
-          guard !model.tabSwipePaused,
+          guard !model.tabSwipePaused(on: selection),
                 !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
                 let step = TabSwipe.step(
                   start: value.startLocation,
@@ -220,7 +235,7 @@ struct MainTabView: View {
       case .calendar: AppTabBar.Item(tab: tab, title: "Calendar", systemImage: "calendar", badge: 0)
       case .mySets: AppTabBar.Item(tab: tab, title: "My Sets", systemImage: "music.note.list", badge: model.swapBadge)
       case .availability: AppTabBar.Item(tab: tab, title: "Unavailabilities", systemImage: "calendar.badge.clock", badge: model.availabilityBadge)
-      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "checkmark.seal", badge: model.pendingApprovals)
+      case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "shield.lefthalf.filled", badge: model.pendingApprovals)
       case .account: AppTabBar.Item(tab: tab, title: "Account", systemImage: "person.crop.circle", badge: 0)
       }
     }
@@ -255,14 +270,15 @@ struct MainTabView: View {
   }
 }
 
-/// Marks a pushed screen: while it's showing, swiping sideways doesn't
-/// switch tabs (it's for its rows, and for Back).
+/// Marks a pushed screen: while it's showing in the tab on screen, swiping
+/// sideways doesn't switch tabs (it's for its rows, and for Back).
 struct PausesTabSwipe: ViewModifier {
   @Environment(AppModel.self) private var model
+  @Environment(\.appTab) private var tab
   func body(content: Content) -> some View {
     content
-      .onAppear { model.tabSwipePauses += 1 }
-      .onDisappear { model.tabSwipePauses = max(0, model.tabSwipePauses - 1) }
+      .onAppear { if let tab { model.tabSwipePauses[tab, default: 0] += 1 } }
+      .onDisappear { if let tab { model.tabSwipePauses[tab] = max(0, (model.tabSwipePauses[tab] ?? 0) - 1) } }
   }
 }
 
