@@ -12,26 +12,55 @@ struct TeamView: View {
   @State private var teams: [ApiOrgTeam] = []
   @State private var phase: Phase = .loading
   @State private var query = ""
+  /// The team chip picked; nil = All.
+  @State private var teamFilter: String?
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var sections: [(title: String, members: [ApiAdminUser])] {
-    TeamList.byTeam(TeamList.filter(users, query: query), teams: teams)
+  /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
+  /// narrows it to that team.
+  private var rows: [ApiAdminUser] {
+    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
   }
 
   var body: some View {
     NavigationStack {
       content
+        .animation(.smooth(duration: 0.3), value: phase)
         .navigationTitle("Team")
-        .toolbar { AdminOrgPicker() }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(for: String.self) { id in
           MemberDetailView(
             userID: id,
             users: $users,
             teams: teams
           )
+          .pausesTabSwipe()
         }
-        .searchable(text: $query, prompt: "Name or username")
+        // The bar is hidden at the root (Admin's switch sits above both
+        // halves), so the search box lives at the top of the page instead.
+        .safeAreaInset(edge: .top, spacing: 0) {
+          if phase == .loaded && !users.isEmpty {
+            Group {
+              if model.teamSearchOpen {
+                TeamSearchField(query: $query) {
+                  withAnimation(.smooth(duration: 0.25)) {
+                    query = ""
+                    model.teamSearchOpen = false
+                  }
+                }
+                .transition(.opacity)
+              } else {
+                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                  .transition(.opacity)
+              }
+            }
+            .frame(minHeight: 52)
+            // Opaque enough that rows passing under it don't read through.
+            .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
+          }
+        }
         .refreshable { await load() }
         .task(id: model.adminOrgID) { await load() }
     }
@@ -40,52 +69,48 @@ struct TeamView: View {
   @ViewBuilder private var content: some View {
     switch phase {
     case .loading where users.isEmpty:
-      List {
+      List { Group {
         Section("Band") {
           ForEach(AdminPreviewData.users) { MemberRow(user: $0, teamID: "t1") }
         }
       }
-      .redacted(reason: .placeholder)
-      .disabled(true)
-      .accessibilityLabel("Loading your team")
+.listRowBackground(Color.twCard)
+}
+      .skeleton("Loading your team")
     case .failed(let message) where users.isEmpty:
-      ContentUnavailableView {
-        Label("Couldn't load the team", systemImage: "wifi.exclamationmark")
-      } description: {
-        Text(message)
-      } actions: {
+      BrandedEmpty(title: "Couldn't load the team", systemImage: "wifi.exclamationmark", message: message) {
         Button("Try Again") { Task { await load() } }
           .buttonStyle(.borderedProminent)
       }
     default:
       if users.isEmpty {
-        ContentUnavailableView {
-          Label("No one here yet", systemImage: "person.3")
-        } description: {
-          Text("People join with your org key, then show up here.")
-        }
-      } else if sections.isEmpty {
+        BrandedEmpty(title: "No one here yet", systemImage: "person.3", message: "People join with your org key, then show up here.")
+      } else if rows.isEmpty {
         ContentUnavailableView.search(text: query)
       } else {
-        List {
-          ForEach(sections, id: \.title) { section in
-            Section {
-              ForEach(section.members) { user in
-                NavigationLink(value: user.id) {
-                  MemberRow(user: user, teamID: teams.first { $0.name == section.title }?.id)
-                }
+        List { Group {
+          Section {
+            ForEach(rows) { user in
+              NavigationLink(value: user.id) {
+                MemberRow(user: user, teamID: teamFilter)
               }
-            } header: {
-              Text(section.title)
-            } footer: {
-              if section.title == TeamList.noTeamTitle {
-                Text("People on no team are never scheduled. Tap one to add them to a team.")
-              }
+              .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+              .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             }
           }
         }
+.listRowBackground(Color.twCard)
+}
         .listStyle(.insetGrouped)
+        .twList()
+        .environment(\.defaultMinListRowHeight, 44)
+        // A new chip is a new list from the top: diffing one roster into
+        // another left the card squared off with a stray line (Dylan 2026-12-14).
+        .id(teamFilter)
         .animation(.smooth, value: query)
+        // The chips sit right above the card, not a section's gap away.
+        .contentMargins(.top, 4, for: .scrollContent)
+        .modifier(TucksAdminHeader())
       }
     }
   }
@@ -103,42 +128,171 @@ struct TeamView: View {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         teams = freshTeams
       }
-      phase = .loaded
+      model.adminPeopleCount = freshUsers.count
+      model.adminHeaderCollapsed = false
+      // A chip for a team this org doesn't have (after switching org) resets.
+      if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
+      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }
   }
 }
 
-/// One person in one team's section: what they play there, and the flags
-/// worth seeing at a glance. Words, not colour alone.
+/// One person on one line: initials, name, an amber shield for admins, then
+/// MD and the roles they play (on the chosen team, or every team with "All"),
+/// folding into "+2" when they don't fit. Two lines at the largest text sizes.
 struct MemberRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let user: ApiAdminUser
-  /// The section's team, so the roles shown are the ones they play there.
+  /// The team chip picked; nil = All.
   let teamID: String?
 
-  private var membership: ApiMemberTeam? { user.teams.first { $0.id == teamID } }
+  private var roles: [RoleKey] { TeamList.roles(of: user, teamID: teamID) }
+  private var inactive: Bool {
+    teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
+  }
+  private var tags: [(text: String, tint: Color)] {
+    (user.isMD ? [("MD", Color.accentColor)] : [])
+      + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
-        Text(user.name).font(.body.weight(.medium))
-        if user.isAdmin { MemberTag("Admin", tint: .indigo) }
-        if user.isMD { MemberTag("MD", tint: .purple) }
-        if membership?.active == false { MemberTag("Inactive", tint: .gray) }
-      }
-      if let membership {
-        Text(membership.roles.isEmpty ? "No roles yet" : membership.roles.map { RoleLabels.label(for: $0) }.joined(separator: ", "))
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
+    HStack(spacing: 10) {
+      Text(TeamList.initials(user.name))
+        .font(TW.caption.weight(.semibold))
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 30, height: 30)
+        .background(Circle().fill(Color.twAccentSoft))
+        .accessibilityHidden(true)
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 4) {
+          nameLine
+          if tags.isEmpty { emptyNote } else {
+            FlowLayout(spacing: 4) { ForEach(tags, id: \.text) { MemberTag($0.text, tint: $0.tint) } }
+          }
+        }
       } else {
-        Text("@\(user.username)")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+          nameLine.layoutPriority(1)
+          if tags.isEmpty { emptyNote.lineLimit(1) } else { FoldingTags(tags: tags) }
+          Spacer(minLength: 0)
+        }
       }
     }
-    .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
+  }
+
+  private var nameLine: some View {
+    HStack(spacing: 5) {
+      Text(user.name).font(TW.body.weight(.medium)).lineLimit(1)
+      if user.isAdmin {
+        Image(systemName: "shield.lefthalf.filled")
+          .font(TW.caption)
+          .foregroundStyle(Color.twAdmin)
+          .accessibilityLabel("Admin")
+      }
+      if inactive { MemberTag("Inactive", tint: .gray) }
+    }
+  }
+
+  private var emptyNote: some View {
+    Text(user.isOnNoTeam ? "On no team" : "No roles yet")
+      .font(TW.footnote)
+      .foregroundStyle(.secondary)
+  }
+}
+
+/// As many tags as fit on the rest of the line, then "+N" for the others.
+private struct FoldingTags: View {
+  let tags: [(text: String, tint: Color)]
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach(Array((0...tags.count).reversed()), id: \.self) { shown in
+        HStack(spacing: 4) {
+          ForEach(0..<shown, id: \.self) { MemberTag(tags[$0].text, tint: tags[$0].tint) }
+          if shown < tags.count { MemberTag("+\(tags.count - shown)", tint: .secondary) }
+        }
+        .fixedSize()
+      }
+    }
+  }
+}
+
+/// Scrolling the list down tucks the Admin title and switch away; scrolling
+/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
+/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
+private struct TucksAdminHeader: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var anchor: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    if #available(iOS 18.0, *) {
+      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+        if y <= 4 {
+          anchor = y
+          set(false)
+        } else if model.adminHeaderCollapsed {
+          anchor = max(anchor, y)
+          if y < anchor - 30 { anchor = y; set(false) }
+        } else {
+          anchor = min(anchor, y)
+          if y > anchor + 30 { anchor = y; set(true) }
+        }
+      }
+    } else {
+      content
+    }
+  }
+
+  private func set(_ collapsed: Bool) {
+    guard model.adminHeaderCollapsed != collapsed else { return }
+    if reduceMotion {
+      model.adminHeaderCollapsed = collapsed
+    } else {
+      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
+    }
+  }
+}
+
+/// All, then one chip per team: picks whose roster the list shows.
+private struct TeamFilterChips: View {
+  let teams: [ApiOrgTeam]
+  /// Everyone in the org: the "All" chip carries the count.
+  let total: Int
+  @Binding var selection: String?
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        chip("All \(total)", id: nil)
+        ForEach(teams) { chip($0.name, id: $0.id) }
+      }
+      .padding(.horizontal, 16)
+    }
+    .padding(.vertical, 4)
+    .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private func chip(_ title: String, id: String?) -> some View {
+    let on = selection == id
+    return Button {
+      withAnimation(.smooth(duration: 0.2)) { selection = id }
+    } label: {
+      Text(title)
+        .font(TW.subheadline.weight(on ? .semibold : .regular))
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 34)
+        .foregroundStyle(on ? Color.white : Color.primary)
+        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .contentShape(Capsule())
+        .frame(minHeight: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
 
@@ -153,7 +307,7 @@ struct MemberTag: View {
 
   var body: some View {
     Text(text)
-      .font(.caption2.weight(.semibold))
+      .font(TW.caption2.weight(.semibold))
       .padding(.horizontal, 6)
       .padding(.vertical, 2)
       .foregroundStyle(tint)
@@ -175,49 +329,97 @@ struct MemberDetailView: View {
   @State private var error: String?
   @State private var confirmRemove = false
   @State private var saved = 0
+  @State private var renaming = false
+  @State private var newName = ""
 
   private var user: ApiAdminUser? { users.first { $0.id == userID } }
   private var isMe: Bool { userID == model.session?.user.id }
 
   var body: some View {
     if let user {
-      Form {
+      Form { Group {
         Section {
-          LabeledContent("Username", value: user.username)
-        }
-
-        Section {
-          Toggle("Org admin", isOn: binding(user.isAdmin) { MemberPatch(isAdmin: $0) } apply: { $0.with(isAdmin: $1) })
-            .disabled(isMe)
-          Toggle("Musical director", isOn: binding(user.isMD) { MemberPatch(isMD: $0) } apply: { $0.with(isMD: $1) })
+          // The name everyone sees, with its own Edit: it's the display
+          // name being changed, not how they sign in.
+          LabeledContent {
+            HStack(spacing: 10) {
+              Text(user.name)
+              if !model.readOnly {
+                Button("Edit") {
+                  newName = user.name
+                  renaming = true
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Edit display name")
+              }
+            }
+          } label: {
+            Text("Display name")
+          }
+          SignInMethod(user: user, compact: false)
+          // Admin access is granted on the web; MD is a role per team
+          // (Dylan 2026-12-14), so neither has a switch here.
+          if user.isAdmin {
+            HStack(spacing: 6) {
+              Text("Access")
+              Spacer()
+              Group {
+                Image(systemName: "shield.lefthalf.filled")
+                Text("Admin")
+              }
+              .foregroundStyle(Color.twAdmin)
+            }
+            .accessibilityElement(children: .combine)
+          }
+        } header: {
+          Text("Account")
         } footer: {
-          Text(isMe
-               ? "You can't change your own admin access here, so an org is never left without one."
-               : "Admins can schedule sets and see this tab. Musical directors can lead a set.")
+          if model.readOnly {
+            Text("Read-only preview: make changes on tapworship.com.")
+          }
         }
 
         ForEach(teams) { team in
           teamSection(team, user: user)
         }
 
+        if !model.readOnly {
         Section {
           Button("Remove from Org", role: .destructive) { confirmRemove = true }
-            .frame(minHeight: 44)
             .disabled(isMe)
         } footer: {
-          Text(isMe
-               ? "To leave this org, ask another admin to remove you."
-               : "Takes \(user.name) off every team and upcoming set in this org. Their account stays.")
+          Text(isMe ? "Ask another admin to remove you." : "Their account stays.")
+        }
         }
       }
+.listRowBackground(Color.twCard)
+}.twList()
+      .listSectionSpacing(.compact)
+      // Read-only switches off each control, never the Form itself: a
+      // disabled Form doesn't scroll either (Dylan 2026-12-11: "can't scroll
+      // down" on a person).
       .navigationTitle(user.name)
       .navigationBarTitleDisplayMode(.inline)
+      // A solid bar: the translucent one let the rows show through under
+      // the name as they scrolled.
+      .toolbarBackground(Color.twPage, for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
+      .modifier(HardTopEdge())
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           if saving { ProgressView().accessibilityLabel("Saving") }
         }
       }
       .sensoryFeedback(.success, trigger: saved)
+      .alert("Change display name", isPresented: $renaming) {
+        TextField("Display name", text: $newName)
+          .textContentType(.name)
+        Button("Save") { Task { await rename() } }
+          .disabled(ProfileRules.cleanName(newName) == nil)
+        Button("Close", role: .cancel) {}
+      } message: {
+        Text("Doesn't change how they sign in.")
+      }
       .confirmationDialog("Remove \(user.name) from this org?", isPresented: $confirmRemove, titleVisibility: .visible) {
         Button("Remove from Org", role: .destructive) { Task { await remove(user) } }
         Button("Close", role: .cancel) {}
@@ -231,8 +433,7 @@ struct MemberDetailView: View {
         Button("OK") { error = nil }
       }, message: { Text(error ?? "") })
     } else {
-      ContentUnavailableView("Not in this org", systemImage: "person.crop.circle.badge.questionmark",
-                             description: Text("They may have been removed."))
+      BrandedEmpty(title: "Not in this org", systemImage: "person.crop.circle.badge.questionmark", message: "They may have been removed.")
     }
   }
 
@@ -243,6 +444,7 @@ struct MemberDetailView: View {
         get: { membership != nil },
         set: { on in setTeam(team, on: on, user: user) }
       ))
+      .disabled(model.readOnly)
       if let membership {
         Toggle("Scheduled automatically", isOn: Binding(
           get: { membership.active },
@@ -252,35 +454,29 @@ struct MemberDetailView: View {
             }
           }
         ))
-        ForEach(team.roles, id: \.key) { role in
-          let plays = membership.roles.contains(role.key)
-          Button {
-            let roles = plays
-              ? membership.roles.filter { $0 != role.key }
-              : team.roles.map(\.key).filter { membership.roles.contains($0) || $0 == role.key }
-            save(MemberPatch(teamRoles: [.init(teamId: team.id, roles: roles)])) {
-              $0.with(team: team.id) { $0.with(roles: roles) }
+        .disabled(model.readOnly)
+        // Every role as a chip in one wrapping row: tap to give or take it.
+        FlowLayout(spacing: 6) {
+          ForEach(team.roles, id: \.key) { role in
+            let plays = membership.roles.contains(role.key)
+            ToggleChip(title: role.label, isOn: plays) {
+              let roles = plays
+                ? membership.roles.filter { $0 != role.key }
+                : team.roles.map(\.key).filter { membership.roles.contains($0) || $0 == role.key }
+              save(MemberPatch(teamRoles: [.init(teamId: team.id, roles: roles)])) {
+                $0.with(team: team.id) { $0.with(roles: roles) }
+              }
             }
-          } label: {
-            HStack {
-              Text(role.label).foregroundStyle(.primary)
-              Spacer()
-              Image(systemName: "checkmark")
-                .fontWeight(.semibold)
-                .opacity(plays ? 1 : 0)
-                .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-            .frame(minHeight: 44)
           }
-          .accessibilityAddTraits(plays ? .isSelected : [])
         }
+        .padding(.vertical, 4)
+        .disabled(model.readOnly)
       }
     } header: {
       Text(team.name)
     } footer: {
       if membership?.active == false {
-        Text("Paused here: auto schedule skips them and availability requests don't ask them. You can still pick them by hand.")
+        Text("Paused: not auto-scheduled or asked for availability.")
       }
     }
     .animation(.smooth, value: membership != nil)
@@ -294,14 +490,6 @@ struct MemberDetailView: View {
       if on { teamsNow.append(ApiMemberTeam(id: team.id, name: team.name, roles: [], active: true)) }
       return current.with(teams: teamsNow)
     }
-  }
-
-  private func binding(
-    _ value: Bool,
-    _ patch: @escaping (Bool) -> MemberPatch,
-    apply: @escaping (ApiAdminUser, Bool) -> ApiAdminUser
-  ) -> Binding<Bool> {
-    Binding(get: { value }, set: { on in save(patch(on)) { apply($0, on) } })
   }
 
   /// Shows the change at once, sends it, and puts it back if refused.
@@ -324,6 +512,23 @@ struct MemberDetailView: View {
     }
   }
 
+  private func rename() async {
+    guard let orgId = model.adminOrgID, let name = ProfileRules.cleanName(newName),
+          let index = users.firstIndex(where: { $0.id == userID }), users[index].name != name
+    else { return }
+    saving = true
+    defer { saving = false }
+    do {
+      try await model.api.renameMember(userID, name: name, orgId: orgId)
+      let old = users[index]
+      users[index] = ApiAdminUser(id: old.id, name: name, username: old.username, isMD: old.isMD, isAdmin: old.isAdmin, teams: old.teams, signInWith: old.signInWith)
+      if isMe { model.renameSession(to: name) }
+      saved += 1
+    } catch {
+      self.error = model.handle(error)
+    }
+  }
+
   private func remove(_ user: ApiAdminUser) async {
     guard let orgId = model.adminOrgID else { return }
     saving = true
@@ -341,7 +546,7 @@ struct MemberDetailView: View {
 private extension ApiAdminUser {
   func with(isAdmin: Bool? = nil, isMD: Bool? = nil, teams: [ApiMemberTeam]? = nil) -> ApiAdminUser {
     ApiAdminUser(id: id, name: name, username: username, isMD: isMD ?? self.isMD,
-                 isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams)
+                 isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith)
   }
 
   func with(team id: String, _ change: (ApiMemberTeam) -> ApiMemberTeam) -> ApiAdminUser {
@@ -393,4 +598,87 @@ private struct MemberPreview: View {
   MemberPreview(id: "u1")
     .environment(AppModel.adminPreview())
     .dynamicTypeSize(.accessibility5)
+}
+
+/// Search box for the Team list: the system's look, without needing a bar.
+private struct TeamSearchField: View {
+  @Binding var query: String
+  let close: () -> Void
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search", text: $query)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.search)
+          .focused($focused)
+      }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 40)
+      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      Button(action: close) {
+        Image(systemName: "xmark")
+          .font(TW.subheadline.weight(.semibold))
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Close search")
+    }
+    .padding(.leading, 16)
+    .padding(.trailing, 8)
+    .padding(.vertical, 4)
+    .onAppear { focused = true }
+  }
+}
+
+/// How a person signs in: their username, or "Signed in with Google / Apple"
+/// with that company's logo (a Google or Apple account has no username of its
+/// own; the one on file is just their email).
+struct SignInMethod: View {
+  let user: ApiAdminUser
+  let compact: Bool
+
+  var body: some View {
+    switch user.signInWith {
+    case "google":
+      label("Signed in with Google") {
+        Image("GoogleG").resizable().scaledToFit()
+      }
+    case "apple":
+      label("Signed in with Apple") {
+        Image(systemName: "apple.logo").resizable().scaledToFit()
+      }
+    default:
+      if compact {
+        Text("@\(user.username)").font(TW.subheadline).foregroundStyle(.secondary)
+      } else {
+        LabeledContent("Username", value: user.username)
+      }
+    }
+  }
+
+  private func label<Icon: View>(_ text: String, @ViewBuilder icon: () -> Icon) -> some View {
+    HStack(spacing: 8) {
+      icon().frame(width: compact ? 13 : 18, height: compact ? 13 : 18)
+      Text(text)
+        .font(compact ? TW.subheadline : TW.body)
+        .foregroundStyle(compact ? .secondary : .primary)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// iOS 26's soft scroll edge blurs rows into the bar; a hard edge doesn't.
+private struct HardTopEdge: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+      content.scrollEdgeEffectStyle(.hard, for: .top)
+    } else {
+      content
+    }
+  }
 }
