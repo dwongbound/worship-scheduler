@@ -65,9 +65,9 @@ struct CalendarView: View {
           HeaderIconButton(label: "New set", systemImage: "plus") { creatingSet = true }
         }
       }
-      .sheet(isPresented: $creatingSet) {
+      .sheet(isPresented: $creatingSet) { Group {
         NewSetSheet(day: SetCalendar.date(ymd: selected, calendar: calendar) ?? Date(), created: load)
-      }
+      }.backdropFocus() }
       .navigationDestination(for: SetLink.self) { link in
         SetDetailView(set: allSets.first { $0.id == link.id }, reload: load)
           .pausesTabSwipe()
@@ -99,7 +99,7 @@ struct CalendarView: View {
 .listRowBackground(Color.twCard)
 }
       .listStyle(.insetGrouped)
-      .twList()
+      .twList(clearsAdd: true)
   }
 
   private func dayCell(_ date: Date) -> some View {
@@ -226,12 +226,37 @@ enum SetStatusStyle {
   }
 }
 
+/// A set's status as a small coloured pill, the same shape as a seat's
+/// StatusPill, so status reads one way on every screen. Short words.
+struct SetStatusPill: View {
+  let status: SetCalendar.Status
+
+  private var text: String {
+    switch status {
+    case .understaffed: "Needs people"
+    case .confirmed: "Confirmed"
+    case .unconfirmed: "Waiting"
+    case .cover: "Needs cover"
+    }
+  }
+
+  var body: some View {
+    let tint = SetStatusStyle.color(status)
+    Text(text)
+      .font(TW.caption.weight(.semibold))
+      .padding(.horizontal, 8)
+      .padding(.vertical, 3)
+      .foregroundStyle(tint)
+      .background(tint.opacity(0.15), in: Capsule())
+      .accessibilityLabel(status.label)
+  }
+}
+
 struct CalendarLegend: View {
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { items }
-      VStack(alignment: .leading, spacing: 4) { items }
-    }
+    // Wraps like text when the four don't fit one line, instead of
+    // stacking into a four-line list under the month.
+    FlowLayout(spacing: 12) { items }
     .font(TW.footnote)
     .accessibilityElement(children: .combine)
   }
@@ -239,7 +264,12 @@ struct CalendarLegend: View {
   @ViewBuilder private var items: some View {
     legend(.green, "Confirmed")
     legend(.orange, "Waiting")
-    legend(.red, "Needs people or cover")
+    legend(.red, "Needs people")
+    // The tinted days: ones I'm playing on.
+    HStack(spacing: 4) {
+      RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.25)).frame(width: 10, height: 10)
+      Text("You're on")
+    }
   }
 
   private func legend(_ color: Color, _ text: String) -> some View {
@@ -271,31 +301,38 @@ struct CalendarSetRow: View {
     let status = SetCalendar.status(set)
     HStack(alignment: .top, spacing: 12) {
       // The time, where My Sets has the date: the day is already chosen.
+      // On a 24-hour phone there is no AM/PM: leave that line out, or its
+      // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
+      let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
       VStack(spacing: 0) {
         Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
           .font(TW.headline)
           .monospacedDigit()
-        Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter))
-          .font(TW.caption2.weight(.bold))
-          .foregroundStyle(Color.accentColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        if !amPM.isEmpty {
+          Text(amPM)
+            .font(TW.caption2.weight(.bold))
+            .foregroundStyle(Color.accentColor)
+        }
       }
+      .padding(.horizontal, 4)
       .frame(width: 52, height: 52)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          Circle().fill(SetStatusStyle.color(status)).frame(width: 8, height: 8)
-          Text(set.label ?? "Worship Set")
-            .font(TW.headline)
-        }
-        Text("\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened)) · \(status.label)")
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
+        // The tile already says when it starts: the row is the name, then
+        // its status as a coloured pill beside the team (it used to repeat
+        // the time in a second line that wrapped; Dylan 2026-12-11).
+        Text(set.label ?? "Worship Set")
+          .font(TW.headline)
         FlowLayout(spacing: 6) {
+          SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
-          ForEach(mySeats, id: \.id) { seat in
-            RoleChip(text: "You · \(RoleLabels.label(for: seat.role, in: set.team?.roles))")
+          // All my roles in one chip ("You · Keys, Vox"), not a chip each.
+          if !mySeats.isEmpty {
+            RoleChip(text: "You · " + mySeats.map { RoleLabels.label(for: $0.role, in: set.team?.roles) }.joined(separator: ", "))
           }
         }
       }
@@ -329,15 +366,9 @@ struct SetDetailView: View {
       let isAdmin = model.isAdmin(of: set.org?.id) && !model.readOnly
       List { Group {
         Section {
-          LabeledContent("Date", value: set.startsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-          LabeledContent("Time", value: "\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened))")
-          if let team = set.team?.name { LabeledContent("Team", value: team) }
-          if let org = set.org?.name { LabeledContent("Org", value: org) }
-          HStack(spacing: 6) {
-            Circle().fill(SetStatusStyle.color(SetCalendar.status(set))).frame(width: 8, height: 8)
-            Text(SetCalendar.status(set).label)
+          SetHeaderRow(start: set.startsAt, end: set.endsAt, details: [set.team?.name, set.org?.name]) {
+            SetStatusPill(status: SetCalendar.status(set)).padding(.top, 2)
           }
-          .accessibilityElement(children: .combine)
         }
 
         Section {
@@ -433,9 +464,9 @@ struct SetDetailView: View {
           AddToCalendarButton { CalendarEventDraft(set: set) }
         }
       }
-      .sheet(isPresented: $editingSetlist) { SetlistEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $editingRoster) { RosterEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $addingPractice) { AddPracticeSheet(set: set, saved: reload) }
+      .sheet(isPresented: $editingSetlist) { Group { SetlistEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $editingRoster) { Group { RosterEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $addingPractice) { Group { AddPracticeSheet(set: set, saved: reload) }.backdropFocus() }
       .confirmationDialog(
         "Cancel this practice?",
         isPresented: Binding(get: { deletingPractice != nil }, set: { if !$0 { deletingPractice = nil } }),

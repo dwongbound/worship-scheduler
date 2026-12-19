@@ -12,11 +12,15 @@ struct TeamView: View {
   @State private var teams: [ApiOrgTeam] = []
   @State private var phase: Phase = .loading
   @State private var query = ""
+  /// The team chip picked; nil = All.
+  @State private var teamFilter: String?
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var sections: [(title: String, members: [ApiAdminUser])] {
-    TeamList.byTeam(TeamList.filter(users, query: query), teams: teams)
+  /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
+  /// narrows it to that team.
+  private var rows: [ApiAdminUser] {
+    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
   }
 
   var body: some View {
@@ -38,7 +42,23 @@ struct TeamView: View {
         // halves), so the search box lives at the top of the page instead.
         .safeAreaInset(edge: .top, spacing: 0) {
           if phase == .loaded && !users.isEmpty {
-            TeamSearchField(query: $query)
+            Group {
+              if model.teamSearchOpen {
+                TeamSearchField(query: $query) {
+                  withAnimation(.smooth(duration: 0.25)) {
+                    query = ""
+                    model.teamSearchOpen = false
+                  }
+                }
+                .transition(.opacity)
+              } else {
+                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                  .transition(.opacity)
+              }
+            }
+            .frame(minHeight: 52)
+            // Opaque enough that rows passing under it don't read through.
+            .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
         }
         .refreshable { await load() }
@@ -65,23 +85,17 @@ struct TeamView: View {
     default:
       if users.isEmpty {
         BrandedEmpty(title: "No one here yet", systemImage: "person.3", message: "People join with your org key, then show up here.")
-      } else if sections.isEmpty {
+      } else if rows.isEmpty {
         ContentUnavailableView.search(text: query)
       } else {
         List { Group {
-          ForEach(sections, id: \.title) { section in
-            Section {
-              ForEach(section.members) { user in
-                NavigationLink(value: user.id) {
-                  MemberRow(user: user, teamID: teams.first { $0.name == section.title }?.id)
-                }
+          Section {
+            ForEach(rows) { user in
+              NavigationLink(value: user.id) {
+                MemberRow(user: user, teamID: teamFilter)
               }
-            } header: {
-              Text(section.title)
-            } footer: {
-              if section.title == TeamList.noTeamTitle {
-                Text("Not scheduled until added to a team.")
-              }
+              .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+              .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             }
           }
         }
@@ -89,7 +103,14 @@ struct TeamView: View {
 }
         .listStyle(.insetGrouped)
         .twList()
+        .environment(\.defaultMinListRowHeight, 44)
+        // A new chip is a new list from the top: diffing one roster into
+        // another left the card squared off with a stray line (Dylan 2026-12-14).
+        .id(teamFilter)
         .animation(.smooth, value: query)
+        // The chips sit right above the card, not a section's gap away.
+        .contentMargins(.top, 4, for: .scrollContent)
+        .modifier(TucksAdminHeader())
       }
     }
   }
@@ -107,6 +128,10 @@ struct TeamView: View {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         teams = freshTeams
       }
+      model.adminPeopleCount = freshUsers.count
+      model.adminHeaderCollapsed = false
+      // A chip for a team this org doesn't have (after switching org) resets.
+      if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
@@ -114,33 +139,160 @@ struct TeamView: View {
   }
 }
 
-/// One person in one team's section: what they play there, and the flags
-/// worth seeing at a glance. Words, not colour alone.
+/// One person on one line: initials, name, an amber shield for admins, then
+/// MD and the roles they play (on the chosen team, or every team with "All"),
+/// folding into "+2" when they don't fit. Two lines at the largest text sizes.
 struct MemberRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let user: ApiAdminUser
-  /// The section's team, so the roles shown are the ones they play there.
+  /// The team chip picked; nil = All.
   let teamID: String?
 
-  private var membership: ApiMemberTeam? { user.teams.first { $0.id == teamID } }
+  private var roles: [RoleKey] { TeamList.roles(of: user, teamID: teamID) }
+  private var inactive: Bool {
+    teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
+  }
+  private var tags: [(text: String, tint: Color)] {
+    (user.isMD ? [("MD", Color.accentColor)] : [])
+      + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
-        Text(user.name).font(TW.body.weight(.medium))
-        if user.isAdmin { MemberTag("Admin", tint: .indigo) }
-        if user.isMD { MemberTag("MD", tint: .purple) }
-        if membership?.active == false { MemberTag("Inactive", tint: .gray) }
-      }
-      if let membership {
-        Text(membership.roles.isEmpty ? "No roles yet" : membership.roles.map { RoleLabels.label(for: $0) }.joined(separator: ", "))
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
+    HStack(spacing: 10) {
+      Text(TeamList.initials(user.name))
+        .font(TW.caption.weight(.semibold))
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 30, height: 30)
+        .background(Circle().fill(Color.twAccentSoft))
+        .accessibilityHidden(true)
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 4) {
+          nameLine
+          if tags.isEmpty { emptyNote } else {
+            FlowLayout(spacing: 4) { ForEach(tags, id: \.text) { MemberTag($0.text, tint: $0.tint) } }
+          }
+        }
       } else {
-        SignInMethod(user: user, compact: true)
+        HStack(spacing: 6) {
+          nameLine.layoutPriority(1)
+          if tags.isEmpty { emptyNote.lineLimit(1) } else { FoldingTags(tags: tags) }
+          Spacer(minLength: 0)
+        }
       }
     }
-    .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
+  }
+
+  private var nameLine: some View {
+    HStack(spacing: 5) {
+      Text(user.name).font(TW.body.weight(.medium)).lineLimit(1)
+      if user.isAdmin {
+        Image(systemName: "shield.lefthalf.filled")
+          .font(TW.caption)
+          .foregroundStyle(Color.twAdmin)
+          .accessibilityLabel("Admin")
+      }
+      if inactive { MemberTag("Inactive", tint: .gray) }
+    }
+  }
+
+  private var emptyNote: some View {
+    Text(user.isOnNoTeam ? "On no team" : "No roles yet")
+      .font(TW.footnote)
+      .foregroundStyle(.secondary)
+  }
+}
+
+/// As many tags as fit on the rest of the line, then "+N" for the others.
+private struct FoldingTags: View {
+  let tags: [(text: String, tint: Color)]
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach(Array((0...tags.count).reversed()), id: \.self) { shown in
+        HStack(spacing: 4) {
+          ForEach(0..<shown, id: \.self) { MemberTag(tags[$0].text, tint: tags[$0].tint) }
+          if shown < tags.count { MemberTag("+\(tags.count - shown)", tint: .secondary) }
+        }
+        .fixedSize()
+      }
+    }
+  }
+}
+
+/// Scrolling the list down tucks the Admin title and switch away; scrolling
+/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
+/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
+private struct TucksAdminHeader: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var anchor: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    if #available(iOS 18.0, *) {
+      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+        if y <= 4 {
+          anchor = y
+          set(false)
+        } else if model.adminHeaderCollapsed {
+          anchor = max(anchor, y)
+          if y < anchor - 30 { anchor = y; set(false) }
+        } else {
+          anchor = min(anchor, y)
+          if y > anchor + 30 { anchor = y; set(true) }
+        }
+      }
+    } else {
+      content
+    }
+  }
+
+  private func set(_ collapsed: Bool) {
+    guard model.adminHeaderCollapsed != collapsed else { return }
+    if reduceMotion {
+      model.adminHeaderCollapsed = collapsed
+    } else {
+      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
+    }
+  }
+}
+
+/// All, then one chip per team: picks whose roster the list shows.
+private struct TeamFilterChips: View {
+  let teams: [ApiOrgTeam]
+  /// Everyone in the org: the "All" chip carries the count.
+  let total: Int
+  @Binding var selection: String?
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        chip("All \(total)", id: nil)
+        ForEach(teams) { chip($0.name, id: $0.id) }
+      }
+      .padding(.horizontal, 16)
+    }
+    .padding(.vertical, 4)
+    .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private func chip(_ title: String, id: String?) -> some View {
+    let on = selection == id
+    return Button {
+      withAnimation(.smooth(duration: 0.2)) { selection = id }
+    } label: {
+      Text(title)
+        .font(TW.subheadline.weight(on ? .semibold : .regular))
+        .lineLimit(1)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 34)
+        .foregroundStyle(on ? Color.white : Color.primary)
+        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .contentShape(Capsule())
+        .frame(minHeight: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
 
@@ -205,20 +357,26 @@ struct MemberDetailView: View {
             Text("Display name")
           }
           SignInMethod(user: user, compact: false)
+          // Admin access is granted on the web; MD is a role per team
+          // (Dylan 2026-12-14), so neither has a switch here.
+          if user.isAdmin {
+            HStack(spacing: 6) {
+              Text("Access")
+              Spacer()
+              Group {
+                Image(systemName: "shield.lefthalf.filled")
+                Text("Admin")
+              }
+              .foregroundStyle(Color.twAdmin)
+            }
+            .accessibilityElement(children: .combine)
+          }
         } header: {
           Text("Account")
         } footer: {
           if model.readOnly {
             Text("Read-only preview: make changes on tapworship.com.")
           }
-        }
-
-        Section {
-          Toggle("Org admin", isOn: binding(user.isAdmin) { MemberPatch(isAdmin: $0) } apply: { $0.with(isAdmin: $1) })
-            .disabled(isMe)
-          Toggle("Musical director", isOn: binding(user.isMD) { MemberPatch(isMD: $0) } apply: { $0.with(isMD: $1) })
-        } footer: {
-          if isMe { Text("You can't change your own admin access.") }
         }
 
         ForEach(teams) { team in
@@ -236,9 +394,17 @@ struct MemberDetailView: View {
       }
 .listRowBackground(Color.twCard)
 }.twList()
-      .disabled(model.readOnly)
+      .listSectionSpacing(.compact)
+      // Read-only switches off each control, never the Form itself: a
+      // disabled Form doesn't scroll either (Dylan 2026-12-11: "can't scroll
+      // down" on a person).
       .navigationTitle(user.name)
       .navigationBarTitleDisplayMode(.inline)
+      // A solid bar: the translucent one let the rows show through under
+      // the name as they scrolled.
+      .toolbarBackground(Color.twPage, for: .navigationBar)
+      .toolbarBackground(.visible, for: .navigationBar)
+      .modifier(HardTopEdge())
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           if saving { ProgressView().accessibilityLabel("Saving") }
@@ -278,6 +444,7 @@ struct MemberDetailView: View {
         get: { membership != nil },
         set: { on in setTeam(team, on: on, user: user) }
       ))
+      .disabled(model.readOnly)
       if let membership {
         Toggle("Scheduled automatically", isOn: Binding(
           get: { membership.active },
@@ -287,8 +454,9 @@ struct MemberDetailView: View {
             }
           }
         ))
+        .disabled(model.readOnly)
         // Every role as a chip in one wrapping row: tap to give or take it.
-        FlowLayout(spacing: 8) {
+        FlowLayout(spacing: 6) {
           ForEach(team.roles, id: \.key) { role in
             let plays = membership.roles.contains(role.key)
             ToggleChip(title: role.label, isOn: plays) {
@@ -322,14 +490,6 @@ struct MemberDetailView: View {
       if on { teamsNow.append(ApiMemberTeam(id: team.id, name: team.name, roles: [], active: true)) }
       return current.with(teams: teamsNow)
     }
-  }
-
-  private func binding(
-    _ value: Bool,
-    _ patch: @escaping (Bool) -> MemberPatch,
-    apply: @escaping (ApiAdminUser, Bool) -> ApiAdminUser
-  ) -> Binding<Bool> {
-    Binding(get: { value }, set: { on in save(patch(on)) { apply($0, on) } })
   }
 
   /// Shows the change at once, sends it, and puts it back if refused.
@@ -443,28 +603,35 @@ private struct MemberPreview: View {
 /// Search box for the Team list: the system's look, without needing a bar.
 private struct TeamSearchField: View {
   @Binding var query: String
+  let close: () -> Void
+  @FocusState private var focused: Bool
 
   var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-      TextField("Name or username", text: $query)
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.search)
-      if !query.isEmpty {
-        Button { query = "" } label: {
-          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Clear search")
+    HStack(spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search", text: $query)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.search)
+          .focused($focused)
       }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 40)
+      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      Button(action: close) {
+        Image(systemName: "xmark")
+          .font(TW.subheadline.weight(.semibold))
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Close search")
     }
-    .padding(.horizontal, 12)
-    .frame(minHeight: 40)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .background(Color.twPage)
+    .padding(.leading, 16)
+    .padding(.trailing, 8)
+    .padding(.vertical, 4)
+    .onAppear { focused = true }
   }
 }
 
@@ -502,5 +669,16 @@ struct SignInMethod: View {
         .foregroundStyle(compact ? .secondary : .primary)
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// iOS 26's soft scroll edge blurs rows into the bar; a hard edge doesn't.
+private struct HardTopEdge: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+      content.scrollEdgeEffectStyle(.hard, for: .top)
+    } else {
+      content
+    }
   }
 }

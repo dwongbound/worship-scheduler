@@ -737,18 +737,99 @@ do {
   check("members carry how they sign in", people[0].signInWith == "google" && people[1].signInWith == nil)
 } catch { check("members carry how they sign in", false) }
 
+// Group chat lists stack
+do {
+  let a = ApiAdminUser(id: "a", name: "Ana", username: "ana", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: true)
+  let b = ApiAdminUser(id: "b", name: "Ben", username: "ben", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: false)
+  let c = ApiAdminUser(id: "c", name: "Cal", username: "cal", isMD: false, isAdmin: false, teams: [])
+  let users = [c, b, a]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 540, durationMinutes: 90, team: nil, chatMemberIds: ["b", "a", "gone"])
+  let old = ApiSetTemplate(id: "o", label: "Old", dayOfWeek: 3, startMinute: 1140, durationMinutes: 60, team: nil, chatMemberIds: nil)
+  check("every chat = the org-wide flag only", GroupChats.everyChat(users).map(\.id) == ["a"])
+  check("own list by name, unknown ids dropped", GroupChats.own(t, users).map(\.id) == ["a", "b"])
+  check("inherited skips people the set lists itself", GroupChats.inherited(t, users).isEmpty)
+  check("absent chatMemberIds reads as none", GroupChats.own(old, users).isEmpty && GroupChats.inherited(old, users).map(\.id) == ["a"])
+  check("candidates hide the already-added", GroupChats.candidates(users, excluding: ["a", "b"], query: "").map(\.id) == ["c"])
+  check("adding keeps one copy", GroupChats.adding("a", to: ["a"]) == ["a"] && GroupChats.adding("c", to: ["a"]) == ["a", "c"])
+  check("removing", GroupChats.removing("a", from: ["a", "c"]) == ["c"])
+  check("when", GroupChats.when(old) == "Wednesday · 7 PM")
+  let json = #"{"id":"u","name":"U","username":"u","isMD":false,"isAdmin":false,"teams":[]}"#
+  let decoded = try? TapWorship.makeDecoder().decode(ApiAdminUser.self, from: Data(json.utf8))
+  check("older server: no alwaysInGroupChats = not in every chat", decoded?.inEveryChat == false)
+}
+
+// Weekly set time form
+do {
+  let p = { (d: Int, s: Int, e: Int) in TemplatePractice(dayOfWeek: d, startMinute: s, endMinute: e) }
+  if case .success(let list) = TemplatePractices.validate([p(0, 600, 660), p(3, 1140, 1260), p(3, 1140, 1200)]) {
+    check("practices: duplicate dropped, Mon–Sun order", list.map(\.dayOfWeek) == [3, 0] && list.count == 2)
+  } else { check("practices valid", false) }
+  check("practice ending before it starts", TemplatePractices.validate([p(1, 600, 600)]) == .failure(.init("A practice has to end after it starts.")))
+  check("practice too short", TemplatePractices.validate([p(1, 600, 610)]) == .failure(.init("A practice has to run at least 15 minutes.")))
+  check("practice too long", TemplatePractices.validate([p(1, 0, 800)]) == .failure(.init("A practice can't run longer than 12 hours.")))
+
+  let shape: SlotCapacityMap = ["KEYS": 2]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 1380, durationMinutes: 90,
+                         team: .init(id: "band", name: "Band"), chatMemberIds: ["u1"], requiresMD: true,
+                         groupChatLeadDays: 3, slotCapacities: shape, practices: [p(3, 1140, 1260)])
+  var draft = TemplateDraft(t)
+  check("draft: end wraps past midnight", draft.endMinute == 30 && draft.durationMinutes == 90)
+  let body = draft.body(batch: false)
+  check("edit keeps the team shape and sends everything", body?.slotCapacities == shape && body?.dayOfWeek == 0
+        && body?.daysOfWeek == nil && body?.groupChatLeadDays == 3 && body?.requiresMD == true
+        && body?.chatMemberIds == ["u1"] && body?.practices.count == 1)
+  draft.teamId = "choir"
+  check("changing team drops the custom shape", draft.body(batch: false)?.slotCapacities == nil)
+  draft.leadDays = "0"
+  check("lead days 0 = off", draft.groupChatLeadDays == nil)
+  draft.leadDays = "900"
+  check("lead days capped", draft.groupChatLeadDays == 365)
+  draft.label = "  "
+  check("blank name refused", draft.problem == "Give it a name." && draft.body(batch: false) == nil)
+  var fresh = TemplateDraft.new(teams: ["band"])
+  fresh.label = "Youth"
+  fresh.days = [5, 0]
+  check("new: batch sends every day, sorted", fresh.body(batch: true)?.daysOfWeek == [0, 5] && fresh.body(batch: true)?.dayOfWeek == nil)
+  fresh.endMinute = fresh.startMinute
+  check("same start and end refused", fresh.problem != nil)
+}
+
+// Team list rows
+do {
+  let band = ApiMemberTeam(id: "t1", name: "Band", roles: ["KEYS", "VOCALS"], active: true)
+  let choir = ApiMemberTeam(id: "t2", name: "Choir", roles: ["VOCALS", "CHOIR"], active: true)
+  let joon = ApiAdminUser(id: "u1", name: "Joon ahn", username: "joon", isMD: false, isAdmin: false, teams: [band, choir])
+  let solo = ApiAdminUser(id: "u2", name: "Al", username: "al", isMD: false, isAdmin: false, teams: [])
+  check("team list: All lists each person once", TeamList.members([joon, solo], teamID: nil).map(\.id) == ["u1", "u2"])
+  check("team list: a team chip lists its members only", TeamList.members([joon, solo], teamID: "t2").map(\.id) == ["u1"])
+  check("team list: All shows every role once", TeamList.roles(of: joon, teamID: nil) == ["KEYS", "VOCALS", "CHOIR"])
+  check("team list: a team shows that team's roles", TeamList.roles(of: joon, teamID: "t2") == ["VOCALS", "CHOIR"])
+  check("team list: initials", TeamList.initials("Joon ahn") == "JA" && TeamList.initials("Al") == "A")
+}
+
 // Week view
 do {
   let evening = ApiUnavailability(id: "w1", type: .specific, startMinute: 18 * 60, endMinute: 21 * 60, startDate: laDay("2026-11-24"))
   let overlap = ApiUnavailability(id: "w2", type: .specific, startMinute: 19 * 60, endMinute: 20 * 60, startDate: laDay("2026-11-24"))
   let later = ApiUnavailability(id: "w3", type: .specific, startMinute: 21 * 60, endMinute: 22 * 60, startDate: laDay("2026-11-24"))
   let blocks = WeekView.dayBlocks([evening, overlap, later], on: "2026-11-24", calendar: la)
-  check("week: overlapping blocks share lanes", blocks.first { $0.id == "w1" }?.lanes == 2 && blocks.first { $0.id == "w2" }?.lane == 1)
-  check("week: a block after the cluster gets the full width", blocks.first { $0.id == "w3" }?.lanes == 1)
+  check("week: overlapping blocks of one kind join into one", blocks.count == 1 && blocks[0].startMinute == 18 * 60 && blocks[0].endMinute == 22 * 60 && blocks[0].lanes == 1)
   let g1 = ApiUnavailability(id: "g1", type: .specific, startMinute: 600, endMinute: 720, startDate: laDay("2026-11-24"), fromGoogle: true)
   let g2 = ApiUnavailability(id: "g2", type: .specific, startMinute: 700, endMinute: 800, startDate: laDay("2026-11-24"), fromGoogle: true)
   let imported = WeekView.dayBlocks([g1, g2], on: "2026-11-24", calendar: la)
   check("week: overlapping imports merge", imported.count == 1 && imported[0].endMinute == 800 && imported[0].kind == .google)
+  // everyTuesday is all day: it hides the imports, and by hand beats it.
+  let stacked = WeekView.dayBlocks([g1, everyTuesday, evening], on: "2026-11-24", calendar: la)
+  check("week: by hand beats weekly beats Google, one block per moment",
+        stacked.map(\.kind) == [.recurring, .specific, .recurring]
+          && stacked[1].startMinute == 18 * 60 && stacked[1].endMinute == 21 * 60
+          && !stacked.contains { $0.kind == .google })
+  let morningRule = ApiUnavailability(id: "r1", type: .recurring, dayOfWeek: 2, startMinute: 6 * 60, endMinute: 17 * 60)
+  let lateImport = ApiUnavailability(id: "g3", type: .specific, startMinute: 16 * 60, endMinute: 22 * 60, startDate: laDay("2026-11-24"), fromGoogle: true)
+  let trimmed = WeekView.dayBlocks([morningRule, lateImport], on: "2026-11-24", calendar: la)
+  check("week: a lower kind keeps what nothing higher covers",
+        trimmed.count == 2 && trimmed[1].kind == .google && trimmed[1].startMinute == 17 * 60 && trimmed[1].endMinute == 22 * 60)
+  check("week: VoiceOver reads the day's times joined", WeekView.busyRanges(trimmed).count == 1 && WeekView.busyRanges(trimmed)[0].end == 22 * 60)
   check("week: weekly repeats are their own kind", WeekView.dayBlocks([everyTuesday], on: "2026-11-24", calendar: la).first?.kind == .recurring)
   let clipped = WeekView.clipped(WeekView.dayBlocks([everyTuesday], on: "2026-11-24", calendar: la))
   check("week: all day clips to the view's hours", clipped.first?.top == 360 && clipped.first?.bottom == 1320)

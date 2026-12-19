@@ -6,6 +6,7 @@
 // switch. Mirrors the team management the /team tab used to hold.
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/common/Button";
+import GroupChatPeoplePicker from "@/components/GroupChatPeoplePicker";
 import TeamMembersModal from "@/components/TeamMembersModal";
 import { TEAMS_CHANGED_EVENT } from "@/components/Navbar";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
@@ -23,9 +24,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
   const [memberQuery, setMemberQuery] = useState("");
   const [confirmingTeamId, setConfirmingTeamId] = useState<string | null>(null);
-  // "Include in all group chats": the type-ahead is closed until you click the
-  // dashed chip. Listing every member instead would stop scaling the moment an
-  // org has more than a screenful of people.
 
   const loadTeams = useCallback(() => {
     fetchJsonArray<ApiTeam>(`/api/teams?orgId=${orgId}`).then(setTeams);
@@ -125,6 +123,26 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
     if (!res.ok) loadUsers();
   }
 
+  // "Include in all group chats": the org-wide list. Each recurring set's own
+  // list (the weekly set time form) stacks on top of it. The picker hands back
+  // the whole list; the flag lives per member, so only who changed is saved
+  // (optimistic, then PATCH; reload from the server on failure).
+  const groupChatAlwaysIds = (users ?? []).filter((u) => u.alwaysInGroupChats).map((u) => u.id);
+  async function setGroupChatAlways(ids: string[]) {
+    const changed = (users ?? []).filter((u) => u.alwaysInGroupChats !== ids.includes(u.id));
+    setUsers((prev) => prev?.map((u) => ({ ...u, alwaysInGroupChats: ids.includes(u.id) })) ?? prev);
+    const results = await Promise.all(
+      changed.map((u) =>
+        fetch(`/api/admin/users/${u.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", ...orgHeaders(orgId) },
+          body: JSON.stringify({ alwaysInGroupChats: ids.includes(u.id) }),
+        })
+      )
+    );
+    if (results.some((r) => !r.ok)) loadUsers();
+  }
+
   const memberCount = (teamId: string) =>
     users?.filter((u) => u.teams.some((t) => t.id === teamId)).length ?? 0;
 
@@ -206,6 +224,19 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
           </p>
         )}
       </div>
+
+      {/* People added to EVERY Slack group chat this org creates, even for sets
+          they aren't on. A recurring set's own list adds to these. */}
+      {users && users.length > 0 && (
+        <GroupChatPeoplePicker
+          users={users}
+          selectedIds={groupChatAlwaysIds}
+          onChange={setGroupChatAlways}
+          title="Include in all group chats"
+          hint="Added to every Slack group chat this org creates, even sets they aren\u2019t on. Each weekly set time can add more people of its own."
+          inputLabel="Add someone to every group chat"
+        />
+      )}
 
       <TeamMembersModal
         team={teams?.find((t) => t.id === openTeamId) ?? null}

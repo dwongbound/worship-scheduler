@@ -3,13 +3,16 @@ import { groupChatUserIds, parseChatMemberIds } from "@/lib/groupChatMembers";
 
 describe("groupChatUserIds", () => {
   it("adds the recurring set's extras to the people on the set", () => {
-    expect(groupChatUserIds(["a", "b"], ["lead"])).toEqual(["a", "b", "lead"]);
+    expect(groupChatUserIds(["a", "b"], [], ["lead"])).toEqual(["a", "b", "lead"]);
   });
-  it("lists someone who is both only once", () => {
-    expect(groupChatUserIds(["a", "lead"], ["lead"])).toEqual(["a", "lead"]);
+  it("stacks the org-wide list and the recurring set's list", () => {
+    expect(groupChatUserIds(["a"], ["pastor"], ["lead"])).toEqual(["a", "pastor", "lead"]);
   });
-  it("a set with no recurring list is just its people", () => {
-    expect(groupChatUserIds(["a"], [])).toEqual(["a"]);
+  it("lists someone who is on more than one list only once", () => {
+    expect(groupChatUserIds(["a", "lead"], ["lead", "pastor"], ["pastor", "lead"])).toEqual(["a", "lead", "pastor"]);
+  });
+  it("a set with neither list is just its people", () => {
+    expect(groupChatUserIds(["a"], [], [])).toEqual(["a"]);
   });
 });
 
