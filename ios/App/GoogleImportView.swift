@@ -95,7 +95,7 @@ struct GoogleImportView: View {
           } label: {
             HStack {
               Image(systemName: chosen.contains(cal.id) ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(chosen.contains(cal.id) ? Color.accentColor : Color.secondary)
+                .foregroundStyle(chosen.contains(cal.id) ? Color.twAccent : Color.secondary)
                 .font(.title3)
               Text(cal.name)
               if cal.primary {

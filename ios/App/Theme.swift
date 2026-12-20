@@ -22,7 +22,11 @@ extension Color {
   /// The web's admin accent: amber-600 / amber-400 (components/Navbar.tsx).
   static let twAdmin = Color(light: 0xD97706, dark: 0xFBBF24)
   /// Teal tint behind a selected item: indigo-50 / indigo-900 at the web.
-  static let twAccentSoft = Color(light: 0xDCEEF2, dark: 0x2B4C56)
+  static var twAccentSoft: Color { Color(uiColor: Brand.softUIColor) }
+  /// The org's accent (Brand, AppIcons.swift): the brand teal unless the org
+  /// picked its own. Use this, not `Color.twAccent`, which only ever reads
+  /// the asset catalog.
+  static var twAccent: Color { Color(uiColor: Brand.accentUIColor) }
 
   init(light: UInt32, dark: UInt32) {
     self.init(UIColor { traits in

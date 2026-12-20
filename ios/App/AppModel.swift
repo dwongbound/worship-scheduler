@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import TapWorshipKit
 
 /// Who is signed in, and the one API client every screen shares.
@@ -104,6 +105,7 @@ final class AppModel {
   func signOut() {
     store.clear()
     session = nil
+    myOrgs = []
     adminOrgs = nil
     adminOrgID = nil
     pendingApprovals = 0
@@ -205,11 +207,15 @@ final class AppModel {
     if adminOrgID != nil { pendingApprovals = badges.approvalCount }
   }
 
-  /// Refreshes the org list. A failure keeps what we had: the admin tabs
-  /// show their own errors when their own loads fail.
+  /// Refreshes the org list (and with it the org's look). A failure keeps
+  /// what we had: the admin tabs show their own errors when their own loads
+  /// fail.
   func refreshAdminOrgs() async {
     do {
-      let orgs = try await api.me().adminOrgs
+      let me = try await api.me()
+      myOrgs = me.memberships
+      applyBranding()
+      let orgs = me.adminOrgs
       adminOrgs = orgs
       if !orgs.contains(where: { $0.orgId == adminOrgID }) { adminOrgID = orgs.first?.orgId }
       // The tab's badge, before anyone opens the tab.
@@ -219,6 +225,36 @@ final class AppModel {
     } catch {
       _ = handle(error)
     }
+  }
+
+  // MARK: Org look (AppIcons.swift)
+
+  /// Every org I'm in, from GET /api/me, with each one's look.
+  private(set) var myOrgs: [ApiMyOrg] = []
+  /// The accent in force; views rebuild when it changes (see MainTabView).
+  private(set) var brandColor: UInt32 = Brand.color
+  /// The accent, for `.tint`. Reads `brandColor` so the window re-tints.
+  var accent: Color { _ = brandColor; return .twAccent }
+  /// Which org's look I wear, when I'm in several (Account → App look).
+  private var brandOrgID: String? = UserDefaults.standard.string(forKey: "brand.org")
+  var brandOrg: ApiMyOrg? { Branding.brandingOrg(myOrgs, preferred: brandOrgID) }
+
+  func chooseBrandOrg(_ orgId: String) {
+    brandOrgID = orgId
+    UserDefaults.standard.set(orgId, forKey: "brand.org")
+    applyBranding()
+  }
+
+  /// Wear the chosen org's colour and icon. Each only changes when it differs,
+  /// so a reload doesn't rebuild the screens or re-trigger the icon alert.
+  private func applyBranding() {
+    let org = brandOrg
+    let color = Branding.parseHex(org?.brandColor) ?? Branding.defaultColor
+    if color != brandColor {
+      Brand.apply(color: color)
+      brandColor = color
+    }
+    Brand.applyIcon(org?.appIcon)
   }
 
   /// Every screen routes its errors through here. Returns the words to show,

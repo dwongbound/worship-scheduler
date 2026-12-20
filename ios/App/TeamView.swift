@@ -153,7 +153,7 @@ struct MemberRow: View {
     teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
   }
   private var tags: [(text: String, tint: Color)] {
-    (user.isMD ? [("MD", Color.accentColor)] : [])
+    (user.isMD ? [("MD", Color.twAccent)] : [])
       + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
   }
 
@@ -161,7 +161,7 @@ struct MemberRow: View {
     HStack(spacing: 10) {
       Text(TeamList.initials(user.name))
         .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.twAccent)
         .frame(width: 30, height: 30)
         .background(Circle().fill(Color.twAccentSoft))
         .accessibilityHidden(true)
@@ -287,7 +287,7 @@ private struct TeamFilterChips: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
         .foregroundStyle(on ? Color.white : Color.primary)
-        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .background(Capsule().fill(on ? Color.twAccent : Color(.tertiarySystemFill)))
         .contentShape(Capsule())
         .frame(minHeight: 44)
     }

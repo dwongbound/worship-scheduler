@@ -37,7 +37,7 @@ struct PlusDisc: View {
       .rotationEffect(.degrees(rotated && !reduceMotion ? 45 : 0))
       .foregroundStyle(.white)
       .frame(width: 56, height: 56)
-      .background(Circle().fill(Color.accentColor))
+      .background(Circle().fill(Color.twAccent))
       .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
       .contentShape(Circle())
   }
@@ -76,7 +76,7 @@ struct AddMenuOverlay: View {
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.twAccent)
             .transition(.asymmetric(
               insertion: .scale(scale: 0.6, anchor: .bottomTrailing)
                 .combined(with: .opacity)

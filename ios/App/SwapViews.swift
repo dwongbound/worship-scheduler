@@ -323,7 +323,7 @@ struct SwapTradeCard: View {
       HStack(spacing: 10) {
         Image(systemName: "arrow.up.arrow.down")
           .font(.footnote.weight(.bold))
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(Color.twAccent)
           .frame(width: 28, height: 28)
           .background(Circle().fill(Color.twAccentSoft))
           .frame(width: 52)
@@ -331,12 +331,12 @@ struct SwapTradeCard: View {
       }
       .padding(.vertical, 6)
       .accessibilityHidden(true)
-      side(take, caption: "You get", tint: .accentColor)
+      side(take, caption: "You get", tint: Color.twAccent)
       if showsWith {
       HStack(spacing: 8) {
         Image(systemName: "person.2.fill")
           .font(.footnote)
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(Color.twAccent)
         Text("With \(with)")
           .font(TW.subheadline.weight(.semibold))
         Spacer(minLength: 8)

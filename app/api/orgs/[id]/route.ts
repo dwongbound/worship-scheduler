@@ -9,7 +9,9 @@
 //   • `retentionMonths` — how long this workspace keeps its history. Saving a
 //     SHORTER window is destructive on the next weekly sweep, which is why the
 //     settings page makes an admin confirm it against real counts first
-//     (GET .../retention-preview).
+//     (GET .../retention-preview);
+//   • `appIcon` / `brandColor` — the org's look in the iPhone app (a built-in
+//     icon key and an accent colour; null = the default). See lib/orgBranding.ts.
 // Each is applied only when present, so the settings page can send one field
 // without disturbing the other.
 // Org-admin gated via requireOrgAdminFor, so a regular org admin can manage
@@ -29,6 +31,7 @@ import {
   validateNotificationPrefs,
   type NotificationPrefs,
 } from "@/lib/notificationPrefs";
+import { parseAppIcon, parseBrandColor } from "@/lib/orgBranding";
 
 // What both handlers return — the org's editable settings.
 const ORG_FIELDS = {
@@ -39,6 +42,8 @@ const ORG_FIELDS = {
   notificationPrefs: true,
   retentionMonths: true,
   lastPrunedAt: true,
+  appIcon: true,
+  brandColor: true,
 } as const;
 
 export async function GET(
@@ -76,6 +81,8 @@ export async function PATCH(
     digestUpcomingDays?: number;
     notificationPrefs?: NotificationPrefs;
     retentionMonths?: number;
+    appIcon?: string | null;
+    brandColor?: string | null;
   } = {};
 
   // rotateKey:true mints a fresh random key; or set an explicit one. Absent
@@ -115,6 +122,23 @@ export async function PATCH(
       );
     }
     data.retentionMonths = body.retentionMonths;
+  }
+
+  // The app's look. Only a known icon key and a real colour get stored; null
+  // (or the default itself) clears back to the default.
+  if (body.appIcon !== undefined) {
+    const icon = parseAppIcon(body.appIcon);
+    if (icon === undefined) {
+      return NextResponse.json({ error: "That isn't one of the app icons." }, { status: 400 });
+    }
+    data.appIcon = icon;
+  }
+  if (body.brandColor !== undefined) {
+    const color = parseBrandColor(body.brandColor);
+    if (color === undefined) {
+      return NextResponse.json({ error: "That isn't a colour." }, { status: 400 });
+    }
+    data.brandColor = color;
   }
 
   // Notification switches. Only the ones that changed travel, so they're merged

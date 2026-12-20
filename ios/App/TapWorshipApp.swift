@@ -12,10 +12,10 @@ struct TapWorshipApp: App {
         .environment(model)
         // Figtree for every Text that doesn't pick its own style.
         .font(TW.body)
-        // The brand teal, stated outright: touching UIKit's appearance
-        // proxies at launch (TW.install) stops the asset-catalog accent from
-        // reaching the window on its own.
-        .tint(Color("AccentColor"))
+        // The org's accent (brand teal by default), stated outright: touching
+        // UIKit's appearance proxies at launch (TW.install) stops the
+        // asset-catalog accent from reaching the window on its own.
+        .tint(model.accent)
         .modifier(ThemedWindow())
     }
   }
@@ -97,6 +97,8 @@ struct MainTabView: View {
     ZStack(alignment: .bottom) {
       pages
       AppTabBar(items: tabItems, selection: $selection, compact: model.tabBarCompact)
+        // Redrawn in the new colour when the org's accent changes.
+        .id(model.brandColor)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
           // The full-size height, so pages don't re-lay out as it thins.
           barHeight = max(barHeight, h)
@@ -221,6 +223,9 @@ struct MainTabView: View {
   private func page(_ tab: AppTab) -> some View {
     let on = tab == selection
     return tabContent(tab)
+      // Rebuilt when the org's accent changes, so every colour picks it up
+      // (they read Brand directly). The tab you're on stays put.
+      .id(model.brandColor)
       .environment(\.tabBarHeight, barHeight)
       .background(Color.twPage)
       .environment(\.tabPull, on && tab == .admin ? innerPull : 0)

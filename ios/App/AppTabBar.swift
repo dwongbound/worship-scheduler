@@ -54,7 +54,7 @@ struct AppTabBar: View {
           }
           // Admin reads amber whether or not it's selected, like the web's
           // navbar marks its admin tabs; the rest are teal when selected.
-          .foregroundStyle(item.tab == .admin ? Color.twAdmin : (on ? Color.accentColor : Color.primary))
+          .foregroundStyle(item.tab == .admin ? Color.twAdmin : (on ? Color.twAccent : Color.primary))
           .padding(.horizontal, compact ? 0 : 5)
           .frame(maxWidth: .infinity)
           .padding(.vertical, compact ? 6 : 7)

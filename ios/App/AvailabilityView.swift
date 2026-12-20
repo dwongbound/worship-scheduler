@@ -300,7 +300,7 @@ struct AvailabilityView: View {
             switch level {
             case .full: Circle().fill(Color.red)
             case .partial: Circle().strokeBorder(Color.orange, lineWidth: 2)
-            case nil: if ymd == today { Circle().strokeBorder(Color.accentColor, lineWidth: 1) }
+            case nil: if ymd == today { Circle().strokeBorder(Color.twAccent, lineWidth: 1) }
             }
           }
         Image(systemName: "repeat")

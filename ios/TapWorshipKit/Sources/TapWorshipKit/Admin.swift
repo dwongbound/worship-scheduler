@@ -14,12 +14,18 @@ public struct ApiMyOrg: Codable, Hashable, Identifiable, Sendable {
   public let orgId: String
   public let orgName: String
   public let isAdmin: Bool
+  /// The org's look in this app (see Branding.swift): a built-in icon key and
+  /// an accent colour "#rrggbb". Optional so an older server still decodes.
+  public let appIcon: String?
+  public let brandColor: String?
   public var id: String { orgId }
 
-  public init(orgId: String, orgName: String, isAdmin: Bool) {
+  public init(orgId: String, orgName: String, isAdmin: Bool, appIcon: String? = nil, brandColor: String? = nil) {
     self.orgId = orgId
     self.orgName = orgName
     self.isAdmin = isAdmin
+    self.appIcon = appIcon
+    self.brandColor = brandColor
   }
 }
 

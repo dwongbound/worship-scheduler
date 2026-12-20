@@ -123,7 +123,7 @@ struct CalendarView: View {
       .frame(maxWidth: .infinity, minHeight: 44)
       .background {
         if mine && selected != ymd {
-          RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12))
+          RoundedRectangle(cornerRadius: 8).fill(Color.twAccent.opacity(0.12))
         }
       }
       .contentShape(Rectangle())
@@ -267,7 +267,7 @@ struct CalendarLegend: View {
     legend(.red, "Needs people")
     // The tinted days: ones I'm playing on.
     HStack(spacing: 4) {
-      RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.25)).frame(width: 10, height: 10)
+      RoundedRectangle(cornerRadius: 3).fill(Color.twAccent.opacity(0.25)).frame(width: 10, height: 10)
       Text("You're on")
     }
   }
@@ -313,7 +313,7 @@ struct CalendarSetRow: View {
         if !amPM.isEmpty {
           Text(amPM)
             .font(TW.caption2.weight(.bold))
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.twAccent)
         }
       }
       .padding(.horizontal, 4)

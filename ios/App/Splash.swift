@@ -48,7 +48,7 @@ struct Equalizer: View {
         ForEach(0..<5, id: \.self) { i in
           let phase = sin(t * 5 + Double(i) * 1.1)
           Capsule()
-            .fill(Color.accentColor)
+            .fill(Color.twAccent)
             .frame(width: 6, height: animating ? 10 + 18 * (phase + 1) / 2 : 18)
         }
       }
@@ -69,7 +69,7 @@ struct BrandedEmpty<Actions: View>: View {
     VStack(spacing: 14) {
       Image(systemName: systemImage)
         .font(.system(size: 34, weight: .semibold))
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.twAccent)
         .frame(width: 84, height: 84)
         .background(Circle().fill(Color.twAccentSoft))
         .accessibilityHidden(true)

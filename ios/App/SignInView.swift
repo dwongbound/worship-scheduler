@@ -339,7 +339,7 @@ struct ActionButtonStyle: ButtonStyle {
 
   private var background: Color {
     switch kind {
-    case .primary: isEnabled ? .accentColor : Color.secondary.opacity(0.35)
+    case .primary: isEnabled ? Color.twAccent : Color.secondary.opacity(0.35)
     case .destructive: isEnabled ? .red : Color.secondary.opacity(0.35)
     case .google, .outline: colorScheme == .dark ? Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255) : .white
     }

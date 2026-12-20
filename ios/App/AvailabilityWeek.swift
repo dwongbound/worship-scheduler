@@ -81,7 +81,7 @@ struct AvailabilityWeekGrid: View {
                 .font(TW.subheadline.weight(ymd == today ? .bold : .regular))
                 .foregroundStyle(ymd == today ? Color.white : Color.primary)
                 .frame(width: 28, height: 28)
-                .background { if ymd == today { Circle().fill(Color.accentColor) } }
+                .background { if ymd == today { Circle().fill(Color.twAccent) } }
             }
             .frame(maxWidth: .infinity)
             .opacity(ymd < today ? 0.4 : 1)

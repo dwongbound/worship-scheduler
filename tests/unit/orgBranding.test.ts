@@ -1,0 +1,79 @@
+import { existsSync, readFileSync } from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import {
+  APP_ICONS,
+  DEFAULT_APP_ICON,
+  DEFAULT_BRAND_COLOR,
+  orgBranding,
+  parseAppIcon,
+  parseBrandColor,
+} from "@/lib/orgBranding";
+
+const root = path.resolve(__dirname, "../..");
+
+describe("parseAppIcon", () => {
+  it("accepts a known key", () => {
+    expect(parseAppIcon("teal")).toBe("teal");
+  });
+  it("stores the default, and null, as null", () => {
+    expect(parseAppIcon(DEFAULT_APP_ICON)).toBeNull();
+    expect(parseAppIcon(null)).toBeNull();
+  });
+  it("refuses anything else", () => {
+    expect(parseAppIcon("my-logo")).toBeUndefined();
+    expect(parseAppIcon(3)).toBeUndefined();
+  });
+});
+
+describe("parseBrandColor", () => {
+  it("normalizes a colour", () => {
+    expect(parseBrandColor("#ABC")).toBe("#aabbcc");
+    expect(parseBrandColor(" 6b3fa0 ")).toBe("#6b3fa0");
+  });
+  it("stores the default, null and blank as null", () => {
+    expect(parseBrandColor(DEFAULT_BRAND_COLOR.toUpperCase())).toBeNull();
+    expect(parseBrandColor(null)).toBeNull();
+    expect(parseBrandColor("")).toBeNull();
+  });
+  it("refuses a non-colour", () => {
+    expect(parseBrandColor("teal")).toBeUndefined();
+  });
+});
+
+describe("orgBranding", () => {
+  it("fills in the defaults", () => {
+    expect(orgBranding({ appIcon: null, brandColor: null })).toEqual({
+      appIcon: DEFAULT_APP_ICON,
+      brandColor: DEFAULT_BRAND_COLOR,
+    });
+  });
+  it("ignores an icon the app no longer ships", () => {
+    expect(orgBranding({ appIcon: "retired", brandColor: "#112233" })).toEqual({
+      appIcon: DEFAULT_APP_ICON,
+      brandColor: "#112233",
+    });
+  });
+});
+
+// The catalog is three lists that must agree: this file's keys, the icons the
+// iPhone app actually ships, and the web's previews of them. An icon key the
+// app doesn't carry would be saved happily and then do nothing on a phone.
+describe("the icon catalog matches what ships", () => {
+  it("has an app icon set and a web preview for every key", () => {
+    for (const { key } of APP_ICONS) {
+      const set = key === DEFAULT_APP_ICON ? "AppIcon" : `AppIcon-${key}`;
+      expect(existsSync(path.join(root, "ios/App/Assets.xcassets", `${set}.appiconset`)), set).toBe(true);
+      expect(existsSync(path.join(root, "public/app-icons", `${key}.png`)), key).toBe(true);
+    }
+  });
+
+  it("lists every alternate icon in the iOS build settings and in AppIcons.swift", () => {
+    const project = readFileSync(path.join(root, "ios/project.yml"), "utf8");
+    const swift = readFileSync(path.join(root, "ios/App/AppIcons.swift"), "utf8");
+    for (const { key } of APP_ICONS) {
+      expect(swift, key).toContain(`"${key}"`);
+      if (key !== DEFAULT_APP_ICON) expect(project, key).toContain(`AppIcon-${key}`);
+    }
+  });
+});

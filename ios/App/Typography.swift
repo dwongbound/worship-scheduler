@@ -38,7 +38,7 @@ enum TW {
       let base = UIFont(name: name, size: size) ?? .systemFont(ofSize: size)
       return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
     }
-    UIView.appearance().tintColor = UIColor(named: "AccentColor")
+    UIView.appearance().tintColor = Brand.accentUIColor
     let nav = UINavigationBar.appearance()
     nav.titleTextAttributes = [.font: ui("Figtree-SemiBold", 17, .headline)]
     nav.largeTitleTextAttributes = [.font: ui("Figtree-Bold", 34, .largeTitle)]

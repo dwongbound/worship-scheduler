@@ -845,6 +845,33 @@ check("import: preview grouped by day in order", GoogleImport.byDay([
   .init(ymd: "2026-11-24", startMinute: 540, endMinute: 600),
 ]).map { "\($0.ymd):\($0.windows.map(\.startMinute))" } == ["2026-11-24:[540, 900]", "2026-11-25:[600]"])
 
+section("org branding")
+check("brand: classic and unknown keys use the primary icon",
+      Branding.alternateIconName(for: "classic") == nil && Branding.alternateIconName(for: nil) == nil
+      && Branding.alternateIconName(for: "someday-icon") == nil)
+check("brand: a shipped key names its icon set", Branding.alternateIconName(for: "teal") == "AppIcon-teal")
+check("brand: hex parses in every spelling",
+      Branding.parseHex("#3e8a9e") == 0x3E8A9E && Branding.parseHex(" 3E8A9E ") == 0x3E8A9E
+      && Branding.parseHex("#abc") == 0xAABBCC && Branding.parseHex("teal") == nil && Branding.parseHex(nil) == nil)
+check("brand: hex round-trips with leading zeros", Branding.hexString(0x00FF0A) == "#00ff0a")
+check("brand: mix ends where it should",
+      Branding.mix(0x000000, 0xFFFFFF, 0) == 0x000000 && Branding.mix(0x000000, 0xFFFFFF, 1) == 0xFFFFFF)
+do {
+  let a = ApiMyOrg(orgId: "a", orgName: "Youth", isAdmin: false)
+  let b = ApiMyOrg(orgId: "b", orgName: "college", isAdmin: true)
+  check("brand: my pick wins while I'm still in it", Branding.brandingOrg([a, b], preferred: "a")?.orgId == "a")
+  check("brand: otherwise the first org by name", Branding.brandingOrg([a, b], preferred: "gone")?.orgId == "b")
+  check("brand: no orgs, no look", Branding.brandingOrg([], preferred: nil) == nil)
+}
+check("brand: an older server's membership still decodes",
+      (try? JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"O","isAdmin":true}"#.utf8)))?.appIcon == nil)
+check("brand: the look decodes",
+      (try? JSONDecoder().decode(ApiMyOrg.self, from: Data(##"{"orgId":"o","orgName":"O","isAdmin":true,"appIcon":"navy","brandColor":"#1e3a5f"}"##.utf8)))?.brandColor == "#1e3a5f")
+do {
+  let req = try? signedIn.makeRequest("PATCH", "/api/orgs/o1", body: ["appIcon": "navy"])
+  check("brand: saving the look is a PATCH to the org", req?.httpMethod == "PATCH" && req?.url?.path == "/api/orgs/o1")
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 if failures > 0 {

@@ -539,6 +539,10 @@ export interface ApiMeMembership {
   // Whether the ORG has connected Google Calendar (set events + invites). The
   // account itself is admin-only, on /api/google-calendar/status.
   orgGoogleCalendarConnected: boolean;
+  // The org's look in the iPhone app (lib/orgBranding.ts): a built-in icon key
+  // and an accent colour, defaults already filled in.
+  appIcon: string;
+  brandColor: string;
 }
 
 // The current user's own profile — GET /api/me. Fetched once by AuthGate and

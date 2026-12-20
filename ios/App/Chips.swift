@@ -70,7 +70,7 @@ struct ToggleChip: View {
       .padding(.horizontal, 11)
       .frame(minHeight: 30)
       .foregroundStyle(isOn ? Color.white : Color.primary)
-      .background(Capsule().fill(isOn ? Color.accentColor : Color(.tertiarySystemFill)))
+      .background(Capsule().fill(isOn ? Color.twAccent : Color(.tertiarySystemFill)))
       // Drawn at 30pt, but the tap reaches a little past the pill.
       .padding(.vertical, 4)
       .contentShape(Rectangle())
@@ -101,7 +101,7 @@ struct WeekdayPicker: View {
             .frame(maxWidth: .infinity)
             .frame(height: 40)
             .foregroundStyle(on ? Color.white : Color.primary)
-            .background(Circle().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+            .background(Circle().fill(on ? Color.twAccent : Color(.tertiarySystemFill)))
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

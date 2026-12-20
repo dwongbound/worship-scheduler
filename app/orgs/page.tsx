@@ -15,6 +15,7 @@ import InfoTooltip from "@/components/common/InfoTooltip";
 import Modal from "@/components/common/Modal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
+import OrgAppLook from "@/components/OrgAppLook";
 import OrgGoogleCalendar from "@/components/OrgGoogleCalendar";
 import OrgNotifications from "@/components/OrgNotifications";
 import OrgRetention from "@/components/OrgRetention";
@@ -605,6 +606,17 @@ export default function OrgSettingsPage() {
 
                   {tab === "general" && (
                     <>
+                      {/* The org's look in the iPhone app: built-in icon + accent
+                          colour. Keyed on the org so its optimistic state resets. */}
+                      {selected.isAdmin && slack && (
+                        <OrgAppLook
+                          key={selected.id}
+                          orgId={selected.id}
+                          appIcon={slack.appIcon}
+                          brandColor={slack.brandColor}
+                          onSaved={refreshMe}
+                        />
+                      )}
                       {/* Join key — admins can copy it, set a custom one, or rotate
                           to a fresh random key (invalidating the old one). */}
                       {selected.isAdmin && (

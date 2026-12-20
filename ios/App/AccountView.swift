@@ -25,7 +25,7 @@ struct AccountView: View {
               let name = model.session?.user.name ?? "Profile"
               Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
                 .font(TW.headline)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.twAccent)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color.twAccentSoft))
                 .accessibilityHidden(true)
@@ -67,6 +67,9 @@ struct AccountView: View {
           } footer: {
             Text("Development build.")
           }
+        }
+        if !model.myOrgs.isEmpty {
+          AppLookSection()
         }
         Section {
           Picker("Appearance", selection: $theme) {

@@ -163,6 +163,13 @@ model Org {
   // isn't re-counted every night.
   lastPrunedAt DateTime?
 
+  // The org's look in the iPhone app (lib/orgBranding.ts): which built-in
+  // home-screen icon its members' app switches to, and its accent colour.
+  // Null = the defaults (the classic "tw" icon, the brand teal). An icon is a
+  // KEY, never a picture: iOS can only switch to icons built into the app.
+  appIcon    String?
+  brandColor String?
+
   memberships          OrgMembership[]
   teams                Team[]
   sets                 Set[]

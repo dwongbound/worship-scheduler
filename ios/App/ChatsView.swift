@@ -84,7 +84,7 @@ struct ChatsView: View {
                 .font(TW.title3.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 56, height: 56)
-                .background(Circle().fill(Color.accentColor))
+                .background(Circle().fill(Color.twAccent))
                 .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
@@ -159,7 +159,7 @@ struct ChatsView: View {
               if practices > 0 {
                 Text("+\(practices)")
                   .font(TW.caption.weight(.semibold))
-                  .foregroundStyle(Color.accentColor)
+                  .foregroundStyle(Color.twAccent)
                   .accessibilityLabel("\(practices) practices")
               }
             }
@@ -296,7 +296,7 @@ private struct WeekdayTile: View {
     let name = names.indices.contains(dayOfWeek) ? names[dayOfWeek] : ""
     Text(String(name.prefix(3)).uppercased())
       .font(TW.caption.weight(.bold))
-      .foregroundStyle(Color.accentColor)
+      .foregroundStyle(Color.twAccent)
       .frame(width: 44, height: 44)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
@@ -345,8 +345,8 @@ struct AddChatChip: View {
         .font(TW.footnote.weight(.semibold))
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
-        .foregroundStyle(Color.accentColor)
-        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .foregroundStyle(Color.twAccent)
+        .overlay(Capsule().strokeBorder(Color.twAccent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -371,13 +371,13 @@ struct AddChatPeopleSheet: View {
           HStack(spacing: 10) {
             Text(TeamList.initials(person.name))
               .font(TW.caption.weight(.semibold))
-              .foregroundStyle(Color.accentColor)
+              .foregroundStyle(Color.twAccent)
               .frame(width: 30, height: 30)
               .background(Circle().fill(Color.twAccentSoft))
             Text(person.name).foregroundStyle(.primary)
             Spacer()
             if person.slackConnected == false { MemberTag("No Slack", tint: .secondary) }
-            Image(systemName: "plus.circle.fill").foregroundStyle(Color.accentColor)
+            Image(systemName: "plus.circle.fill").foregroundStyle(Color.twAccent)
           }
           .frame(minHeight: 44)
           .contentShape(Rectangle())

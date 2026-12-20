@@ -102,10 +102,10 @@ struct DayNumber: View {
     Text("\(calendar.component(.day, from: date))")
       .font(TW.body.weight(isToday ? .bold : .regular))
       .monospacedDigit()
-      .foregroundStyle(isSelected ? Color.white : (isToday ? Color.accentColor : Color.primary))
+      .foregroundStyle(isSelected ? Color.white : (isToday ? Color.twAccent : Color.primary))
       .frame(width: 32, height: 32)
       .background {
-        if isSelected { Circle().fill(Color.accentColor) }
+        if isSelected { Circle().fill(Color.twAccent) }
       }
   }
 }

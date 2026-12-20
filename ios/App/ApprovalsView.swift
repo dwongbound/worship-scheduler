@@ -370,7 +370,7 @@ private struct AdminHeader: View {
           title
           Image(systemName: "chevron.down")
             .font(TW.headline.weight(.bold))
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.twAccent)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
