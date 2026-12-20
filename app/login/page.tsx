@@ -287,7 +287,7 @@ function LoginForm() {
             <Logo className="h-12 w-12" />
           </div>
           <h1 className="mb-1 text-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-            TapWorship
+            Rotaly
           </h1>
           <p className="mb-6 text-center text-sm text-gray-500">
             {mode === "signin" ? "Sign in to your account" : "Create your account"}

@@ -86,7 +86,7 @@ struct AccountView: View {
         Section {
           Button("Sign out", role: .destructive) { confirmSignOut = true }
             // On the button, so the dialog points at it rather than the list.
-            .confirmationDialog("Sign out of TapWorship?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            .confirmationDialog("Sign out of Rotaly?", isPresented: $confirmSignOut, titleVisibility: .visible) {
               Button("Sign out", role: .destructive) { model.signOut() }
             }
         }

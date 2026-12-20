@@ -39,7 +39,7 @@ export default function LegalPage({
       <div className="flex items-center gap-3">
         <Logo className="h-10 w-10" />
         <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          TapWorship
+          Rotaly
         </span>
       </div>
 

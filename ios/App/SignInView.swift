@@ -263,7 +263,7 @@ struct BrandHeader: View {
         .scaledToFit()
         .frame(width: 72, height: 72)
         .accessibilityHidden(true)
-      Text("TapWorship")
+      Text("Rotaly")
         .font(TW.title.bold())
       Text("Your sets, your swaps, your team.")
         .font(TW.subheadline)

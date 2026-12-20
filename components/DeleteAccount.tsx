@@ -47,7 +47,7 @@ export default function DeleteAccount() {
     <Card>
       <h2 className="mb-1 text-lg font-semibold">Delete account</h2>
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-        Permanently delete your TapWorship account and everything on it.
+        Permanently delete your Rotaly account and everything on it.
       </p>
       <Button type="button" variant="dangerOutline" onClick={() => setOpen(true)}>
         Delete account

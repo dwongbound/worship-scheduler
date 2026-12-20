@@ -33,7 +33,7 @@ type Step = {
 // order should end it knowing how a set gets from "proposed" to "yours".
 const COMMON_STEPS: Step[] = [
   {
-    title: "Welcome to TapWorship",
+    title: "Welcome to Rotaly",
     body: "Plan worship teams, track who's free, and hand sets off when you can't make one. Here's how a set gets from an admin's plan onto your calendar.",
   },
   {
@@ -81,7 +81,7 @@ const COMMON_STEPS: Step[] = [
   },
   {
     title: "Switching orgs",
-    body: "If you serve in more than one ministry — say your college group and TapWorship — each is its own org. Use this switcher to move between them; your calendar, sets, and requests all follow the org you pick.",
+    body: "If you serve in more than one ministry — say your college group and your Sunday team — each is its own org. Use this switcher to move between them; your calendar, sets, and requests all follow the org you pick.",
     target: "orgs",
   },
 ];

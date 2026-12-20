@@ -133,7 +133,7 @@ export function agentToolsFor(canWrite: boolean): McpTool[] {
 }
 
 const READ_ONLY_INSTRUCTIONS =
-  "Access to one person's view of TapWorship (tapworship.com), the app their church uses to schedule worship teams: " +
+  "Access to one person's view of Rotaly (tapworship.com), the app their church uses to schedule worship teams: " +
   "the sets they are playing, their orgs' upcoming schedule with rosters, songs and practices, covers they could take, and their availability requests. " +
   "Times are ISO instants; show them in the church's time zone (America/Los_Angeles) unless told otherwise. ";
 

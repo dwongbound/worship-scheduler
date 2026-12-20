@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The web's LoadingScreen, in the app: the mark, "TapWorship" breathing, and
+// The web's LoadingScreen, in the app: the mark, "Rotaly" breathing, and
 // an equalizer underneath. Shown once while the app opens, then fades away.
 
 struct SplashView: View {
@@ -19,7 +19,7 @@ struct SplashView: View {
           .scaledToFit()
           .frame(width: 88, height: 88)
           .accessibilityHidden(true)
-        Text("TapWorship")
+        Text("Rotaly")
           .font(TW.title.weight(.bold))
           .opacity(on || reduceMotion ? 1 : 0.55)
         Equalizer(animating: !reduceMotion)
@@ -28,7 +28,7 @@ struct SplashView: View {
       .scaleEffect(shown || reduceMotion ? 1 : 0.96)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("TapWorship is loading")
+    .accessibilityLabel("Rotaly is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
       guard !reduceMotion else { return }

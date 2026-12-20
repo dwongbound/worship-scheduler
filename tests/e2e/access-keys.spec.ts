@@ -1,5 +1,5 @@
 // Personal access keys: a person makes one on their profile, an assistant
-// reads TapWorship through it (GET /api/agent, and /api/mcp as an MCP server),
+// reads Rotaly through it (GET /api/agent, and /api/mcp as an MCP server),
 // a key made to act for them confirms and asks for cover through the app's own
 // routes, and revoking a key shuts it off at once. Same design as vff-app's.
 //
@@ -47,7 +47,7 @@ async function revokeAll(page: Page) {
   for (const k of keys) await page.request.delete(`/api/access-keys/${k.id}`);
 }
 
-test("a key reads TapWorship read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
+test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");

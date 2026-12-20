@@ -137,7 +137,7 @@ export function eventDescription(
       lines.push(`${i + 1}. ${song.title}${song.key ? ` (${song.key})` : ""}`);
     });
   }
-  lines.push("", `Open this set in TapWorship: ${link}`);
+  lines.push("", `Open this set in Rotaly: ${link}`);
   return lines.join("\n");
 }
 

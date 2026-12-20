@@ -6,9 +6,9 @@ import { THEME_COLORS } from "@/lib/theme";
 // at /manifest.webmanifest and links it from every page automatically.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "TapWorship",
+    name: "Rotaly",
     // Label under the home-screen icon (keep it short or iOS truncates it).
-    short_name: "TapWorship",
+    short_name: "Rotaly",
     description: "Schedule worship teams, cover sets, and manage availability.",
     start_url: "/",
     // Open without browser chrome, like a native app.

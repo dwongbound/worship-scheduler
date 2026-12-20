@@ -36,7 +36,7 @@ struct WelcomeView: View {
 
         // New here? Sign up sits apart at the bottom, as the less common path.
         VStack(spacing: 6) {
-          Text("New to TapWorship?")
+          Text("New to Rotaly?")
             .font(TW.subheadline)
             .foregroundStyle(.secondary)
           Button {

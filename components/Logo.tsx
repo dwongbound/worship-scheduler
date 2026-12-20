@@ -1,7 +1,8 @@
 import Image from "next/image";
 import logo from "@/assets/tw-logo-master.png";
 
-// The TapWorship mark: a blackletter "tw" in a black disc.
+// The mark: a blackletter "tw" in a black disc (from the TapWorship days —
+// Rotaly needs its own artwork; until then this is what ships).
 //
 // A raster, not vector paths. It used to be hand-drawn SVG so it needed no
 // asset and scaled freely; it's now the real artwork, which has weight and
@@ -16,7 +17,7 @@ import logo from "@/assets/tw-logo-master.png";
 
 export default function Logo({
   className = "h-9 w-9",
-  title = "TapWorship",
+  title = "Rotaly",
 }: {
   className?: string;
   title?: string;

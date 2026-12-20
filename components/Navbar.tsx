@@ -398,7 +398,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
-          <Link href="/calendar" aria-label="TapWorship home" className="shrink-0">
+          <Link href="/calendar" aria-label="Rotaly home" className="shrink-0">
             <Logo className="h-9 w-9" />
           </Link>
           {/* Desktop tab area — hidden on phones AND tablets, where the

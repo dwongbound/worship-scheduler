@@ -252,7 +252,7 @@ test("the privacy policy and terms are readable signed out, and linked from sign
 // The home page is the third public page, and the one Google's verification
 // judges the app's name and logo by. It failed review as a login wall, so
 // what matters here is that a stranger reaching "/" is NOT bounced.
-test("the home page is readable signed out, naming TapWorship", async ({ page }) => {
+test("the home page is readable signed out, naming Rotaly", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(
@@ -260,12 +260,12 @@ test("the home page is readable signed out, naming TapWorship", async ({ page })
   ).toBeVisible();
   // The name as the consent screen spells it, and the mark beside it — the
   // two things the review compares.
-  await expect(page.getByText("TapWorship", { exact: true }).first()).toBeVisible();
-  await expect(page.getByAltText("TapWorship").first()).toBeVisible();
+  await expect(page.getByText("Rotaly", { exact: true }).first()).toBeVisible();
+  await expect(page.getByAltText("Rotaly").first()).toBeVisible();
   // The mark is imported from the 3000px master; without its own width,
   // next/image asked for a 3840w encode of it for a 36px box, which stalled
   // this very page's load in CI. Every variant it asks for stays small.
-  const srcset = (await page.getByAltText("TapWorship").first().getAttribute("srcset")) ?? "";
+  const srcset = (await page.getByAltText("Rotaly").first().getAttribute("srcset")) ?? "";
   const widths = [...srcset.matchAll(/[?&]w=(\d+)/g)].map((m) => Number(m[1]));
   expect(widths.length).toBeGreaterThan(0);
   expect(Math.max(...widths)).toBeLessThanOrEqual(256);
@@ -367,7 +367,7 @@ test("the login card arrives, and is plainly there with motion turned off", asyn
   // state a crawler and a blocked bundle see.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "TapWorship" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rotaly" })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-reveal", "on");
   const card = page.locator(".reveal").first();
   await expect(card).toHaveCSS("opacity", "1");

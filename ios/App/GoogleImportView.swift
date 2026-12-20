@@ -39,7 +39,7 @@ struct GoogleImportView: View {
           .twList()
           .skeleton("Reading your calendars")
         case .consent:
-          BrandedEmpty(title: "Allow TapWorship to read your calendar",
+          BrandedEmpty(title: "Allow Rotaly to read your calendar",
                        systemImage: "calendar.badge.plus",
                        message: "Once only. We only read when you're busy, never what an event is.") {
             Button {

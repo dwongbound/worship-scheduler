@@ -24,14 +24,14 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "TapWorship",
+  title: "Rotaly",
   description: "Schedule worship teams, cover sets, and manage availability.",
   // "Add to Home Screen" on iOS: open standalone (no Safari chrome) with a
   // short icon label. The manifest (app/manifest.ts) covers Android; older
   // iOS needs these apple-mobile-web-app-* meta tags too.
   appleWebApp: {
     capable: true,
-    title: "TapWorship",
+    title: "Rotaly",
     statusBarStyle: "default",
   },
 };
