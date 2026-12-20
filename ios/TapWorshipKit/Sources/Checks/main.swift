@@ -853,6 +853,12 @@ check("brand: a shipped key names its icon set", Branding.alternateIconName(for:
 check("brand: hex parses in every spelling",
       Branding.parseHex("#3e8a9e") == 0x3E8A9E && Branding.parseHex(" 3E8A9E ") == 0x3E8A9E
       && Branding.parseHex("#abc") == 0xAABBCC && Branding.parseHex("teal") == nil && Branding.parseHex(nil) == nil)
+check("brand: first sign-in gets the org's icon", Branding.iconToShow(personal: nil, org: "navy") == "navy")
+check("brand: my own pick beats the org's", Branding.iconToShow(personal: "sunset", org: "navy") == "sunset")
+check("brand: an org change doesn't touch my pick", Branding.iconToShow(personal: "sunset", org: "plum") == "sunset")
+check("brand: no pick follows the org's changes", Branding.iconToShow(personal: nil, org: "plum") == "plum")
+check("brand: a retired pick falls back to the org, then classic",
+      Branding.iconToShow(personal: "gone", org: "teal") == "teal" && Branding.iconToShow(personal: "gone", org: nil) == "classic")
 check("brand: hex round-trips with leading zeros", Branding.hexString(0x00FF0A) == "#00ff0a")
 check("brand: mix ends where it should",
       Branding.mix(0x000000, 0xFFFFFF, 0) == 0x000000 && Branding.mix(0x000000, 0xFFFFFF, 1) == 0xFFFFFF)

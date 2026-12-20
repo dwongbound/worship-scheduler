@@ -239,6 +239,22 @@ final class AppModel {
   private var brandOrgID: String? = UserDefaults.standard.string(forKey: "brand.org")
   var brandOrg: ApiMyOrg? { Branding.brandingOrg(myOrgs, preferred: brandOrgID) }
 
+  /// My own home-screen icon, if I've picked one (Account → Customize). Per
+  /// person: keyed by user id, so someone else signing in on this phone
+  /// starts from their org's default again.
+  private(set) var personalIcon: String?
+  private var personalIconKey: String? { session.map { "icon.personal.\($0.user.id)" } }
+
+  /// The icon on the home screen right now, by the rule in `Branding.iconToShow`.
+  var iconShown: String { Branding.iconToShow(personal: personalIcon, org: brandOrg?.appIcon) }
+
+  /// Pick my own icon; nil goes back to following the org's.
+  func choosePersonalIcon(_ key: String?) {
+    personalIcon = key
+    if let storageKey = personalIconKey { UserDefaults.standard.set(key, forKey: storageKey) }
+    Brand.applyIcon(iconShown)
+  }
+
   func chooseBrandOrg(_ orgId: String) {
     brandOrgID = orgId
     UserDefaults.standard.set(orgId, forKey: "brand.org")
@@ -254,7 +270,8 @@ final class AppModel {
       Brand.apply(color: color)
       brandColor = color
     }
-    Brand.applyIcon(org?.appIcon)
+    personalIcon = personalIconKey.flatMap { UserDefaults.standard.string(forKey: $0) }
+    Brand.applyIcon(iconShown)
   }
 
   /// Every screen routes its errors through here. Returns the words to show,

@@ -42,6 +42,17 @@ public enum Branding {
     return "AppIcon-\(key)"
   }
 
+  /// Which icon goes on my home screen. The org's icon is the DEFAULT: it's
+  /// what a member gets on first sign-in, and it keeps following the org for
+  /// as long as they haven't chosen. Once they pick one for themselves, that
+  /// pick wins and an org change never overwrites it. A pick this build no
+  /// longer ships falls back to the org's, then the classic.
+  public static func iconToShow(personal: String?, org: String?) -> String {
+    if let personal, icons.contains(where: { $0.key == personal }) { return personal }
+    if let org, icons.contains(where: { $0.key == org }) { return org }
+    return defaultIcon
+  }
+
   /// "#3e8a9e" / "3E8A9E" / "#abc" → 0x3E8A9E. nil when it isn't a colour.
   public static func parseHex(_ raw: String?) -> UInt32? {
     guard var body = raw?.trimmingCharacters(in: .whitespaces).lowercased() else { return nil }

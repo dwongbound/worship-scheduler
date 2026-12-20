@@ -69,16 +69,22 @@ extension UIColor {
   }
 }
 
-/// Account → "Customize": the icon grid and colour swatches. Everyone sees the
-/// org's current look; only its admins can change it, and a change reaches
-/// every member's app the next time it loads (GET /api/me).
+/// Account → "Customize". Two layers, matching `Branding.iconToShow`:
+/// - the ICON grid is mine: anyone can pick their own home-screen icon. Until
+///   they do, they get their org's default (that's what first sign-in shows),
+///   and an admin changing the default never overrides a pick.
+/// - the org's DEFAULT icon and its accent colour are the admins': an admin
+///   makes the icon they're showing the org default, and picks the colour.
+///   Both reach every member's app the next time it loads (GET /api/me).
 struct AppLookSection: View {
   @Environment(AppModel.self) private var model
   @State private var saving = false
   @State private var errorMessage: String?
 
   private var org: ApiMyOrg? { model.brandOrg }
-  private var canEdit: Bool { (org?.isAdmin ?? false) && !model.readOnly }
+  private var isAdmin: Bool { (org?.isAdmin ?? false) && !model.readOnly }
+  private var orgName: String { org?.orgName ?? "your org" }
+  private var orgDefault: String { Branding.iconToShow(personal: nil, org: org?.appIcon) }
 
   var body: some View {
     Section {
@@ -92,9 +98,10 @@ struct AppLookSection: View {
       }
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 12) {
         ForEach(Branding.icons, id: \.key) { icon in
-          let on = (org?.appIcon ?? Branding.defaultIcon) == icon.key
+          let on = model.iconShown == icon.key
           Button {
-            save(appIcon: icon.key)
+            // Picking the org's own default is the same as following it.
+            model.choosePersonalIcon(icon.key == orgDefault ? nil : icon.key)
           } label: {
             Image("IconPreview-\(icon.key)")
               .resizable()
@@ -104,16 +111,36 @@ struct AppLookSection: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                   .strokeBorder(on ? Color.twAccent : Color.twBorder, lineWidth: on ? 3 : 1)
               }
-              .opacity(canEdit || on ? 1 : 0.45)
+              .overlay(alignment: .bottomTrailing) {
+                if icon.key == orgDefault {
+                  Image(systemName: "building.2.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(Circle().fill(Color.twAccent))
+                    .offset(x: 4, y: 4)
+                    .accessibilityHidden(true)
+                }
+              }
           }
           .buttonStyle(.plain)
-          .disabled(!canEdit || saving)
-          .accessibilityLabel(icon.label)
+          .accessibilityLabel(icon.key == orgDefault ? "\(icon.label), \(orgName) default" : icon.label)
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
       .padding(.vertical, 6)
-      if canEdit {
+      if model.personalIcon != nil {
+        Button("Use \(orgName)'s default icon") { model.choosePersonalIcon(nil) }
+      }
+      if isAdmin {
+        if model.iconShown != orgDefault {
+          Button {
+            save(appIcon: model.iconShown, thenFollow: true)
+          } label: {
+            Label("Make this \(orgName)'s default", systemImage: "building.2")
+          }
+          .disabled(saving)
+        }
         HStack(spacing: 10) {
           ForEach(Branding.colorPresets, id: \.self) { color in
             let on = Branding.parseHex(org?.brandColor) ?? Branding.defaultColor
@@ -138,15 +165,18 @@ struct AppLookSection: View {
     } footer: {
       if let errorMessage {
         Text(errorMessage).foregroundStyle(.red)
-      } else if canEdit {
-        Text("Everyone in \(org?.orgName ?? "your org") gets this icon and colour. iPhone shows a short notice when the icon changes.")
+      } else if isAdmin {
+        Text("Your icon is just for you. The marked one is \(orgName)'s default, which new members start with; the colour is for everyone in \(orgName). iPhone shows a short notice when the icon changes.")
       } else {
-        Text("Set by \(org?.orgName ?? "your org")'s admins.")
+        Text("Your icon is just for you. The marked one is \(orgName)'s default. iPhone shows a short notice when the icon changes.")
       }
     }
   }
 
-  private func save(appIcon: String? = nil, brandColor: String? = nil) {
+  /// Save the org's default icon and/or colour. After making the icon I'm
+  /// showing the default, I follow the default again rather than keeping a
+  /// pick that now says the same thing.
+  private func save(appIcon: String? = nil, brandColor: String? = nil, thenFollow: Bool = false) {
     guard let orgId = org?.orgId else { return }
     saving = true
     errorMessage = nil
@@ -154,6 +184,7 @@ struct AppLookSection: View {
       do {
         try await model.api.updateOrgLook(orgId: orgId, appIcon: appIcon, brandColor: brandColor)
         await model.refreshAdminOrgs()
+        if thenFollow { model.choosePersonalIcon(nil) }
       } catch {
         errorMessage = model.handle(error)
       }
