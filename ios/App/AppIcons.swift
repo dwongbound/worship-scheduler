@@ -69,7 +69,7 @@ extension UIColor {
   }
 }
 
-/// Account → "App look": the icon grid and colour swatches. Everyone sees the
+/// Account → "Customize": the icon grid and colour swatches. Everyone sees the
 /// org's current look; only its admins can change it, and a change reaches
 /// every member's app the next time it loads (GET /api/me).
 struct AppLookSection: View {
@@ -83,7 +83,7 @@ struct AppLookSection: View {
   var body: some View {
     Section {
       if model.myOrgs.count > 1 {
-        Picker("Look from", selection: Binding(
+        Picker("Organization", selection: Binding(
           get: { org?.orgId ?? "" },
           set: { model.chooseBrandOrg($0) }
         )) {
@@ -134,7 +134,7 @@ struct AppLookSection: View {
         .padding(.vertical, 6)
       }
     } header: {
-      Text("App look")
+      Text("Customize")
     } footer: {
       if let errorMessage {
         Text(errorMessage).foregroundStyle(.red)

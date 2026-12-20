@@ -1,6 +1,6 @@
 "use client";
 
-// Org settings → General → "iPhone app look": which built-in home-screen icon
+// Org settings → General → "Customize the iPhone app": which built-in home-screen icon
 // this org's members' app switches to, and its accent colour. The same two
 // settings an admin can change from the app's Account tab; both save through
 // PATCH /api/orgs/[id] and reach every member's app via GET /api/me.
@@ -73,7 +73,7 @@ export default function OrgAppLook({
   return (
     <div className="mt-6 space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
       <div className="flex items-center gap-2">
-        <p className="text-sm font-medium">iPhone app look</p>
+        <p className="text-sm font-medium">Customize the iPhone app</p>
         <InfoTooltip text="Everyone in this org gets this home-screen icon and accent colour in the iPhone app. iPhone shows a short notice the first time the icon changes. The icons are the ones built into the app; to add your own, ask for it to be included in an app update." />
       </div>
 

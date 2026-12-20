@@ -235,7 +235,7 @@ final class AppModel {
   private(set) var brandColor: UInt32 = Brand.color
   /// The accent, for `.tint`. Reads `brandColor` so the window re-tints.
   var accent: Color { _ = brandColor; return .twAccent }
-  /// Which org's look I wear, when I'm in several (Account → App look).
+  /// Which org's look I wear, when I'm in several (Account → Customize).
   private var brandOrgID: String? = UserDefaults.standard.string(forKey: "brand.org")
   var brandOrg: ApiMyOrg? { Branding.brandingOrg(myOrgs, preferred: brandOrgID) }
 
