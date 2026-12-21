@@ -125,18 +125,26 @@ struct AvailabilityWeekGrid: View {
     return hasGoogle ? WeekView.priority : [.specific, .recurring]
   }
 
+  /// The hour lines of one column as a single path: every third hour
+  /// (`major`) or the rest.
+  private func hourLines(_ width: CGFloat, major: Bool) -> Path {
+    var path = Path()
+    for h in 0..<hours where (h % 3 == 0) == major {
+      path.addRect(CGRect(x: 0, y: CGFloat(h) * hourHeight, width: width, height: 0.5))
+    }
+    return path
+  }
+
   private func dayColumn(_ day: Date) -> some View {
     let ymd = SetCalendar.ymd(day, calendar: calendar)
     let blocks = WeekView.clipped(WeekView.dayBlocks(entries, on: ymd, calendar: calendar))
     return GeometryReader { proxy in
       let w = proxy.size.width
       ZStack(alignment: .topLeading) {
-        // Hour lines.
-        ForEach(0..<hours, id: \.self) { h in
-          Rectangle().fill(Color.twBorder.opacity(h % 3 == 0 ? 0.9 : 0.4))
-            .frame(height: 0.5)
-            .offset(y: CGFloat(h) * hourHeight)
-        }
+        // Hour lines: two shapes (every third hour darker) instead of a
+        // view per line — 7 columns × 16 hours of views made scrolling heavy.
+        hourLines(w, major: true).fill(Color.twBorder.opacity(0.9))
+        hourLines(w, major: false).fill(Color.twBorder.opacity(0.4))
         Rectangle().fill(Color.twBorder.opacity(0.6)).frame(width: 0.5)
         ForEach(blocks, id: \.block.id) { item in
           RoundedRectangle(cornerRadius: 4, style: .continuous)

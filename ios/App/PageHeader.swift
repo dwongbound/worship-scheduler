@@ -120,7 +120,12 @@ private struct LeadingTitle: ViewModifier {
 struct TucksNavBar: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var hidden = false
-  @State private var anchor: CGFloat = 0
+  /// Where the current scroll direction started. NOT @State: it moves on
+  /// almost every frame of a scroll, and each @State write re-ran this
+  /// modifier and re-applied the toolbar — the lag on Unavailabilities,
+  /// the one tab that tucks its bar. Only `hidden` needs to redraw anything.
+  @State private var anchor = Anchor()
+  private final class Anchor { var y: CGFloat = 0 }
 
   /// How far a list must scroll (with the bar shown) before tucking is
   /// worth it: comfortably more than the bar it frees.
@@ -146,14 +151,14 @@ struct TucksNavBar: ViewModifier {
             // At or past the end (the rubber-band): hold whatever it was.
             return
           } else if hidden {
-            anchor = max(anchor, r.y)
-            if r.y < anchor - 30 { next = false }
+            anchor.y = max(anchor.y, r.y)
+            if r.y < anchor.y - 30 { next = false }
           } else {
-            anchor = min(anchor, r.y)
-            if r.y > anchor + 30 { next = true }
+            anchor.y = min(anchor.y, r.y)
+            if r.y > anchor.y + 30 { next = true }
           }
           guard next != hidden else { return }
-          anchor = r.y
+          anchor.y = r.y
           withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { hidden = next }
         }
         .toolbar(hidden ? .hidden : .visible, for: .navigationBar)
