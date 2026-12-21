@@ -56,20 +56,10 @@ const config: Config = {
           "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.5" },
           "40%": { transform: "translateY(-60%)", opacity: "1" },
         },
-        // Equalizer bars — the "worship music" animation on the splash.
-        equalize: {
-          "0%, 100%": { transform: "scaleY(0.35)" },
-          "50%": { transform: "scaleY(1)" },
-        },
-        // Soft breathing pulse for the app name on the splash.
-        "pulse-name": {
-          "0%, 100%": { opacity: "0.6", transform: "scale(0.99)" },
-          "50%": { opacity: "1", transform: "scale(1.015)" },
-        },
-        // Radiating light rings behind the splash mark.
-        radiate: {
-          "0%": { transform: "scale(0.6)", opacity: "0.6" },
-          "100%": { transform: "scale(1.8)", opacity: "0" },
+        // The splash icon's gentle breathing (LoadingScreen).
+        breathe: {
+          "0%, 100%": { opacity: "0.8", transform: "scale(0.98)" },
+          "50%": { opacity: "1", transform: "scale(1.02)" },
         },
         // Draws a checkmark by animating the SVG stroke into view (the path
         // sets `stroke-dasharray/-dashoffset: 24` so it starts hidden).
@@ -95,9 +85,7 @@ const config: Config = {
       },
       animation: {
         jump: "jump 1.2s ease-in-out infinite",
-        equalize: "equalize 1s ease-in-out infinite",
-        "pulse-name": "pulse-name 1.8s ease-in-out infinite",
-        radiate: "radiate 2s ease-out infinite",
+        breathe: "breathe 2.4s ease-in-out infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
         "toast-in": "toast-in 0.2s ease-out",
         "flash-fade": "flash-fade 1.2s ease-out forwards",

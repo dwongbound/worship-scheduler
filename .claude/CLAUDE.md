@@ -62,8 +62,9 @@ Playwright (e2e) · Docker.
   its resolve logic to avoid a flash. Keep them in sync.
 - **Loaders:** `Spinner` (generic), `LoadingDots` (3 jumping dots for
   in-place refreshes — keep content mounted so data doesn't flash),
-  `LoadingScreen` (full-screen pulsing-name + equalizer splash). Custom
-  keyframes (`jump`, `equalize`, `pulse-name`, `radiate`) live in
+  `LoadingScreen` (full-screen splash: the org's icon breathing, its app
+  name and loading message, remembered per device). Custom
+  keyframes (`jump`, `breathe`, …) live in
   `tailwind.config.ts`.
 - **Branding:** the product is **Rotaly** (the domain is still tapworship.com).
   The artwork lives in `assets/rotaly/` (source only, never served; see its

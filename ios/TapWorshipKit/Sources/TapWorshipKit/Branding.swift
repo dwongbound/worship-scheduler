@@ -23,15 +23,14 @@ public enum Branding {
 
   public static let defaultIcon = "classic"
 
-  /// The name the loading screen shows when an org set none (the web's
-  /// DEFAULT_APP_NAME). The web's default loading line has no place on the
-  /// phone's splash, so only an org's OWN line is shown there.
+  /// The name and line the loading screen shows when an org set none (the
+  /// web's DEFAULT_APP_NAME / DEFAULT_LOADING_MESSAGE).
   public static let defaultAppName = "Rotaly"
   public static let defaultLoadingMessage = "\"Let's give a clap offering!\" — Joe Lee"
 
   /// What the splash wears: remembered from the last org look this phone saw,
-  /// since the splash shows before anything has loaded. Defaults = the splash
-  /// as it always was (the Rotaly mark and wordmark, no line).
+  /// since the splash shows before anything has loaded. Defaults = Classic
+  /// tw, "Rotaly" and the default line (`loadingMessage` nil = that line).
   public struct SplashLook: Codable, Equatable, Sendable {
     public var appName: String
     public var appIcon: String
