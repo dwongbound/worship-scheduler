@@ -59,17 +59,17 @@ struct RootView: View {
 }
 
 /// Five tabs at most, which is what a tab bar holds without a "More" list:
-/// Calendar, My Sets, Availability, Account, and Admin for someone who is one
+/// Calendar, My Schedule, Availability, Account, and Admin for someone who is one
 /// (Approvals and Team share it). The web's Create tab stays on the web:
 /// generating a schedule is a big-screen job, and the web refuses its review
 /// workspace at phone widths too.
 struct MainTabView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.scenePhase) private var scenePhase
-  // Opens on My Sets even though Calendar sits first in the bar.
+  // Opens on My Schedule even though Calendar sits first in the bar.
   @State private var selection: AppTab = .mySets
 
-  /// The tabs in bar order — the web navbar's order (Calendar, My Sets,
+  /// The tabs in bar order — the web navbar's order (Calendar, My Schedule,
   /// Availability), Admin only for someone who is one.
   private var tabs: [AppTab] {
     model.isAdminAnywhere
@@ -246,7 +246,7 @@ struct MainTabView: View {
     tabs.map { tab in
       switch tab {
       case .calendar: AppTabBar.Item(tab: tab, title: "Calendar", systemImage: "calendar", badge: 0)
-      case .mySets: AppTabBar.Item(tab: tab, title: "My Sets", systemImage: "music.note.list", badge: model.swapBadge)
+      case .mySets: AppTabBar.Item(tab: tab, title: "My Schedule", systemImage: "music.note.list", badge: model.swapBadge)
       case .availability: AppTabBar.Item(tab: tab, title: "Unavailabilities", systemImage: "calendar.badge.clock", badge: model.availabilityBadge)
       case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "shield.lefthalf.filled", badge: model.pendingApprovals)
       case .account: AppTabBar.Item(tab: tab, title: "Account", systemImage: "person.crop.circle", badge: 0)

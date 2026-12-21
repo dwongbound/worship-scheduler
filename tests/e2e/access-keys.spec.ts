@@ -137,7 +137,7 @@ test("a key made to act for you asks for cover and withdraws it through MCP", as
   expect(await tool(outside, key, "request_cover", { assignmentId: seatId, reason: "e2e trip" })).toEqual({
     data: { done: "requestSwap", assignmentId: seatId, status: "Asked for cover" },
   });
-  // The app itself shows it: My Sets lists the seat as asked for cover.
+  // The app itself shows it: My Schedule lists the seat as asked for cover.
   await page.goto("/set-manager");
   await expect(page.getByRole("button", { name: "Cancel cover request" }).first()).toBeVisible();
 

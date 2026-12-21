@@ -544,7 +544,7 @@ export async function notifyCoverDeclined(
   // notice carries the owner's own note — so the pair reads as two halves of
   // one conversation. No note just ends the sentence.
   const reason = note ? `: "${note}"` : "";
-  // Their row is on the My Sets tab, where the slot is still theirs to re-ask
+  // Their row is on the My Schedule tab, where the slot is still theirs to re-ask
   // about or hand back.
   const url = appUrl(setLinkPath(assignment.setId, "set-manager"));
   const text =
@@ -859,7 +859,7 @@ export async function notifyAssignmentsAdded(
         const list = byUser.get(m.userId) ?? [];
         const fmt = dm.messaging.fmt;
         // No per-set links: a list of them is a wall of URLs on any provider
-        // without inline links, and My Sets already shows every one of them
+        // without inline links, and My Schedule already shows every one of them
         // with its Confirm button — so the message ends with that one link.
         const lines = list.map(
           (seat) =>
@@ -878,7 +878,7 @@ export async function notifyAssignmentsAdded(
   }
 }
 
-/** The My Sets tab — where a batched DM points instead of linking each set. */
+/** The My Schedule tab — where a batched DM points instead of linking each set. */
 const MY_SETS_PATH = "/set-manager";
 
 /**
@@ -888,7 +888,7 @@ const MY_SETS_PATH = "/set-manager";
  */
 function mySetsFooter(url: string, hasAdded: boolean, fmt: MessageFormat): string {
   if (!url) return "";
-  return `\n${hasAdded ? "Confirm in" : "See"} ${fmt.link(url, "My Sets")}.`;
+  return `\n${hasAdded ? "Confirm in" : "See"} ${fmt.link(url, "My Schedule")}.`;
 }
 
 /**
@@ -907,7 +907,7 @@ export type SeatChange = {
  * The text of one person's roster DM. A lone change reads exactly like the
  * per-seat DM always did; several become ONE message — the sets they picked up,
  * then the ones they came off, each oldest first, closed by ONE link to the
- * My Sets tab (no per-set links — see notifyAssignmentsAdded).
+ * My Schedule tab (no per-set links — see notifyAssignmentsAdded).
  * Pure, so the wording is testable without a transport.
  *
  * Deliberately says nothing about who else was involved. An admin swapping one

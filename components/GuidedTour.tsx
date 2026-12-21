@@ -68,14 +68,14 @@ const COMMON_STEPS: Step[] = [
     href: "/calendar",
   },
   {
-    title: "My Sets",
+    title: "My Schedule",
     body: "Everything you're on, grouped by what it's waiting on: sets needing your confirmation, covers and swaps in flight, and confirmed ones you can export to your own calendar. Confirm all clears the pending pile in one go.",
     target: "/set-manager",
     href: "/set-manager",
   },
   {
     title: "When you can't make one",
-    body: "From My Sets, hand a set off: ask for a cover and anyone on that team who plays the role can take it, or propose a straight swap with a specific person's set. Either way an admin approves the handover before it's final — so you're not off the hook until they do.",
+    body: "From My Schedule, hand a set off: ask for a cover and anyone on that team who plays the role can take it, or propose a straight swap with a specific person's set. Either way an admin approves the handover before it's final — so you're not off the hook until they do.",
     target: "/set-manager",
     href: "/set-manager",
   },

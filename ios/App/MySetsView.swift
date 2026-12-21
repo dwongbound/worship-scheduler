@@ -1,7 +1,7 @@
 import SwiftUI
 import TapWorshipKit
 
-/// The sets I'm on, soonest first — the phone's version of the web's My Sets.
+/// The sets I'm on, soonest first — the phone's version of the web's My Schedule.
 /// Sets that still need my answer get their own section on top, which is the
 /// web's "Unconfirmed first" sort made the default: on a phone, that's the
 /// reason to open the app. Above those sit the things other people are
@@ -33,7 +33,7 @@ struct MySetsView: View {
     NavigationStack {
       content
         .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("My Sets") { EmptyView() }
+        .pageHeader("My Schedule") { EmptyView() }
         .navigationDestination(for: MySets.SetGroup.self) { group in
           SetSeatsView(
             groupID: group.id, groups: groups, act: act,
@@ -341,7 +341,7 @@ struct StatusPill: View {
   }
 }
 
-/// A set's detail, opened from My Sets: my seats on it first, with Confirm,
+/// A set's detail, opened from My Schedule: my seats on it first, with Confirm,
 /// Request cover and Swap as real buttons, then the whole set as the Calendar
 /// shows it (who else is on, the songs, the practices) so nobody has to go
 /// and find it there (Dylan 2026-12-11).
@@ -356,7 +356,7 @@ struct SetSeatsView: View {
 
   @State private var busy: String?
   @State private var confirmCancel: ApiMyAssignment?
-  /// The whole set (roster, songs, practices). My Sets only carries my own
+  /// The whole set (roster, songs, practices). My Schedule only carries my own
   /// seats, so this is fetched when the page opens.
   @State private var full: ApiSet?
 
@@ -599,29 +599,29 @@ struct RequestCoverSheet: View {
   }
 }
 
-#Preview("My Sets") {
+#Preview("My Schedule") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
 }
 
-#Preview("My Sets · dark, largest text") {
+#Preview("My Schedule · dark, largest text") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility5)
 }
 
-#Preview("My Sets · covers and swaps") {
+#Preview("My Schedule · covers and swaps") {
   MySetsView()
     .environment(AppModel.fullPreview())
 }
 
-#Preview("My Sets · empty") {
+#Preview("My Schedule · empty") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, assignments: []))
 }
 
-#Preview("My Sets · offline") {
+#Preview("My Schedule · offline") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, failWith: URLError(.notConnectedToInternet)))
 }

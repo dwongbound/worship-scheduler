@@ -1,7 +1,7 @@
 import Foundation
 
 // What a set's page does beyond showing it, matching the web's set modal on a
-// phone: the notes log and composer, who's free for a practice, and My Sets'
+// phone: the notes log and composer, who's free for a practice, and My Schedule'
 // "Confirm all".
 
 /// One entry in a set's activity log (GET /api/sets/[id]/history).

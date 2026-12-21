@@ -444,7 +444,7 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   "already in this role", anything else says nothing was saved. DMs go out ONCE per person across the
   whole batch via `lib/slack.ts notifyRosterChanges`/`rosterDmText`, so a month
   of one role is one message, not one per set; a multi-set DM lists sets as
-  plain text and closes with ONE link to My Sets — no per-set links), `admin/templates(+/[id])` (both carry
+  plain text and closes with ONE link to My Schedule — no per-set links), `admin/templates(+/[id])` (both carry
   `practices` — a weekday + window list that REPLACES the whole set, like the
   rules PUT; omitting the field on a PATCH leaves the existing ones alone, so
   renaming a time can't wipe them),

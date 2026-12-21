@@ -6,7 +6,7 @@
 import { expect, test } from "@playwright/test";
 import { gotoReady, login } from "./helpers";
 
-test("a ?set= link rings the row on My Sets instead of opening it", async ({
+test("a ?set= link rings the row on My Schedule instead of opening it", async ({
   page,
 }) => {
   await login(page, "carol");

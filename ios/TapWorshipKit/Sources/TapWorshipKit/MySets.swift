@@ -1,6 +1,6 @@
 import Foundation
 
-// My Sets — GET /api/assignments, and the three things a person can do to one
+// My Schedule — GET /api/assignments, and the three things a person can do to one
 // of their own seats (PATCH /api/assignments/:id). Mirrors
 // components/MySetsPanel.tsx so the phone and the web offer the same buttons.
 
@@ -79,7 +79,7 @@ public enum MySets {
   public static func frozenNote(_ seat: ApiMyAssignment) -> String? {
     switch seat.status {
     case .pendingApproval: "Waiting for admin approval"
-    case .pendingSwap: seat.pendingSwap?.isRequester == true ? "Waiting for their answer" : "Answer this swap on My Sets"
+    case .pendingSwap: seat.pendingSwap?.isRequester == true ? "Waiting for their answer" : "Answer this swap on My Schedule"
     default: nil
     }
   }

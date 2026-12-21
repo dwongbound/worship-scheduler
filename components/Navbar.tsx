@@ -325,7 +325,7 @@ export default function Navbar() {
     { href: "/calendar", label: "Calendar", icon: CALENDAR_ICON },
     {
       href: "/set-manager",
-      label: "My Sets",
+      label: "My Schedule",
       icon: SWAP_ICON,
       dot: openSwapCount > 0,
       dotTestId: "swap-dot",

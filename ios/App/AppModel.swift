@@ -124,7 +124,7 @@ final class AppModel {
 
   /// How many pushed screens are showing in each tab. Tab swipes are off
   /// only while the tab on screen has one: every tab stays loaded side by
-  /// side, so a set left open in My Sets used to switch swiping off on
+  /// side, so a set left open in My Schedule used to switch swiping off on
   /// Calendar and everywhere else too (Dylan 2026-12-11).
   var tabSwipePauses: [AppTab: Int] = [:]
   /// How many pop-ups (sheets, drawers) are up; while any is, the page
@@ -171,7 +171,7 @@ final class AppModel {
   var adminOrgID: String?
   /// The Admin tab's badge.
   var pendingApprovals = 0
-  /// My Sets' badge: open covers in a role I play + swap requests to me.
+  /// My Schedule's badge: open covers in a role I play + swap requests to me.
   var swapBadge = 0
   /// Availability's badge: requests I still owe an answer to.
   var availabilityBadge = 0

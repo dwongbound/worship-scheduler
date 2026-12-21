@@ -5,7 +5,7 @@
 // ?from=YYYY-MM-DD&to=YYYY-MM-DD pick the window; each side defaults to today ±
 // SETS_WINDOW_DEFAULT_DAYS, so callers that pass nothing behave exactly as this
 // endpoint always did. The calendar widens `to` as you page into later months
-// and My Sets passes its horizon, so nothing is ever created outside
+// and My Schedule passes its horizon, so nothing is ever created outside
 // what some view can reach (see lib/sets.ts resolveSetsWindow).
 // POST /api/sets — an org admin creates a one-off ("ad-hoc") set from the
 // calendar's inline "+" button. Org comes from the set's team.

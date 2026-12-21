@@ -2,7 +2,7 @@
 // The "Upcoming sets" card: lists upcoming sets, soonest first. By default it
 // shows EVERY upcoming set (in view); the "Show" filter narrows it to just the
 // sets I'm on. Sets I'm on carry the same confirm / request-swap actions as the
-// My Sets tab; sets I'm not on are just clickable (open the roster modal).
+// My Schedule tab; sets I'm not on are just clickable (open the roster modal).
 //   - Desktop (a `width` is given): a fixed-width, sticky sidebar the page
 //     resizes via the draggable divider (PanelDivider) to its left.
 //   - Mobile (no `width`): the whole Calendar tab on phones — its own heading +

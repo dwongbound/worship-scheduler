@@ -175,9 +175,9 @@ check("500 without json", thrown(500, "<html>") == .server(status: 500, message:
 check("a server message is shown as-is", APIError.server(status: 400, message: "Nope").message == "Nope")
 check("no message falls back to words", !APIError.server(status: 500, message: nil).message.isEmpty)
 
-// ── My Sets ─────────────────────────────────────────────────────────────
+// ── My Schedule ─────────────────────────────────────────────────────────────
 // GET /api/assignments: the set row WITHOUT a roster, plus `pendingSwap`.
-section("My Sets")
+section("My Schedule")
 let mineJSON = """
 [
   { "id": "a_1", "role": "KEYS", "status": "PENDING", "pendingSwap": null,

@@ -109,7 +109,7 @@ struct AnswerButtons: View {
 }
 
 /// Trade one of my seats for someone else's: pick their set, add a note,
-/// send. They answer on their own My Sets, and an admin approves after that.
+/// send. They answer on their own My Schedule, and an admin approves after that.
 struct SwapPickerSheet: View {
   let seat: ApiMyAssignment
   /// Runs once a request has been sent, so the list behind reloads.
@@ -228,7 +228,7 @@ struct SwapCandidateRow: View {
   let candidate: ApiSwapCandidate
 
   var body: some View {
-    // Same shape as a My Sets row: the date tile, the set's name, then the
+    // Same shape as a My Schedule row: the date tile, the set's name, then the
     // time and who it's with on one quiet line; warnings underneath.
     HStack(alignment: .top, spacing: 12) {
       DateTile(date: candidate.set.startsAt)

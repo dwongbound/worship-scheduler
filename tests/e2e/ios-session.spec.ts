@@ -132,7 +132,7 @@ test("the member tabs' routes answer a bearer token: calendar, availability, cov
     expect(Array.isArray(row.guestTeams)).toBe(true);
   }
 
-  // My Sets' two extra lists.
+  // My Schedule's two extra lists.
   const covers = await api.get("/api/swaps", { headers });
   expect(covers.status()).toBe(200);
   expect(Array.isArray(await covers.json())).toBe(true);

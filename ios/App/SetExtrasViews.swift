@@ -3,7 +3,7 @@ import TapWorshipKit
 import EventKit
 import EventKitUI
 
-// The parts of a set's page shared by Calendar and My Sets, matching the web's
+// The parts of a set's page shared by Calendar and My Schedule, matching the web's
 // set modal on a phone: the notes log and composer, who's free for a practice,
 // and adding the set to your own calendar.
 
@@ -334,7 +334,7 @@ extension CalendarEventDraft {
     )
   }
 
-  /// A My Sets set: title, time, and my roles on it.
+  /// A My Schedule set: title, time, and my roles on it.
   init(group: MySets.SetGroup) {
     let roles = group.seats.map { RoleLabels.label(for: $0.role) }.joined(separator: ", ")
     let parts = ["Playing: \(roles)", group.set.notes].compactMap { $0 }.filter { !$0.isEmpty }

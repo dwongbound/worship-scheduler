@@ -171,7 +171,7 @@ public enum Swaps {
     return candidates.sorted { (weight($0), $0.set.startsAt, $0.id) < (weight($1), $1.set.startsAt, $1.id) }
   }
 
-  /// How many things on My Sets are waiting on me from other people.
+  /// How many things on My Schedule are waiting on me from other people.
   public static func waitingCount(covers: [ApiOpenCover], proposals: [ApiSwapProposal]) -> Int {
     covers.count + proposals.count
   }

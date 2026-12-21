@@ -300,7 +300,7 @@ struct CalendarSetRow: View {
   var body: some View {
     let status = SetCalendar.status(set)
     HStack(alignment: .top, spacing: 12) {
-      // The time, where My Sets has the date: the day is already chosen.
+      // The time, where My Schedule has the date: the day is already chosen.
       // On a 24-hour phone there is no AM/PM: leave that line out, or its
       // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
       let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
