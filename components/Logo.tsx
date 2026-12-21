@@ -1,5 +1,7 @@
 import Image from "next/image";
 import mark from "@/assets/rotaly/rotaly-icon-ink-rounded.svg";
+import classic from "@/assets/tw-logo-master.png";
+import { DEFAULT_APP_ICON } from "@/lib/orgBranding";
 
 // The mark: the Rotaly wheel on its ink tile, the same picture as the app's
 // home-screen icon. The source artwork lives in assets/rotaly (see its README);
@@ -22,6 +24,14 @@ export default function Logo({
   title?: string;
   icon?: string | null;
 }) {
+  // Classic tw (the default) is drawn exactly as the navbar always drew it:
+  // the black disc from the 3000px master, resized by next/image, so an org
+  // that hasn't customised anything sees no change at all.
+  if (icon === DEFAULT_APP_ICON) {
+    return (
+      <Image src={classic} alt={title} width={96} height={96} priority className={className} />
+    );
+  }
   if (icon) {
     return (
       <Image

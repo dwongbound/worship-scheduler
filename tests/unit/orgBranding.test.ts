@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   APP_ICONS,
   DEFAULT_APP_ICON,
+  BRAND_COLOR_PRESETS,
   DEFAULT_BRAND_COLOR,
   orgBranding,
   parseAppIcon,
@@ -86,7 +87,6 @@ describe("the Rotaly mark is what ships", () => {
     const logo = readFileSync(path.join(root, "components/Logo.tsx"), "utf8");
     const brand = readFileSync(path.join(root, "lib/brandMark.ts"), "utf8");
     expect(logo).toContain("@/assets/rotaly/");
-    expect(logo).not.toContain("tw-logo");
     const files = [...brand.matchAll(/_FILE = "([^"]+)"/g)].map((m) => m[1]);
     expect(files.length).toBe(2);
     for (const file of files) expect(existsSync(path.join(root, "assets/rotaly", file)), file).toBe(true);
@@ -120,5 +120,38 @@ describe("navbarIcon", () => {
   it("has nothing to show before my orgs load", () => {
     expect(navbarIcon(null, "all", "")).toBeNull();
     expect(navbarIcon([], "all", "")).toBeNull();
+  });
+});
+
+// Dylan 2026-12-20: "nothing changes by default". An org nobody has customised
+// must look exactly as before: the tw disc in the navbar, the app's own
+// accent colour, and no icon switch (which would show iOS's change alert).
+describe("an uncustomised org looks as it always did", () => {
+  it("draws the navbar's default logo from the original tw master", () => {
+    const logo = readFileSync(path.join(root, "components/Logo.tsx"), "utf8");
+    const navbar = readFileSync(path.join(root, "components/Navbar.tsx"), "utf8");
+    expect(logo).toContain('from "@/assets/tw-logo-master.png"');
+    expect(logo).toMatch(/icon === DEFAULT_APP_ICON[\s\S]*src=\{classic\}/);
+    expect(navbar).toContain("icon={logoIcon ?? DEFAULT_APP_ICON}");
+  });
+
+  it("keeps the app's accent colour as the default, stored as nothing", () => {
+    const accent = JSON.parse(
+      readFileSync(path.join(root, "ios/App/Assets.xcassets/AccentColor.colorset/Contents.json"), "utf8")
+    );
+    const c = accent.colors[0].color.components;
+    const hex = `#${[c.red, c.green, c.blue].map((v: string) => v.slice(2).toLowerCase()).join("")}`;
+    expect(hex).toBe(DEFAULT_BRAND_COLOR);
+    expect(BRAND_COLOR_PRESETS[0]).toBe(DEFAULT_BRAND_COLOR);
+    expect(parseBrandColor(DEFAULT_BRAND_COLOR)).toBeNull();
+  });
+
+  it("makes Classic tw the default, stored as nothing", () => {
+    expect(DEFAULT_APP_ICON).toBe("classic");
+    expect(parseAppIcon("classic")).toBeNull();
+    expect(orgBranding({ appIcon: null, brandColor: null })).toEqual({
+      appIcon: "classic",
+      brandColor: DEFAULT_BRAND_COLOR,
+    });
   });
 });

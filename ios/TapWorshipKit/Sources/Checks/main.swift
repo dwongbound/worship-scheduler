@@ -854,6 +854,14 @@ check("brand: a shipped key names its icon set", Branding.alternateIconName(for:
 check("brand: hex parses in every spelling",
       Branding.parseHex("#3e8a9e") == 0x3E8A9E && Branding.parseHex(" 3E8A9E ") == 0x3E8A9E
       && Branding.parseHex("#abc") == 0xAABBCC && Branding.parseHex("teal") == nil && Branding.parseHex(nil) == nil)
+// "Nothing changes by default" (Dylan 2026-12-20): an org nobody customised,
+// for a member who never picked, is the primary tw icon (no switch, so no iOS
+// alert) and the app's own accent.
+check("brand: uncustomised = primary icon, app accent",
+      Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: nil)) == nil
+      && Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: "classic")) == nil
+      && (Branding.parseHex(nil) ?? Branding.defaultColor) == Branding.defaultColor
+      && Branding.colorPresets.first == Branding.defaultColor)
 check("brand: first sign-in gets the org's icon", Branding.iconToShow(personal: nil, org: "amber") == "amber")
 check("brand: my own pick beats the org's", Branding.iconToShow(personal: "paper", org: "amber") == "paper")
 check("brand: an org change doesn't touch my pick", Branding.iconToShow(personal: "paper", org: "ink") == "paper")

@@ -8,7 +8,7 @@ import Dropdown from "./common/Dropdown";
 import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
-import { navbarIcon } from "@/lib/orgBranding";
+import { DEFAULT_APP_ICON, navbarIcon } from "@/lib/orgBranding";
 import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
 import { useBeginNavigation } from "./LoadingProvider";
@@ -402,13 +402,9 @@ export default function Navbar() {
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
           <Link href="/calendar" aria-label="Rotaly home" className="shrink-0">
-            {/* An empty box until my orgs load, so the Rotaly mark doesn't
-                flash before the org's own icon replaces it. */}
-            {orgs === null ? (
-              <span className="block h-9 w-9" />
-            ) : (
-              <Logo className="h-9 w-9" icon={logoIcon} />
-            )}
+            {/* Until my orgs load, the default (Classic tw), which is what
+                nearly every org shows; never an empty box or the Rotaly mark. */}
+            <Logo className="h-9 w-9" icon={logoIcon ?? DEFAULT_APP_ICON} />
           </Link>
           {/* Desktop tab area — hidden on phones AND tablets, where the
               floating bottom bar (below) takes over. The `lg` gate is shared
