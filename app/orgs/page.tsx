@@ -83,6 +83,7 @@ const ORG_TABS = [
   { key: "teams", label: "Teams", adminOnly: true },
   { key: "scheduling", label: "Scheduling", adminOnly: true },
   { key: "notifications", label: "Notifications", adminOnly: true },
+  { key: "customize", label: "Customize", adminOnly: true },
   { key: "general", label: "General", adminOnly: true },
 ] as const;
 
@@ -604,23 +605,25 @@ export default function OrgSettingsPage() {
                     </>
                   )}
 
+                  {/* The org's look: built-in icon (the iPhone home screen and
+                      the navbar logo) + accent colour. Keyed on the org so its
+                      optimistic state resets. */}
+                  {tab === "customize" && selected.isAdmin && slack && (
+                    <OrgAppLook
+                      key={selected.id}
+                      orgId={selected.id}
+                      appIcon={slack.appIcon}
+                      brandColor={slack.brandColor}
+                      onSaved={refreshMe}
+                    />
+                  )}
+
                   {tab === "general" && (
                     <>
-                      {/* The org's look in the iPhone app: built-in icon + accent
-                          colour. Keyed on the org so its optimistic state resets. */}
-                      {selected.isAdmin && slack && (
-                        <OrgAppLook
-                          key={selected.id}
-                          orgId={selected.id}
-                          appIcon={slack.appIcon}
-                          brandColor={slack.brandColor}
-                          onSaved={refreshMe}
-                        />
-                      )}
                       {/* Join key — admins can copy it, set a custom one, or rotate
                           to a fresh random key (invalidating the old one). */}
                       {selected.isAdmin && (
-                        <div className="mt-6 space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <div className="space-y-2">
                           <p className="text-sm font-medium">Join key</p>
                           <p className="text-sm text-gray-500">
                             People join this org by entering this key. Rotating it
