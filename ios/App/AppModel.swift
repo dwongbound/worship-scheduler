@@ -239,21 +239,9 @@ final class AppModel {
   private var brandOrgID: String? = UserDefaults.standard.string(forKey: "brand.org")
   var brandOrg: ApiMyOrg? { Branding.brandingOrg(myOrgs, preferred: brandOrgID) }
 
-  /// My own home-screen icon, if I've picked one (Account → Customize). Per
-  /// person: keyed by user id, so someone else signing in on this phone
-  /// starts from their org's default again.
-  private(set) var personalIcon: String?
-  private var personalIconKey: String? { session.map { "icon.personal.\($0.user.id)" } }
-
-  /// The icon on the home screen right now, by the rule in `Branding.iconToShow`.
-  var iconShown: String { Branding.iconToShow(personal: personalIcon, org: brandOrg?.appIcon) }
-
-  /// Pick my own icon; nil goes back to following the org's.
-  func choosePersonalIcon(_ key: String?) {
-    personalIcon = key
-    if let storageKey = personalIconKey { UserDefaults.standard.set(key, forKey: storageKey) }
-    Brand.applyIcon(iconShown)
-  }
+  /// The icon on the home screen: always the org's. It's chosen only on the
+  /// web (Org settings → Customize); the app no longer lets anyone pick one.
+  var iconShown: String { Branding.iconToShow(personal: nil, org: brandOrg?.appIcon) }
 
   func chooseBrandOrg(_ orgId: String) {
     brandOrgID = orgId
@@ -270,7 +258,8 @@ final class AppModel {
       Brand.apply(color: color)
       brandColor = color
     }
-    personalIcon = personalIconKey.flatMap { UserDefaults.standard.string(forKey: $0) }
+    // A pick saved by an earlier build no longer counts; drop it.
+    if let id = session?.user.id { UserDefaults.standard.removeObject(forKey: "icon.personal.\(id)") }
     Brand.applyIcon(iconShown)
     Brand.rememberSplash(Branding.splashLook(org: org, icon: iconShown))
   }

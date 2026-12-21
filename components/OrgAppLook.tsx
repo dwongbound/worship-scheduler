@@ -129,7 +129,7 @@ export default function OrgAppLook({
     <div className="space-y-8">
       <Section
         title="Icon"
-        hint="The logo at the top left of the website, and the home-screen icon in the iPhone app. Each member can still pick their own icon on their phone."
+        hint="The logo at the top left of the website, and the home-screen icon in the iPhone app for everyone in this org. It can only be changed here."
         saved={saved === "appIcon"}
         error={error?.field === "appIcon" ? error.text : null}
       >
