@@ -29,6 +29,10 @@ struct SplashView: View {
         }
         .scaledToFit()
         .frame(width: 88, height: 88)
+        // An org's own icon is the one moving thing: it breathes, and the
+        // equalizer below is left out (the web splash does the same).
+        .scaleEffect(look.customIcon != nil && on && !reduceMotion ? 1.03 : 1)
+        .opacity(look.customIcon != nil && !on && !reduceMotion ? 0.75 : 1)
         .accessibilityHidden(true)
         Group {
           if let name = look.customName {
@@ -44,8 +48,10 @@ struct SplashView: View {
               .frame(height: 30)
           }
         }
-        .opacity(on || reduceMotion ? 1 : 0.55)
-        Equalizer(animating: !reduceMotion)
+        .opacity(look.customIcon != nil || on || reduceMotion ? 1 : 0.55)
+        if look.customIcon == nil {
+          Equalizer(animating: !reduceMotion)
+        }
         if let line = look.loadingMessage {
           Text(line)
             .font(TW.subheadline)

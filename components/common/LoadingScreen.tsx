@@ -40,6 +40,37 @@ export default function LoadingScreen() {
   const look = useMemo(() => parseRememberedLook(raw) ?? DEFAULT_LOOK, [raw]);
   const customIcon = look.appIcon !== DEFAULT_APP_ICON ? look.appIcon : null;
 
+  // An org with its own icon gets a calm splash: the icon breathing, the
+  // name, the line. Nothing else (Dylan, 2026-12-20: "too much going on" with
+  // the icon stacked on the equalizer). No icon of its own = the splash below,
+  // exactly as it always was.
+  if (customIcon) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading"
+        className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-5
+          bg-gray-50 dark:bg-gray-900"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static preview */}
+        <img
+          src={`/app-icons/${customIcon}.png`}
+          alt=""
+          width={88}
+          height={88}
+          className="h-22 w-22 animate-pulse-name rounded-[22%] shadow-lg"
+        />
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
+          {look.appName}
+        </h1>
+        <p className="max-w-sm px-6 text-center text-sm text-gray-500 dark:text-gray-400">
+          {look.loadingMessage}
+        </p>
+        <span className="sr-only">Loading…</span>
+      </div>
+    );
+  }
+
   return (
     // z-20 sits below the sticky navbar (z-30) so the nav stays visible while
     // a page loads.
@@ -49,17 +80,6 @@ export default function LoadingScreen() {
       className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-8
         bg-gray-50 dark:bg-gray-900"
     >
-      {/* The org's own icon, only when it picked one other than the default. */}
-      {customIcon && (
-        // eslint-disable-next-line @next/next/no-img-element -- a tiny static preview
-        <img
-          src={`/app-icons/${customIcon}.png`}
-          alt=""
-          width={64}
-          height={64}
-          className="-mb-10 h-16 w-16 rounded-[22%]"
-        />
-      )}
       {/* Mark: radiating rings behind the animated worship equalizer. */}
       <div className="relative flex h-40 w-40 items-center justify-center">
         <span
