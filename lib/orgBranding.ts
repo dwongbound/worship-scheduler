@@ -19,22 +19,19 @@ export interface AppIconDef {
 }
 
 /**
- * The icons the iPhone app ships, in picker order. `classic` is the app's own
- * primary icon (the original black "tw"), so it's also what null means.
+ * The icons the iPhone app ships, in picker order: the Rotaly wheel in its
+ * four colourways (assets/rotaly) and the original "tw", kept as an option.
+ * `ink` is the app's own primary icon, so it's also what null means.
  */
 export const APP_ICONS: readonly AppIconDef[] = [
+  { key: "ink", label: "Rotaly" },
+  { key: "paper", label: "Rotaly paper" },
+  { key: "teal", label: "Rotaly teal" },
+  { key: "amber", label: "Rotaly amber" },
   { key: "classic", label: "Classic tw" },
-  { key: "rotaly", label: "Rotaly" },
-  { key: "teal", label: "Teal" },
-  { key: "navy", label: "Navy" },
-  { key: "plum", label: "Plum" },
-  { key: "crimson", label: "Crimson" },
-  { key: "forest", label: "Forest" },
-  { key: "sunset", label: "Sunset" },
-  { key: "light", label: "Light" },
 ];
 
-export const DEFAULT_APP_ICON = "classic";
+export const DEFAULT_APP_ICON = "ink";
 
 /** The brand teal: what an org with no colour of its own looks like. */
 export const DEFAULT_BRAND_COLOR = "#3e8a9e";

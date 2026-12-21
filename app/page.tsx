@@ -18,6 +18,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import CopyEmailButton from "@/components/CopyEmailButton";
 import RevealRoot from "@/components/RevealRoot";
@@ -103,7 +104,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3">
           <a href="#top" className="mr-auto flex min-w-0 items-center gap-2.5">
             <Logo className="h-8 w-8" />
-            <span className={`${display} text-lg font-semibold`}>Rotaly</span>
+            <Wordmark className="h-6 w-auto" />
           </a>
           <a
             href="#how"

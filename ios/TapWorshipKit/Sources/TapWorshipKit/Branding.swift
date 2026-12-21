@@ -8,24 +8,20 @@ import Foundation
 // Icons are a fixed list because iOS can only switch to icons that were built
 // into the app (alternate app icons); a picture can't be downloaded onto the
 // home screen. Each key below has an `AppIcon-<key>` icon set in the app's
-// asset catalog, except `classic`, which is the app's own primary icon.
+// asset catalog, except `ink`, which is the app's own primary icon.
 
 public enum Branding {
   /// The icons the app ships, in picker order: (key, label). Keep in step with
   /// lib/orgBranding.ts APP_ICONS and ios/project.yml.
   public static let icons: [(key: String, label: String)] = [
+    ("ink", "Rotaly"),
+    ("paper", "Rotaly paper"),
+    ("teal", "Rotaly teal"),
+    ("amber", "Rotaly amber"),
     ("classic", "Classic tw"),
-    ("rotaly", "Rotaly"),
-    ("teal", "Teal"),
-    ("navy", "Navy"),
-    ("plum", "Plum"),
-    ("crimson", "Crimson"),
-    ("forest", "Forest"),
-    ("sunset", "Sunset"),
-    ("light", "Light"),
   ]
 
-  public static let defaultIcon = "classic"
+  public static let defaultIcon = "ink"
   /// The brand teal.
   public static let defaultColor: UInt32 = 0x3E8A9E
 
@@ -46,7 +42,7 @@ public enum Branding {
   /// what a member gets on first sign-in, and it keeps following the org for
   /// as long as they haven't chosen. Once they pick one for themselves, that
   /// pick wins and an org change never overwrites it. A pick this build no
-  /// longer ships falls back to the org's, then the classic.
+  /// longer ships falls back to the org's, then the default.
   public static func iconToShow(personal: String?, org: String?) -> String {
     if let personal, icons.contains(where: { $0.key == personal }) { return personal }
     if let org, icons.contains(where: { $0.key == org }) { return org }

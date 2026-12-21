@@ -77,3 +77,25 @@ describe("the icon catalog matches what ships", () => {
     }
   });
 });
+
+// The Rotaly artwork (assets/rotaly) is what ships: the web mark, favicon and
+// apple icon read it, and the iPhone app's primary icon is its ink tile.
+describe("the Rotaly mark is what ships", () => {
+  it("points the web logo and icon routes at assets/rotaly files that exist", () => {
+    const logo = readFileSync(path.join(root, "components/Logo.tsx"), "utf8");
+    const brand = readFileSync(path.join(root, "lib/brandMark.ts"), "utf8");
+    expect(logo).toContain("@/assets/rotaly/");
+    expect(logo).not.toContain("tw-logo");
+    const files = [...brand.matchAll(/_FILE = "([^"]+)"/g)].map((m) => m[1]);
+    expect(files.length).toBe(2);
+    for (const file of files) expect(existsSync(path.join(root, "assets/rotaly", file)), file).toBe(true);
+  });
+
+  it("uses the ink icon as the app's own icon, and keeps the classic tw as an option", () => {
+    const sets = path.join(root, "ios/App/Assets.xcassets");
+    const primary = readFileSync(path.join(sets, "AppIcon.appiconset/AppIcon-1024.png"));
+    expect(primary.equals(readFileSync(path.join(root, "assets/rotaly/rotaly-icon-ink-1024.png")))).toBe(true);
+    expect(APP_ICONS.map((i) => i.key)).toContain("classic");
+    expect(DEFAULT_APP_ICON).toBe("ink");
+  });
+});

@@ -16,6 +16,7 @@ import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
 import Modal from "@/components/common/Modal";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import RevealRoot from "@/components/RevealRoot";
 import { LEGAL_LINKS } from "@/lib/legal";
@@ -286,8 +287,8 @@ function LoginForm() {
           <div className="mb-3 flex justify-center">
             <Logo className="h-12 w-12" />
           </div>
-          <h1 className="mb-1 text-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-            Rotaly
+          <h1 className="mb-2 flex justify-center">
+            <Wordmark className="h-8 w-auto" />
           </h1>
           <p className="mb-6 text-center text-sm text-gray-500">
             {mode === "signin" ? "Sign in to your account" : "Create your account"}

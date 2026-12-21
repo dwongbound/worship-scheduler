@@ -19,8 +19,10 @@ struct SplashView: View {
           .scaledToFit()
           .frame(width: 88, height: 88)
           .accessibilityHidden(true)
-        Text("Rotaly")
-          .font(TW.title.weight(.bold))
+        Image("Wordmark")
+          .resizable()
+          .scaledToFit()
+          .frame(height: 30)
           .opacity(on || reduceMotion ? 1 : 0.55)
         Equalizer(animating: !reduceMotion)
       }

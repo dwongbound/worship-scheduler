@@ -73,7 +73,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The built-in icons an org can pick (lib/orgBranding.ts APP_ICONS,
         # App/AppIcons.swift). iOS can only switch to icons compiled in here.
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-rotaly AppIcon-teal AppIcon-navy AppIcon-plum AppIcon-crimson AppIcon-forest AppIcon-sunset AppIcon-light"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-paper AppIcon-teal AppIcon-amber AppIcon-classic"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         # The web's brand teal (Assets: AccentColor), for every tint in the app.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
