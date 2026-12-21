@@ -108,29 +108,52 @@ private struct LeadingTitle: ViewModifier {
 /// Hides the page's title bar while the list is scrolled down and brings it
 /// back on any scroll up or at the top, so the content gets the room (the
 /// Admin Team page does the same). iOS 18+; earlier, the bar just stays.
+///
+/// Two things it must ignore, or it fights itself at the bottom of a list
+/// (the Unavailabilities glitch: scrolling past the end kept juddering):
+/// - the rubber-band past the end. Springing back reads as a scroll up of
+///   30pt+, which showed the bar, which shrank the page, which scrolled it
+///   again, which hid the bar…
+/// - a list only a little taller than the screen. Hiding the bar makes the
+///   screen taller, so the list may no longer scroll at all and snaps back
+///   up, showing the bar again. Below `minRoom` of scroll, it never tucks.
 struct TucksNavBar: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var hidden = false
   @State private var anchor: CGFloat = 0
 
+  /// How far a list must scroll (with the bar shown) before tucking is
+  /// worth it: comfortably more than the bar it frees.
+  private let minRoom: CGFloat = 160
+
+  private struct Reading: Equatable {
+    var y: CGFloat
+    var maxY: CGFloat
+  }
+
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
       content
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-          // The anchor is the turning point: the deepest scroll while hidden,
-          // the highest while shown. 30pt past it in the other direction flips.
+        .onScrollGeometryChange(for: Reading.self) { g in
+          let y = g.contentOffset.y + g.contentInsets.top
+          let maxY = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
+          return Reading(y: y, maxY: maxY)
+        } action: { _, r in
           var next = hidden
-          if y <= 4 {
+          if r.y <= 4 || r.maxY < minRoom {
             next = false
+          } else if r.y >= r.maxY - 1 {
+            // At or past the end (the rubber-band): hold whatever it was.
+            return
           } else if hidden {
-            anchor = max(anchor, y)
-            if y < anchor - 30 { next = false }
+            anchor = max(anchor, r.y)
+            if r.y < anchor - 30 { next = false }
           } else {
-            anchor = min(anchor, y)
-            if y > anchor + 30 { next = true }
+            anchor = min(anchor, r.y)
+            if r.y > anchor + 30 { next = true }
           }
           guard next != hidden else { return }
-          anchor = y
+          anchor = r.y
           withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { hidden = next }
         }
         .toolbar(hidden ? .hidden : .visible, for: .navigationBar)
