@@ -91,11 +91,11 @@ describe("the Rotaly mark is what ships", () => {
     for (const file of files) expect(existsSync(path.join(root, "assets/rotaly", file)), file).toBe(true);
   });
 
-  it("uses the ink icon as the app's own icon, and keeps the classic tw as an option", () => {
+  it("keeps Classic tw as the default icon, with the Rotaly ink tile as an option", () => {
     const sets = path.join(root, "ios/App/Assets.xcassets");
-    const primary = readFileSync(path.join(sets, "AppIcon.appiconset/AppIcon-1024.png"));
-    expect(primary.equals(readFileSync(path.join(root, "assets/rotaly/rotaly-icon-ink-1024.png")))).toBe(true);
-    expect(APP_ICONS.map((i) => i.key)).toContain("classic");
-    expect(DEFAULT_APP_ICON).toBe("ink");
+    const ink = readFileSync(path.join(sets, "AppIcon-ink.appiconset/AppIcon-ink-1024.png"));
+    expect(ink.equals(readFileSync(path.join(root, "assets/rotaly/rotaly-icon-ink-1024.png")))).toBe(true);
+    expect(DEFAULT_APP_ICON).toBe("classic");
+    expect(APP_ICONS[0].key).toBe("classic");
   });
 });

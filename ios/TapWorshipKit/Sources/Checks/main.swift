@@ -846,20 +846,20 @@ check("import: preview grouped by day in order", GoogleImport.byDay([
 ]).map { "\($0.ymd):\($0.windows.map(\.startMinute))" } == ["2026-11-24:[540, 900]", "2026-11-25:[600]"])
 
 section("org branding")
-check("brand: ink and unknown keys use the primary icon",
-      Branding.alternateIconName(for: "ink") == nil && Branding.alternateIconName(for: nil) == nil
+check("brand: classic and unknown keys use the primary icon",
+      Branding.alternateIconName(for: "classic") == nil && Branding.alternateIconName(for: nil) == nil
       && Branding.alternateIconName(for: "someday-icon") == nil)
 check("brand: a shipped key names its icon set", Branding.alternateIconName(for: "teal") == "AppIcon-teal"
-      && Branding.alternateIconName(for: "classic") == "AppIcon-classic")
+      && Branding.alternateIconName(for: "ink") == "AppIcon-ink")
 check("brand: hex parses in every spelling",
       Branding.parseHex("#3e8a9e") == 0x3E8A9E && Branding.parseHex(" 3E8A9E ") == 0x3E8A9E
       && Branding.parseHex("#abc") == 0xAABBCC && Branding.parseHex("teal") == nil && Branding.parseHex(nil) == nil)
 check("brand: first sign-in gets the org's icon", Branding.iconToShow(personal: nil, org: "amber") == "amber")
 check("brand: my own pick beats the org's", Branding.iconToShow(personal: "paper", org: "amber") == "paper")
-check("brand: an org change doesn't touch my pick", Branding.iconToShow(personal: "paper", org: "classic") == "paper")
-check("brand: no pick follows the org's changes", Branding.iconToShow(personal: nil, org: "classic") == "classic")
+check("brand: an org change doesn't touch my pick", Branding.iconToShow(personal: "paper", org: "ink") == "paper")
+check("brand: no pick follows the org's changes", Branding.iconToShow(personal: nil, org: "ink") == "ink")
 check("brand: a retired pick falls back to the org, then the default",
-      Branding.iconToShow(personal: "gone", org: "teal") == "teal" && Branding.iconToShow(personal: "gone", org: nil) == "ink")
+      Branding.iconToShow(personal: "gone", org: "teal") == "teal" && Branding.iconToShow(personal: "gone", org: nil) == "classic")
 check("brand: hex round-trips with leading zeros", Branding.hexString(0x00FF0A) == "#00ff0a")
 check("brand: mix ends where it should",
       Branding.mix(0x000000, 0xFFFFFF, 0) == 0x000000 && Branding.mix(0x000000, 0xFFFFFF, 1) == 0xFFFFFF)

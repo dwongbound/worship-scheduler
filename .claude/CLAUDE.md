@@ -70,8 +70,9 @@ Playwright (e2e) · Docker.
   README): the wordmark, the wheel mark and four 1024 icon colourways. The web
   reads it directly — `Logo.tsx` (rounded ink tile), `Wordmark.tsx`, and the
   favicon/apple-icon generators via `lib/brandMark.ts`. The iPhone app's
-  primary icon is the ink tile; paper/teal/amber and the old "tw" (Classic tw,
-  `assets/tw-logo-master.png`) are alternate icons an org or member can pick
+  primary (default) home-screen icon is still the old "tw" (Classic tw,
+  `assets/tw-logo-master.png`, Dylan 2026-12-20); the Rotaly ink/paper/teal/
+  amber tiles are alternate icons an org or member can pick
   (`lib/orgBranding.ts` APP_ICONS ⇄ `Branding.icons` ⇄ `ios/project.yml`,
   pinned by `tests/unit/orgBranding.test.ts`).
 - Prefer extending `components/common/` over one-off styling. API routes

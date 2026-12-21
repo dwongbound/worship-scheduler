@@ -8,20 +8,20 @@ import Foundation
 // Icons are a fixed list because iOS can only switch to icons that were built
 // into the app (alternate app icons); a picture can't be downloaded onto the
 // home screen. Each key below has an `AppIcon-<key>` icon set in the app's
-// asset catalog, except `ink`, which is the app's own primary icon.
+// asset catalog, except `classic`, which is the app's own primary icon.
 
 public enum Branding {
   /// The icons the app ships, in picker order: (key, label). Keep in step with
   /// lib/orgBranding.ts APP_ICONS and ios/project.yml.
   public static let icons: [(key: String, label: String)] = [
+    ("classic", "Classic tw"),
     ("ink", "Rotaly"),
     ("paper", "Rotaly paper"),
     ("teal", "Rotaly teal"),
     ("amber", "Rotaly amber"),
-    ("classic", "Classic tw"),
   ]
 
-  public static let defaultIcon = "ink"
+  public static let defaultIcon = "classic"
   /// The brand teal.
   public static let defaultColor: UInt32 = 0x3E8A9E
 

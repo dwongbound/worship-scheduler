@@ -7,8 +7,8 @@ import UIKit
 // colour maths) are TapWorshipKit `Branding`; this is the UIKit side.
 //
 // The built-in icon keys, for the source check in tests/unit/orgBranding.test.ts:
-// "ink" "paper" "teal" "amber" "classic"
-// Each non-ink key is an `AppIcon-<key>` set in Assets.xcassets, listed in
+// "classic" "ink" "paper" "teal" "amber"
+// Each non-classic key is an `AppIcon-<key>` set in Assets.xcassets, listed in
 // project.yml's ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES, and has an
 // `IconPreview-<key>` image for the picker (an app icon set can't be shown
 // as an ordinary image).
