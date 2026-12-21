@@ -11,6 +11,7 @@
 
 import { useState } from "react";
 import InfoTooltip from "@/components/common/InfoTooltip";
+import { ORGS_CHANGED_EVENT } from "@/components/OrgProvider";
 import {
   APP_ICONS,
   BRAND_COLOR_PRESETS,
@@ -50,6 +51,8 @@ export default function OrgAppLook({
       return;
     }
     onSaved();
+    // The navbar's logo is this org's icon: have the org list reload.
+    window.dispatchEvent(new Event(ORGS_CHANGED_EVENT));
   }
 
   function pickIcon(key: string) {

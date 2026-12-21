@@ -8,6 +8,7 @@ import Dropdown from "./common/Dropdown";
 import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
+import { navbarIcon } from "@/lib/orgBranding";
 import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
 import { useBeginNavigation } from "./LoadingProvider";
@@ -86,7 +87,9 @@ export default function Navbar() {
   const router = useRouter();
   // The org the admin tabs operate on — the teamless reminder scopes to it, so
   // its banner links land on the /users list that actually shows those people.
-  const { orgs, adminOrgId } = useOrgs();
+  const { orgs, adminOrgId, viewOrgId } = useOrgs();
+  // The logo is the org's own icon (Org settings → Customize).
+  const logoIcon = navbarIcon(orgs, viewOrgId, adminOrgId);
 
   // Shared with SwipePager: the navbar writes the live tab list / active index /
   // navigate fn here, and reads back `previewIndex` — the tab the in-progress
@@ -399,7 +402,13 @@ export default function Navbar() {
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
           <Link href="/calendar" aria-label="Rotaly home" className="shrink-0">
-            <Logo className="h-9 w-9" />
+            {/* An empty box until my orgs load, so the Rotaly mark doesn't
+                flash before the org's own icon replaces it. */}
+            {orgs === null ? (
+              <span className="block h-9 w-9" />
+            ) : (
+              <Logo className="h-9 w-9" icon={logoIcon} />
+            )}
           </Link>
           {/* Desktop tab area — hidden on phones AND tablets, where the
               floating bottom bar (below) takes over. The `lg` gate is shared

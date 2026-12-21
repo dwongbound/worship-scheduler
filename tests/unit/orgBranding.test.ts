@@ -8,6 +8,7 @@ import {
   orgBranding,
   parseAppIcon,
   parseBrandColor,
+  navbarIcon,
 } from "@/lib/orgBranding";
 
 const root = path.resolve(__dirname, "../..");
@@ -97,5 +98,27 @@ describe("the Rotaly mark is what ships", () => {
     expect(ink.equals(readFileSync(path.join(root, "assets/rotaly/rotaly-icon-ink-1024.png")))).toBe(true);
     expect(DEFAULT_APP_ICON).toBe("classic");
     expect(APP_ICONS[0].key).toBe("classic");
+  });
+});
+
+describe("navbarIcon", () => {
+  const orgs = [
+    { id: "a", appIcon: "teal" },
+    { id: "b", appIcon: "classic" },
+    { id: "c" },
+  ];
+  it("shows the viewed org's icon", () => {
+    expect(navbarIcon(orgs, "b", "a")).toBe("classic");
+  });
+  it("falls back to the admin tabs' org, then my first, when viewing all", () => {
+    expect(navbarIcon(orgs, "all", "a")).toBe("teal");
+    expect(navbarIcon(orgs, "all", "")).toBe("teal");
+  });
+  it("uses the default for an org with no icon of its own", () => {
+    expect(navbarIcon(orgs, "c", "")).toBe(DEFAULT_APP_ICON);
+  });
+  it("has nothing to show before my orgs load", () => {
+    expect(navbarIcon(null, "all", "")).toBeNull();
+    expect(navbarIcon([], "all", "")).toBeNull();
   });
 });

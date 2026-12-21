@@ -19,6 +19,9 @@ export interface ApiOrg {
   id: string;
   name: string;
   isAdmin: boolean; // MY role in this org
+  // The org's built-in icon key (lib/orgBranding.ts); the navbar's logo.
+  // Optional: older callers and test fixtures build ApiOrg without it.
+  appIcon?: string;
 }
 
 // A ministry team (e.g. "Sunday Team") within one org. Sets target one team;

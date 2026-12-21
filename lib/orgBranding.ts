@@ -82,3 +82,20 @@ export function orgBranding(org: { appIcon: string | null; brandColor: string | 
     brandColor: normalizeHex(org.brandColor) ?? DEFAULT_BRAND_COLOR,
   };
 }
+
+/**
+ * Which org's icon the navbar shows as its logo: the org I'm viewing, else
+ * the org the admin tabs are on, else my first org. "All orgs" has no one
+ * org, so it falls through the same way. Null until my orgs have loaded (the
+ * navbar keeps the Rotaly mark meanwhile, rather than flashing a default).
+ */
+export function navbarIcon(
+  orgs: readonly { id: string; appIcon?: string }[] | null,
+  viewOrgId: string,
+  adminOrgId: string
+): string | null {
+  if (!orgs || orgs.length === 0) return null;
+  const org =
+    orgs.find((o) => o.id === viewOrgId) ?? orgs.find((o) => o.id === adminOrgId) ?? orgs[0];
+  return isAppIcon(org.appIcon) ? org.appIcon : DEFAULT_APP_ICON;
+}
