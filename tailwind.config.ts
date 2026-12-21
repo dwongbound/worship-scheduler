@@ -32,18 +32,22 @@ const config: Config = {
         // classes; we remap that whole palette to the favicon's teal
         // (#3E8A9E at 600) so every button, link, and highlight picks up the
         // brand color without touching individual class names.
+        // Each shade reads `--brand-<shade>` first: an org's own accent
+        // (Org settings → Customize) sets those on <html> (lib/webAccent.ts).
+        // Unset, the fallback is the teal below, so an org that picked no
+        // colour looks exactly as before.
         indigo: {
-          50: "#f1f8f9",
-          100: "#dcedf1",
-          200: "#bcdce2",
-          300: "#8fc4cf",
-          400: "#5aa5b5",
-          500: "#45909f",
-          600: "#3e8a9e", // favicon teal — primary buttons, today pill, links
-          700: "#346e7d", // hover
-          800: "#2f5a66",
-          900: "#2b4c56",
-          950: "#182f37",
+          50: "var(--brand-50, #f1f8f9)",
+          100: "var(--brand-100, #dcedf1)",
+          200: "var(--brand-200, #bcdce2)",
+          300: "var(--brand-300, #8fc4cf)",
+          400: "var(--brand-400, #5aa5b5)",
+          500: "var(--brand-500, #45909f)",
+          600: "var(--brand-600, #3e8a9e)", // favicon teal — primary buttons, today pill, links
+          700: "var(--brand-700, #346e7d)", // hover
+          800: "var(--brand-800, #2f5a66)",
+          900: "var(--brand-900, #2b4c56)",
+          950: "var(--brand-950, #182f37)",
         },
       },
       keyframes: {

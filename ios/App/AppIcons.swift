@@ -61,6 +61,23 @@ enum Brand {
     guard app.alternateIconName != name else { return }
     app.setAlternateIconName(name) { _ in }
   }
+
+  // The splash's look, remembered for the next launch (it shows before
+  // anything loads). Kept on sign-out, so a returning member still sees their
+  // org's; a phone that never signed in has none and shows the defaults.
+  private static let splashKey = "brand.splash"
+
+  static func rememberSplash(_ look: Branding.SplashLook) {
+    guard let data = try? JSONEncoder().encode(look) else { return }
+    UserDefaults.standard.set(data, forKey: splashKey)
+  }
+
+  static var rememberedSplash: Branding.SplashLook {
+    guard let data = UserDefaults.standard.data(forKey: splashKey),
+          let look = try? JSONDecoder().decode(Branding.SplashLook.self, from: data)
+    else { return Branding.SplashLook() }
+    return look
+  }
 }
 
 extension UIColor {

@@ -48,6 +48,31 @@ export const BRAND_COLOR_PRESETS: readonly string[] = [
   "#db2777", // pink
 ];
 
+/**
+ * The name the loading screens show (web splash, iPhone launch) and the
+ * browser tab carries once an org is known. Null = this default, so an org
+ * that sets nothing looks exactly as before.
+ */
+export const DEFAULT_APP_NAME = "Rotaly";
+export const APP_NAME_MAX = 24;
+
+/** The line under the name on the web splash. Null = this default. */
+export const DEFAULT_LOADING_MESSAGE = "\"Let's give a clap offering!\" — Joe Lee";
+export const LOADING_MESSAGE_MAX = 120;
+
+/**
+ * A PATCH body's free text (`appName`, `loadingMessage`): trimmed, inner runs
+ * of whitespace collapsed. Blank or the default itself = null (back to the
+ * default); too long or not a string = undefined (the route answers 400).
+ */
+export function parseBrandText(raw: unknown, max: number, fallback: string): string | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== "string") return undefined;
+  const text = raw.trim().replace(/\s+/g, " ");
+  if (text === "" || text === fallback) return null;
+  return text.length > max ? undefined : text;
+}
+
 export function isAppIcon(key: unknown): key is string {
   return typeof key === "string" && APP_ICONS.some((i) => i.key === key);
 }
@@ -72,16 +97,30 @@ export function parseBrandColor(raw: unknown): string | null | undefined {
   return hex === DEFAULT_BRAND_COLOR ? null : hex;
 }
 
-/** What GET /api/me sends per membership: the stored look, defaults filled. */
-export function orgBranding(org: { appIcon: string | null; brandColor: string | null }): {
+export interface OrgLook {
   appIcon: string;
   brandColor: string;
-} {
+  appName: string;
+  loadingMessage: string;
+}
+
+/** What the APIs send per org: the stored look, defaults filled in. */
+export function orgBranding(org: {
+  appIcon: string | null;
+  brandColor: string | null;
+  appName?: string | null;
+  loadingMessage?: string | null;
+}): OrgLook {
   return {
     appIcon: isAppIcon(org.appIcon) ? org.appIcon : DEFAULT_APP_ICON,
     brandColor: normalizeHex(org.brandColor) ?? DEFAULT_BRAND_COLOR,
+    appName: org.appName?.trim() || DEFAULT_APP_NAME,
+    loadingMessage: org.loadingMessage?.trim() || DEFAULT_LOADING_MESSAGE,
   };
 }
+
+/** The defaults, as one look (what a device with nothing remembered shows). */
+export const DEFAULT_LOOK: OrgLook = orgBranding({ appIcon: null, brandColor: null });
 
 /**
  * Which org's icon the navbar shows as its logo: the org I'm viewing, else
@@ -94,8 +133,17 @@ export function navbarIcon(
   viewOrgId: string,
   adminOrgId: string
 ): string | null {
-  if (!orgs || orgs.length === 0) return null;
-  const org =
-    orgs.find((o) => o.id === viewOrgId) ?? orgs.find((o) => o.id === adminOrgId) ?? orgs[0];
+  const org = lookOrg(orgs, viewOrgId, adminOrgId);
+  if (!org) return null;
   return isAppIcon(org.appIcon) ? org.appIcon : DEFAULT_APP_ICON;
+}
+
+/** The org whose look the signed-in screens wear (same pick as the logo). */
+export function lookOrg<T extends { id: string }>(
+  orgs: readonly T[] | null,
+  viewOrgId: string,
+  adminOrgId: string
+): T | null {
+  if (!orgs || orgs.length === 0) return null;
+  return orgs.find((o) => o.id === viewOrgId) ?? orgs.find((o) => o.id === adminOrgId) ?? orgs[0];
 }

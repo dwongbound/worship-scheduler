@@ -2,6 +2,9 @@ import SwiftUI
 
 // The web's LoadingScreen, in the app: the mark, "Rotaly" breathing, and
 // an equalizer underneath. Shown once while the app opens, then fades away.
+// An org that set its own name, icon or line (Org settings → Customize) gets
+// those instead, as this phone last saw them (`Brand.rememberedSplash`);
+// nothing set = the Rotaly mark and wordmark, as always.
 
 struct SplashView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -9,28 +12,53 @@ struct SplashView: View {
   /// The mark and name fade up over the launch screen's plain color, rather
   /// than appearing in one frame.
   @State private var shown = false
+  private let look = Brand.rememberedSplash
 
   var body: some View {
     ZStack {
       Color.twPage.ignoresSafeArea()
       VStack(spacing: 18) {
-        Image("SignInMark")
-          .resizable()
-          .scaledToFit()
-          .frame(width: 88, height: 88)
-          .accessibilityHidden(true)
-        Image("Wordmark")
-          .resizable()
-          .scaledToFit()
-          .frame(height: 30)
-          .opacity(on || reduceMotion ? 1 : 0.55)
+        Group {
+          if let icon = look.customIcon {
+            Image("IconPreview-\(icon)")
+              .resizable()
+              .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+          } else {
+            Image("SignInMark").resizable()
+          }
+        }
+        .scaledToFit()
+        .frame(width: 88, height: 88)
+        .accessibilityHidden(true)
+        Group {
+          if let name = look.customName {
+            Text(name)
+              .font(.system(size: 28, weight: .bold, design: .rounded))
+              .lineLimit(1)
+              .minimumScaleFactor(0.6)
+              .padding(.horizontal, 32)
+          } else {
+            Image("Wordmark")
+              .resizable()
+              .scaledToFit()
+              .frame(height: 30)
+          }
+        }
+        .opacity(on || reduceMotion ? 1 : 0.55)
         Equalizer(animating: !reduceMotion)
+        if let line = look.loadingMessage {
+          Text(line)
+            .font(TW.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 40)
+        }
       }
       .opacity(shown ? 1 : 0)
       .scaleEffect(shown || reduceMotion ? 1 : 0.96)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Rotaly is loading")
+    .accessibilityLabel("\(look.appName) is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
       guard !reduceMotion else { return }

@@ -8,7 +8,9 @@ import Dropdown from "./common/Dropdown";
 import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
-import { DEFAULT_APP_ICON, navbarIcon } from "@/lib/orgBranding";
+import { DEFAULT_APP_ICON, DEFAULT_LOOK, lookOrg, navbarIcon } from "@/lib/orgBranding";
+import { rememberLook } from "@/lib/brandCache";
+import { applyAccent } from "@/lib/webAccent";
 import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
 import { useBeginNavigation } from "./LoadingProvider";
@@ -90,6 +92,30 @@ export default function Navbar() {
   const { orgs, adminOrgId, viewOrgId } = useOrgs();
   // The logo is the org's own icon (Org settings → Customize).
   const logoIcon = navbarIcon(orgs, viewOrgId, adminOrgId);
+  // The same org's name and loading line: remembered on this device for the
+  // next splash, and the browser tab's title while signed in.
+  const look = lookOrg(orgs, viewOrgId, adminOrgId);
+  const appName = look?.appName ?? DEFAULT_LOOK.appName;
+  const loadingMessage = look?.loadingMessage ?? DEFAULT_LOOK.loadingMessage;
+  useEffect(() => {
+    if (!look || !logoIcon) return;
+    rememberLook({ appName, appIcon: logoIcon, loadingMessage });
+  }, [look, logoIcon, appName, loadingMessage]);
+  // The org's accent across the site (lib/webAccent.ts; none set = indigo).
+  const brandColor = look?.brandColor ?? null;
+  useEffect(() => {
+    applyAccent(brandColor);
+  }, [brandColor]);
+  const titleSet = useRef(DEFAULT_LOOK.appName);
+  useEffect(() => {
+    // Next re-applies the layout's "Rotaly" on navigation, so this runs again
+    // with each path; a page with a title of its own keeps it. Also replaces
+    // the name it set last, so clearing the name takes the tab back.
+    if (document.title === DEFAULT_LOOK.appName || document.title === titleSet.current) {
+      document.title = appName;
+      titleSet.current = appName;
+    }
+  }, [appName, pathname]);
 
   // Shared with SwipePager: the navbar writes the live tab list / active index /
   // navigate fn here, and reads back `previewIndex` — the tab the in-progress

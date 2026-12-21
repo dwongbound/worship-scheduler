@@ -22,6 +22,9 @@ export interface ApiOrg {
   // The org's built-in icon key (lib/orgBranding.ts); the navbar's logo.
   // Optional: older callers and test fixtures build ApiOrg without it.
   appIcon?: string;
+  brandColor?: string;
+  appName?: string;
+  loadingMessage?: string;
 }
 
 // A ministry team (e.g. "Sunday Team") within one org. Sets target one team;
@@ -546,6 +549,8 @@ export interface ApiMeMembership {
   // and an accent colour, defaults already filled in.
   appIcon: string;
   brandColor: string;
+  appName: string;
+  loadingMessage: string;
 }
 
 // The current user's own profile — GET /api/me. Fetched once by AuthGate and

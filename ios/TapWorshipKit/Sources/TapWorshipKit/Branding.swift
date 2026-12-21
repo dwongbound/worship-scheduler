@@ -22,6 +22,41 @@ public enum Branding {
   ]
 
   public static let defaultIcon = "classic"
+
+  /// The name the loading screen shows when an org set none (the web's
+  /// DEFAULT_APP_NAME). The web's default loading line has no place on the
+  /// phone's splash, so only an org's OWN line is shown there.
+  public static let defaultAppName = "Rotaly"
+  public static let defaultLoadingMessage = "\"Let's give a clap offering!\" — Joe Lee"
+
+  /// What the splash wears: remembered from the last org look this phone saw,
+  /// since the splash shows before anything has loaded. Defaults = the splash
+  /// as it always was (the Rotaly mark and wordmark, no line).
+  public struct SplashLook: Codable, Equatable, Sendable {
+    public var appName: String
+    public var appIcon: String
+    public var loadingMessage: String?
+    public init(appName: String = Branding.defaultAppName, appIcon: String = Branding.defaultIcon, loadingMessage: String? = nil) {
+      self.appName = appName
+      self.appIcon = appIcon
+      self.loadingMessage = loadingMessage
+    }
+    /// Whether the name replaces the Rotaly wordmark.
+    public var customName: String? { appName == Branding.defaultAppName ? nil : appName }
+    /// Whether an org icon replaces the Rotaly mark.
+    public var customIcon: String? { appIcon == Branding.defaultIcon ? nil : appIcon }
+  }
+
+  /// The splash look for an org (nil = no org yet) and the icon on show.
+  public static func splashLook(org: ApiMyOrg?, icon: String) -> SplashLook {
+    let name = org?.appName?.trimmingCharacters(in: .whitespaces)
+    let line = org?.loadingMessage?.trimmingCharacters(in: .whitespaces)
+    return SplashLook(
+      appName: (name?.isEmpty == false ? name : nil) ?? defaultAppName,
+      appIcon: icon,
+      loadingMessage: (line?.isEmpty == false && line != defaultLoadingMessage) ? line : nil
+    )
+  }
   /// The brand teal.
   public static let defaultColor: UInt32 = 0x3E8A9E
 

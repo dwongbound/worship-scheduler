@@ -608,8 +608,8 @@ export default function OrgSettingsPage() {
                     </>
                   )}
 
-                  {/* The org's look: built-in icon (the iPhone home screen and
-                      the navbar logo) + accent colour. Keyed on the org so its
+                  {/* The org's look: icon, color and loading screen
+                      (components/OrgAppLook.tsx). Keyed on the org so its
                       optimistic state resets. */}
                   {tab === "customize" && selected.isAdmin && slack && (
                     <OrgAppLook
@@ -617,6 +617,8 @@ export default function OrgSettingsPage() {
                       orgId={selected.id}
                       appIcon={slack.appIcon}
                       brandColor={slack.brandColor}
+                      appName={slack.appName}
+                      loadingMessage={slack.loadingMessage}
                       onSaved={refreshMe}
                     />
                   )}

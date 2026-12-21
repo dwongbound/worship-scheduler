@@ -5,8 +5,12 @@ import {
   APP_ICONS,
   DEFAULT_APP_ICON,
   BRAND_COLOR_PRESETS,
+  DEFAULT_APP_NAME,
   DEFAULT_BRAND_COLOR,
+  DEFAULT_LOADING_MESSAGE,
+  APP_NAME_MAX,
   orgBranding,
+  parseBrandText,
   parseAppIcon,
   parseBrandColor,
   navbarIcon,
@@ -48,12 +52,16 @@ describe("orgBranding", () => {
     expect(orgBranding({ appIcon: null, brandColor: null })).toEqual({
       appIcon: DEFAULT_APP_ICON,
       brandColor: DEFAULT_BRAND_COLOR,
+      appName: DEFAULT_APP_NAME,
+      loadingMessage: DEFAULT_LOADING_MESSAGE,
     });
   });
   it("ignores an icon the app no longer ships", () => {
     expect(orgBranding({ appIcon: "retired", brandColor: "#112233" })).toEqual({
       appIcon: DEFAULT_APP_ICON,
       brandColor: "#112233",
+      appName: DEFAULT_APP_NAME,
+      loadingMessage: DEFAULT_LOADING_MESSAGE,
     });
   });
 });
@@ -152,6 +160,22 @@ describe("an uncustomised org looks as it always did", () => {
     expect(orgBranding({ appIcon: null, brandColor: null })).toEqual({
       appIcon: "classic",
       brandColor: DEFAULT_BRAND_COLOR,
+      appName: "Rotaly",
+      loadingMessage: "\"Let's give a clap offering!\" — Joe Lee",
     });
+  });
+});
+
+describe("the loading screen's name and message", () => {
+  it("stores blank, the default or whitespace as nothing", () => {
+    expect(parseBrandText("", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
+    expect(parseBrandText("   ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
+    expect(parseBrandText(null, APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
+    expect(parseBrandText(" Rotaly ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
+  });
+  it("tidies a real name and refuses one too long or not text", () => {
+    expect(parseBrandText("  Grace   Worship ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBe("Grace Worship");
+    expect(parseBrandText("x".repeat(APP_NAME_MAX + 1), APP_NAME_MAX, DEFAULT_APP_NAME)).toBeUndefined();
+    expect(parseBrandText(42, APP_NAME_MAX, DEFAULT_APP_NAME)).toBeUndefined();
   });
 });

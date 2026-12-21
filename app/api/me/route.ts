@@ -66,6 +66,8 @@ export async function GET() {
               googleCalRefreshToken: true,
               appIcon: true,
               brandColor: true,
+              appName: true,
+              loadingMessage: true,
             },
           },
         },

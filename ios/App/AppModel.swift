@@ -272,7 +272,11 @@ final class AppModel {
     }
     personalIcon = personalIconKey.flatMap { UserDefaults.standard.string(forKey: $0) }
     Brand.applyIcon(iconShown)
+    Brand.rememberSplash(Branding.splashLook(org: org, icon: iconShown))
   }
+
+  /// The org's own name for the app ("Rotaly" when it set none).
+  var appName: String { Branding.splashLook(org: brandOrg, icon: iconShown).appName }
 
   /// Every screen routes its errors through here. Returns the words to show,
   /// or nil when the error was a sign-out (the screen is about to go away).

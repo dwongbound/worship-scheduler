@@ -857,6 +857,15 @@ check("brand: hex parses in every spelling",
 // "Nothing changes by default" (Dylan 2026-12-20): an org nobody customised,
 // for a member who never picked, is the primary tw icon (no switch, so no iOS
 // alert) and the app's own accent.
+check("brand: splash defaults = Rotaly mark and wordmark, no line",
+      Branding.splashLook(org: nil, icon: "classic") == Branding.SplashLook()
+      && Branding.SplashLook().customName == nil && Branding.SplashLook().customIcon == nil
+      && Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
+            appName: "Rotaly", loadingMessage: Branding.defaultLoadingMessage), icon: "classic").loadingMessage == nil)
+check("brand: splash wears the org's own name, icon and line",
+      { let l = Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
+            appName: "Grace", loadingMessage: "Hi"), icon: "teal")
+        return l.customName == "Grace" && l.customIcon == "teal" && l.loadingMessage == "Hi" }())
 check("brand: uncustomised = primary icon, app accent",
       Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: nil)) == nil
       && Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: "classic")) == nil

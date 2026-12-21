@@ -169,6 +169,10 @@ model Org {
   // KEY, never a picture: iOS can only switch to icons built into the app.
   appIcon    String?
   brandColor String?
+  // What the loading screens say for this org: its own app name (null =
+  // "Rotaly") and the line under it (null = the default quote).
+  appName        String?
+  loadingMessage String?
 
   memberships          OrgMembership[]
   teams                Team[]

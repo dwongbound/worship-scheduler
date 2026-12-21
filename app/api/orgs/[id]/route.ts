@@ -10,8 +10,9 @@
 //     SHORTER window is destructive on the next weekly sweep, which is why the
 //     settings page makes an admin confirm it against real counts first
 //     (GET .../retention-preview);
-//   • `appIcon` / `brandColor` — the org's look in the iPhone app (a built-in
-//     icon key and an accent colour; null = the default). See lib/orgBranding.ts.
+//   • `appIcon` / `brandColor` / `appName` / `loadingMessage` — the org's look
+//     (a built-in icon key, an accent colour, and what its loading screens
+//     say; null = the default). See lib/orgBranding.ts.
 // Each is applied only when present, so the settings page can send one field
 // without disturbing the other.
 // Org-admin gated via requireOrgAdminFor, so a regular org admin can manage
@@ -31,7 +32,15 @@ import {
   validateNotificationPrefs,
   type NotificationPrefs,
 } from "@/lib/notificationPrefs";
-import { parseAppIcon, parseBrandColor } from "@/lib/orgBranding";
+import {
+  APP_NAME_MAX,
+  DEFAULT_APP_NAME,
+  DEFAULT_LOADING_MESSAGE,
+  LOADING_MESSAGE_MAX,
+  parseAppIcon,
+  parseBrandColor,
+  parseBrandText,
+} from "@/lib/orgBranding";
 
 // What both handlers return — the org's editable settings.
 const ORG_FIELDS = {
@@ -44,6 +53,8 @@ const ORG_FIELDS = {
   lastPrunedAt: true,
   appIcon: true,
   brandColor: true,
+  appName: true,
+  loadingMessage: true,
 } as const;
 
 export async function GET(
@@ -83,6 +94,8 @@ export async function PATCH(
     retentionMonths?: number;
     appIcon?: string | null;
     brandColor?: string | null;
+    appName?: string | null;
+    loadingMessage?: string | null;
   } = {};
 
   // rotateKey:true mints a fresh random key; or set an explicit one. Absent
@@ -139,6 +152,26 @@ export async function PATCH(
       return NextResponse.json({ error: "That isn't a colour." }, { status: 400 });
     }
     data.brandColor = color;
+  }
+  if (body.appName !== undefined) {
+    const name = parseBrandText(body.appName, APP_NAME_MAX, DEFAULT_APP_NAME);
+    if (name === undefined) {
+      return NextResponse.json(
+        { error: `Keep the app name to ${APP_NAME_MAX} characters.` },
+        { status: 400 }
+      );
+    }
+    data.appName = name;
+  }
+  if (body.loadingMessage !== undefined) {
+    const message = parseBrandText(body.loadingMessage, LOADING_MESSAGE_MAX, DEFAULT_LOADING_MESSAGE);
+    if (message === undefined) {
+      return NextResponse.json(
+        { error: `Keep the loading message to ${LOADING_MESSAGE_MAX} characters.` },
+        { status: 400 }
+      );
+    }
+    data.loadingMessage = message;
   }
 
   // Notification switches. Only the ones that changed travel, so they're merged

@@ -3,10 +3,19 @@
 // The app name breathes (pulses) above a set of animated "worship" equalizer
 // bars, framed by radiating rings of light. Wired into app/loading.tsx so
 // Next.js shows it during route-level Suspense.
+//
+// The name, the line under it and (if it chose one) the icon are the org's
+// own, from Org settings → Customize, as this device last saw them
+// (lib/brandCache.ts) — the splash shows before anything has loaded. Nothing
+// remembered, or an org that changed nothing = "Rotaly", the default line and
+// no icon: exactly the splash as it always was.
 
-const APP_NAME = "Rotaly";
-// Fixed subtext — the same on every full-screen loader, by design.
-const SUBTEXT = "\"Let's give a clap offering!\" — Joe Lee";
+import { useMemo, useSyncExternalStore } from "react";
+import { parseRememberedLook, readRememberedLookRaw } from "@/lib/brandCache";
+import { DEFAULT_APP_ICON, DEFAULT_LOOK } from "@/lib/orgBranding";
+
+// The store never changes while a splash is up, so there's nothing to listen to.
+const noSubscribe = () => () => {};
 
 // Equalizer bar heights + per-bar timing, tuned so it reads like music
 // rather than a mechanical loop.
@@ -25,6 +34,12 @@ const BARS = [
 ];
 
 export default function LoadingScreen() {
+  // The server (and hydration) render the defaults; the browser reads what it
+  // remembered. Raw string as the snapshot, so it's stable between renders.
+  const raw = useSyncExternalStore(noSubscribe, readRememberedLookRaw, () => null);
+  const look = useMemo(() => parseRememberedLook(raw) ?? DEFAULT_LOOK, [raw]);
+  const customIcon = look.appIcon !== DEFAULT_APP_ICON ? look.appIcon : null;
+
   return (
     // z-20 sits below the sticky navbar (z-30) so the nav stays visible while
     // a page loads.
@@ -34,6 +49,17 @@ export default function LoadingScreen() {
       className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-8
         bg-gray-50 dark:bg-gray-900"
     >
+      {/* The org's own icon, only when it picked one other than the default. */}
+      {customIcon && (
+        // eslint-disable-next-line @next/next/no-img-element -- a tiny static preview
+        <img
+          src={`/app-icons/${customIcon}.png`}
+          alt=""
+          width={64}
+          height={64}
+          className="-mb-10 h-16 w-16 rounded-[22%]"
+        />
+      )}
       {/* Mark: radiating rings behind the animated worship equalizer. */}
       <div className="relative flex h-40 w-40 items-center justify-center">
         <span
@@ -64,10 +90,12 @@ export default function LoadingScreen() {
         className="animate-pulse-name text-2xl font-bold tracking-tight"
         style={{ color: "#C13454" }}
       >
-        {APP_NAME}
+        {look.appName}
       </h1>
 
-      <p className="text-sm text-gray-500 dark:text-gray-400">{SUBTEXT}</p>
+      <p className="max-w-sm px-6 text-center text-sm text-gray-500 dark:text-gray-400">
+        {look.loadingMessage}
+      </p>
       <span className="sr-only">Loading…</span>
     </div>
   );

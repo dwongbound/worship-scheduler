@@ -18,14 +18,23 @@ public struct ApiMyOrg: Codable, Hashable, Identifiable, Sendable {
   /// an accent colour "#rrggbb". Optional so an older server still decodes.
   public let appIcon: String?
   public let brandColor: String?
+  /// What its loading screens say: the app's name and the line under it
+  /// (Org settings → Customize on the web). The server fills the defaults.
+  public let appName: String?
+  public let loadingMessage: String?
   public var id: String { orgId }
 
-  public init(orgId: String, orgName: String, isAdmin: Bool, appIcon: String? = nil, brandColor: String? = nil) {
+  public init(
+    orgId: String, orgName: String, isAdmin: Bool, appIcon: String? = nil, brandColor: String? = nil,
+    appName: String? = nil, loadingMessage: String? = nil
+  ) {
     self.orgId = orgId
     self.orgName = orgName
     self.isAdmin = isAdmin
     self.appIcon = appIcon
     self.brandColor = brandColor
+    self.appName = appName
+    self.loadingMessage = loadingMessage
   }
 }
 
