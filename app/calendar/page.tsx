@@ -12,6 +12,7 @@
 // whole season's rosters read (and edit) as one screen. Edits are staged in the
 // browser and only reach the calendar on "Save Changes", which pushes each
 // changed set's roster diff through PATCH /api/admin/sets/:id/roster.
+import OrgChips from "@/components/OrgChips";
 import { useSession } from "next-auth/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -849,6 +850,7 @@ function CalendarView() {
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       {/* Screen-reader page title — the visual layout leads with the filters. */}
       <h1 className="sr-only">Calendar</h1>
+      <OrgChips />
       {/* Filters (by person + set status) with the actions pushed to the right,
           all bottom-aligned so the buttons line up with the dropdowns. */}
       <div className="flex flex-wrap items-end gap-3">

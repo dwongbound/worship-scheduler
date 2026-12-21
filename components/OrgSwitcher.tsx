@@ -18,6 +18,7 @@ import InfoTooltip from "./common/InfoTooltip";
 import Input from "./common/Input";
 import Modal from "./common/Modal";
 import { ORGS_CHANGED_EVENT, useOrgs } from "./OrgProvider";
+import { ORG_CHIP_PATHS } from "./OrgChips";
 
 // Which selection a path drives (must match the pages' own fetch wiring).
 function modeFor(pathname: string): "view" | "admin" | "locked" {
@@ -55,6 +56,9 @@ export default function OrgSwitcher() {
   const [addBusy, setAddBusy] = useState(false);
 
   if (!orgs) return null; // first load — the navbar renders without it briefly
+  // Calendar and My Schedule switch org with their own chip row (OrgChips),
+  // so the navbar doesn't offer a second way there.
+  if (ORG_CHIP_PATHS.some((p) => pathname.startsWith(p)) && orgs.length > 1) return null;
 
   const mode = modeFor(pathname);
   const adminOrgs = orgs.filter((o) => o.isAdmin);
