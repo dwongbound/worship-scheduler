@@ -19,7 +19,10 @@ struct CalendarView: View {
 
   private var calendar: Calendar { .current }
   private var monthKey: String { SetCalendar.ymd(month, calendar: calendar) }
-  private var sets: [ApiSet] { loaded[monthKey] ?? [] }
+  /// This month's sets, narrowed to the org picked in the chip row (All = every org).
+  private var sets: [ApiSet] {
+    (loaded[monthKey] ?? []).filter { OrgFilter.shows(orgId: $0.org?.id, selected: model.viewOrgID) }
+  }
   private var byDay: [String: [ApiSet]] { SetCalendar.byDay(sets, calendar: calendar) }
   private var allSets: [ApiSet] { loaded.values.flatMap { $0 } }
   private var myID: String? { model.session?.user.id }
@@ -91,6 +94,9 @@ struct CalendarView: View {
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+        } header: {
+          // All / one org (OrgChips.swift); nothing when I'm in one org.
+          OrgChipsBar().textCase(nil).padding(.bottom, 4)
         } footer: {
           CalendarLegend()
         }
@@ -161,6 +167,7 @@ struct CalendarView: View {
           ForEach(daySets) { set in
             NavigationLink(value: SetLink(id: set.id)) {
               CalendarSetRow(set: set, mySeats: SetCalendar.seats(of: myID, on: set))
+                .overlay(alignment: .topTrailing) { OrgMarker(orgId: set.org?.id) }
             }
           }
         }

@@ -132,3 +132,20 @@ extension APIClient {
     )
   }
 }
+
+/// The All / one-org switch on Calendar and My Schedule (the web's OrgChips).
+/// nil = All, the default.
+public enum OrgFilter {
+  /// Whether an item of `orgId` shows under `selected`. An item with no org
+  /// shows everywhere rather than vanishing.
+  public static func shows(orgId: String?, selected: String?) -> Bool {
+    guard let selected, let orgId else { return true }
+    return orgId == selected
+  }
+  /// The selection to use: a remembered org the person has since left reads
+  /// as All.
+  public static func resolved(_ remembered: String?, orgIds: [String]) -> String? {
+    guard let remembered, orgIds.contains(remembered), orgIds.count > 1 else { return nil }
+    return remembered
+  }
+}

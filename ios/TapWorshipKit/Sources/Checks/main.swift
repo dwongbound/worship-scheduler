@@ -896,8 +896,19 @@ do {
   check("brand: saving the look is a PATCH to the org", req?.httpMethod == "PATCH" && req?.url?.path == "/api/orgs/o1")
 }
 
+// OrgFilter: All by default, one org narrows, a stale pick reads as All.
+check("all shows every org", OrgFilter.shows(orgId: "a", selected: nil))
+check("one org hides others", !OrgFilter.shows(orgId: "b", selected: "a"))
+check("one org shows its own", OrgFilter.shows(orgId: "a", selected: "a"))
+check("org-less item always shows", OrgFilter.shows(orgId: nil, selected: "a"))
+check("default is All", OrgFilter.resolved(nil, orgIds: ["a", "b"]) == nil)
+check("remembered org kept", OrgFilter.resolved("a", orgIds: ["a", "b"]) == "a")
+check("left org reads as All", OrgFilter.resolved("z", orgIds: ["a", "b"]) == nil)
+check("one org = All", OrgFilter.resolved("a", orgIds: ["a"]) == nil)
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
+
 if failures > 0 {
   print("\(failures) FAILED")
   exit(1)

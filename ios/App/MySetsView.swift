@@ -26,8 +26,15 @@ struct MySetsView: View {
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var needsAnswer: [MySets.SetGroup] { groups.filter(\.needsAttention) }
-  private var upcoming: [MySets.SetGroup] { groups.filter { !$0.needsAttention } }
+  /// Narrowed to the org picked in the chip row (All = every org).
+  private var shown: [MySets.SetGroup] {
+    groups.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var shownCovers: [ApiOpenCover] {
+    covers.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var needsAnswer: [MySets.SetGroup] { shown.filter(\.needsAttention) }
+  private var upcoming: [MySets.SetGroup] { shown.filter { !$0.needsAttention } }
 
   var body: some View {
     NavigationStack {
@@ -124,9 +131,13 @@ struct MySetsView: View {
           Text("An admin approves after you accept.")
         }
       }
-      if !covers.isEmpty {
+      Section {} header: {
+        // All / one org (OrgChips.swift); nothing when I'm in one org.
+        OrgChipsBar().textCase(nil)
+      }
+      if !shownCovers.isEmpty {
         Section {
-          ForEach(covers) { cover in
+          ForEach(shownCovers) { cover in
             OpenCoverRow(
               cover: cover,
               busy: busyID == cover.id,
@@ -147,7 +158,9 @@ struct MySetsView: View {
       if !needsAnswer.isEmpty {
         Section {
           ForEach(needsAnswer) { group in
-            NavigationLink(value: group) { SetRow(group: group) }
+            NavigationLink(value: group) {
+              SetRow(group: group).overlay(alignment: .topTrailing) { OrgMarker(orgId: group.set.org?.id) }
+            }
               .swipeActions(edge: .leading) {
                 if !model.readOnly {
                   Button("Confirm") { Task { await confirmAll(group) } }
@@ -179,7 +192,9 @@ struct MySetsView: View {
       if !upcoming.isEmpty {
         Section("Upcoming") {
           ForEach(upcoming) { group in
-            NavigationLink(value: group) { SetRow(group: group) }
+            NavigationLink(value: group) {
+              SetRow(group: group).overlay(alignment: .topTrailing) { OrgMarker(orgId: group.set.org?.id) }
+            }
           }
         }
       }

@@ -106,6 +106,7 @@ final class AppModel {
     store.clear()
     session = nil
     myOrgs = []
+    chooseViewOrg(nil)
     adminOrgs = nil
     adminOrgID = nil
     pendingApprovals = 0
@@ -262,6 +263,21 @@ final class AppModel {
     if let id = session?.user.id { UserDefaults.standard.removeObject(forKey: "icon.personal.\(id)") }
     Brand.applyIcon(iconShown)
     Brand.rememberSplash(Branding.splashLook(org: org, icon: iconShown))
+  }
+
+  /// Calendar and My Schedule's All / one-org switch (OrgChipsBar). nil =
+  /// All, the default. Remembered on this device; signing out forgets it.
+  private var viewOrgStored: String? = UserDefaults.standard.string(forKey: "view.org")
+  var viewOrgID: String? { OrgFilter.resolved(viewOrgStored, orgIds: myOrgs.map(\.orgId)) }
+  func chooseViewOrg(_ orgId: String?) {
+    viewOrgStored = orgId
+    UserDefaults.standard.set(orgId, forKey: "view.org")
+  }
+  /// The org of an item, as its accent, for the marker shown under All.
+  func orgAccent(_ orgId: String?) -> Color? {
+    guard viewOrgID == nil, myOrgs.count > 1, let orgId,
+          let org = myOrgs.first(where: { $0.orgId == orgId }) else { return nil }
+    return Color(UIColor(hex: Branding.parseHex(org.brandColor) ?? Branding.defaultColor))
   }
 
   /// The org's own name for the app ("Rotaly" when it set none).
