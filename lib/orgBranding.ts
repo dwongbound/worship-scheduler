@@ -147,3 +147,30 @@ export function lookOrg<T extends { id: string }>(
   if (!orgs || orgs.length === 0) return null;
   return orgs.find((o) => o.id === viewOrgId) ?? orgs.find((o) => o.id === adminOrgId) ?? orgs[0];
 }
+
+/**
+ * Under "All" on Calendar and My Schedule, which org a set belongs to, so
+ * mixed sets tell apart (components/OrgMarker.tsx). null when one org is
+ * picked, when I'm in only one, or when the set's org isn't one of mine.
+ */
+export function orgMarkerFor<T extends { id: string; name: string; appIcon?: string }>(
+  orgs: readonly T[] | null,
+  viewOrgId: string,
+  orgId: string | null | undefined
+): { name: string; icon: string } | null {
+  if (viewOrgId !== "all" || !orgs || orgs.length < 2 || !orgId) return null;
+  const org = orgs.find((o) => o.id === orgId);
+  return org ? { name: org.name, icon: org.appIcon ?? DEFAULT_APP_ICON } : null;
+}
+
+/**
+ * Which org an admin action on the calendar acts in (Preview Mode, New set):
+ * the org picked in the chip row when I administer it, else my admin org.
+ */
+export function actingOrgId(
+  viewOrgId: string,
+  adminOrgId: string,
+  isAdminOf: (orgId: string) => boolean
+): string {
+  return viewOrgId !== "all" && isAdminOf(viewOrgId) ? viewOrgId : adminOrgId;
+}

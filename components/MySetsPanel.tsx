@@ -7,6 +7,7 @@
 //     resizes via the draggable divider (PanelDivider) to its left.
 //   - Mobile (no `width`): the whole Calendar tab on phones — its own heading +
 //     controls, then one standalone card per set (no wrapper panel).
+import OrgMarker from "./OrgMarker";
 import { useMemo, useState } from "react";
 import { roleLabel } from "@/lib/teamRoles";
 import Button from "./common/Button";
@@ -142,6 +143,7 @@ export default function MySetsPanel({
                     meaning, as the one on a calendar chip. Slightly bigger
                     than the chip's: it's leading a card, not a 12px label. */}
                 {!asSidebar && <StatusDot set={set} className="h-2 w-2" />}
+                <OrgMarker orgId={set.org?.id} />
                 <p className="font-medium text-gray-900 dark:text-gray-100">
                   {set.label ?? "Worship Set"}
                 </p>

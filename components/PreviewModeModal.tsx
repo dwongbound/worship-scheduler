@@ -32,8 +32,11 @@ export default function PreviewModeModal({
   onOpenDrafts,
   onPreview,
   onClose,
+  orgName,
 }: {
   open: boolean;
+  // The org being previewed, when I administer several (named in the title).
+  orgName?: string;
   setTypes: PreviewSetType[];
   loading: boolean;
   // Saved preview drafts for this org. The button is absent at zero: an empty
@@ -102,7 +105,7 @@ export default function PreviewModeModal({
       open
       size="wide"
       onClose={onClose}
-      title="Preview mode"
+      title={orgName ? `Preview mode · ${orgName}` : "Preview mode"}
       titleAccessory={
         <InfoTooltip
           text="A read-only look at the whole upcoming schedule — the same workspace as the Create tab's preview, filled in with who's already on each set. Nothing you do in it is saved."
