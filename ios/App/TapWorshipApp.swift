@@ -94,6 +94,12 @@ struct MainTabView: View {
   /// moving a width then add up to one glide (a faster spring-back made the
   /// list lurch backwards before it went).
   @GestureState(resetTransaction: Transaction(animation: .smooth(duration: 0.3))) private var pull: CGFloat = 0
+  /// A tab swipe is under way (or just ended). Everything under the finger
+  /// is disabled meanwhile, so letting go after a sideways drag never opens
+  /// the row or card it started on (Dylan 2026-12-22): a Button fires on
+  /// release if the finger is still on it, and the card moves WITH the
+  /// finger, so it always was.
+  @State private var swiping = false
   @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
   @State private var askingForPush = false
@@ -152,6 +158,7 @@ struct MainTabView: View {
         }
       }
       .offset(x: -index * w + outerPull)
+      .disabled(swiping)
     }
     // Pages off to the side stay hidden; the list still runs under the home
     // indicator area above the tab bar.
@@ -205,6 +212,17 @@ struct MainTabView: View {
           }
         }
     )
+    .onChange(of: pull) { _, now in
+      if now != 0 {
+        if !swiping { swiping = true }
+      } else if swiping {
+        // Held a beat past the release, which is when a Button would fire.
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(200))
+          if pull == 0 { swiping = false }
+        }
+      }
+    }
     .sensoryFeedback(.selection, trigger: selection)
     .task {
       await model.refreshAdminOrgs()
