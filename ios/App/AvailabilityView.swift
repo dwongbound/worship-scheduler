@@ -246,10 +246,9 @@ struct AvailabilityView: View {
       .disabled(busyRequest != nil)
       .padding(.leading, 16)
       .padding(.trailing, 8)
-      // The +'s height, so the two sit level as one row.
-      .frame(minHeight: PlusDisc.size)
-      .background(.regularMaterial, in: Capsule())
-      .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.15)))
+      .frame(maxHeight: .infinity)
+      // The tab bar's own glass (TabBarMetrics: the slot sizes it).
+      .modifier(GlassCapsule())
       // A bar pinned over the page: at the accessibility text sizes it grew
       // to a third of the screen. Capped like the tab bar under it; the
       // menu and the page itself still grow all the way.
@@ -275,10 +274,19 @@ struct AvailabilityView: View {
             .font(TW.caption.weight(.semibold))
             .foregroundStyle(.secondary)
         }
+        // Slim: one line, the status a dot (VoiceOver still reads it).
+        if model.tabBarCompact {
+          Circle().fill(done ? Color.green : Color.orange)
+            .frame(width: 7, height: 7)
+            .transition(.opacity)
+        }
       }
-      Text(done ? "✓ Submitted" : "● Not submitted")
-        .font(TW.caption.weight(.medium))
-        .foregroundStyle(done ? Color.green : Color.orange)
+      if !model.tabBarCompact {
+        Text(done ? "✓ Submitted" : "● Not submitted")
+          .font(TW.caption.weight(.medium))
+          .foregroundStyle(done ? Color.green : Color.orange)
+          .transition(.opacity)
+      }
     }
     .frame(minHeight: 44)
     .contentShape(Rectangle())

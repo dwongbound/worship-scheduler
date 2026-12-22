@@ -42,17 +42,26 @@ private struct RidesTabBar<Bar: View, Actions: View>: ViewModifier {
   @Environment(\.tabBarHeight) private var barHeight
   @Environment(\.tabBarSlide) private var slide
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(AppModel.self) private var model
 
   func body(content: Content) -> some View {
+    let compact = model.tabBarCompact
+    let shrink = TabBarMetrics.ridingHeight(false) - TabBarMetrics.ridingHeight(compact)
     content.safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(alignment: .trailing, spacing: 12) {
+        // The +'s right edge on the bar's, 12pt above it in both states.
         HStack(spacing: 10) { actions() }
-          .padding(.trailing, 16)
+          .padding(.trailing, TabBarMetrics.sideInset(compact))
+          .offset(y: shrink)
+        // A slot of the full height, always: the bar shrinks inside it, so
+        // the list's room under it never changes (the end-of-list glitch).
         bar()
-          .padding(.horizontal, 12)
+          .frame(height: TabBarMetrics.ridingHeight(compact))
+          .frame(height: TabBarMetrics.ridingHeight(false), alignment: .bottom)
+          .padding(.horizontal, TabBarMetrics.sideInset(compact))
           .padding(.top, 10)
-          // 8pt above the bar's glass: its height includes 6pt of air on top.
-          .padding(.bottom, 2 + barHeight)
+          // The tab bar's height includes 6pt of air above its glass.
+          .padding(.bottom, TabBarMetrics.gap - 6 + barHeight)
           .frame(maxWidth: .infinity)
           .background(alignment: .bottom) {
             Rectangle().fill(.bar)
@@ -62,6 +71,7 @@ private struct RidesTabBar<Bar: View, Actions: View>: ViewModifier {
       }
       .offset(y: slide)
       .animation(TabBarMotion.animation(reduceMotion), value: slide)
+      .animation(TabBarMotion.animation(reduceMotion), value: compact)
     }
   }
 }
