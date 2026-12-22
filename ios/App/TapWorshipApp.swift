@@ -284,6 +284,7 @@ struct MainTabView: View {
       .environment(\.tabBarHeight, barHeight)
       .background(Color.twPage)
       .environment(\.tabPull, on && tab == .admin ? innerPull : 0)
+      .environment(\.tabPulling, on && tab == .admin && innerPull != 0)
       .environment(\.appTab, tab)
       .allowsHitTesting(on)
       .accessibilityHidden(!on)
@@ -378,6 +379,9 @@ extension EnvironmentValues {
   @Entry var tabBarHeight: CGFloat = 0
   /// The tab swipe's sideways pull, for a page that moves only part of itself.
   @Entry var tabPull: CGFloat = 0
+  /// Whether `tabPull` is non-zero: for views that only care that a swipe
+  /// is under way, so they don't re-run on every frame of it.
+  @Entry var tabPulling = false
   /// How much of an Admin section's top the floating Admin header covers.
   @Entry var adminTopInset: CGFloat = 0
 }

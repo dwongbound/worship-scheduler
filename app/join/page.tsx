@@ -4,7 +4,7 @@
 // Keys are handed out by org admins (defined in the ORG_KEYS env var).
 import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
@@ -13,6 +13,7 @@ import {
   peekPostLogin,
   safeInternalPath,
 } from "@/lib/postLogin";
+import { afterJoinDestination, prefillJoinKey } from "@/lib/joinLink";
 
 export default function JoinPage() {
   const router = useRouter();
@@ -20,6 +21,13 @@ export default function JoinPage() {
   const [orgKey, setOrgKey] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // A scanned invite QR (or shared link) carries the key: /join?key=…. Fill
+  // it in, also when it came through the login door (lib/joinLink.ts).
+  useEffect(() => {
+    const key = prefillJoinKey(window.location.search, peekPostLogin());
+    if (key) setOrgKey((current) => current || key);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +49,7 @@ export default function JoinPage() {
       // to reach when it got sent here, if anything (a set link followed while
       // signed out survives login and this gate; see lib/postLogin.ts).
       await update();
-      const destination = safeInternalPath(peekPostLogin());
+      const destination = safeInternalPath(afterJoinDestination(peekPostLogin()));
       clearPostLogin();
       router.replace(destination);
       router.refresh();

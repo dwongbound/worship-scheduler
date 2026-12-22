@@ -344,7 +344,11 @@ struct SetRefRow: View {
 /// pull moves the list while the header stays still.
 struct AdminView: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.tabPull) private var pull
+  /// A swipe is pulling these sections (changes only when it starts and
+  /// ends). The pull itself is read by `TabPullOffset` alone, so a drag
+  /// moves the pages without re-running this body — and with it building
+  /// every section — on each frame (Dylan 2026-12-22: "redrawing every pixel").
+  @Environment(\.tabPulling) private var pulling
   /// Sections opened so far. One not yet visited isn't built at all (Dylan
   /// 2026-12-21: Admin lagged after loading): opening Approvals used to lay
   /// out Team and Sets too, both long lists. A swipe builds the neighbours
@@ -352,7 +356,7 @@ struct AdminView: View {
   @State private var mounted: Set<AdminSection> = []
 
   @ViewBuilder private func page(_ section: AdminSection) -> some View {
-    if mounted.contains(section) || pull != 0 {
+    if mounted.contains(section) || pulling {
       switch section {
       case .approvals: ApprovalsView()
       // Team's list sits below the header as a plain frame, not an inset:
@@ -383,7 +387,8 @@ struct AdminView: View {
           }
         }
         .frame(width: width, alignment: .leading)
-        .offset(x: -width * CGFloat(AdminSection.allCases.firstIndex(of: model.adminSection) ?? 0) + pull)
+        .offset(x: -width * CGFloat(AdminSection.allCases.firstIndex(of: model.adminSection) ?? 0))
+        .modifier(TabPullOffset())
       }
       // Hide the other half off to the side, but let the list run under the
       // home indicator like any list (a plain clip stopped it short).
@@ -568,4 +573,11 @@ private struct SectionSwitch: View {
   ApprovalsView()
     .environment(AppModel.adminPreview())
     .dynamicTypeSize(.accessibility5)
+}
+
+/// Moves its content by the tab swipe's pull. The ONLY reader of the
+/// per-frame value, so a drag re-runs this and nothing else.
+private struct TabPullOffset: ViewModifier {
+  @Environment(\.tabPull) private var pull
+  func body(content: Content) -> some View { content.offset(x: pull) }
 }

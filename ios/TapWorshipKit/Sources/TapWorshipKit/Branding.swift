@@ -167,7 +167,15 @@ public struct ApiOrgKey: Decodable, Sendable {
 public enum JoinKey {
   /// What Share sends: who it's for, where to go, and the key.
   public static func invite(orgName: String, key: String, appName: String, site: URL) -> String {
-    "Join \(orgName) on \(appName) at \(site.host ?? site.absoluteString) with the key \(key)"
+    "Join \(orgName) on \(appName): \(link(key: key, site: site).absoluteString) (key: \(key))"
+  }
+
+  /// The join page with the key filled in: what the invite QR code holds.
+  /// The web's /join reads ?key= (lib/joinLink.ts).
+  public static func link(key: String, site: URL) -> URL {
+    var parts = URLComponents(url: site.appendingPathComponent("join"), resolvingAgainstBaseURL: false)!
+    parts.queryItems = [URLQueryItem(name: "key", value: key)]
+    return parts.url!
   }
 }
 

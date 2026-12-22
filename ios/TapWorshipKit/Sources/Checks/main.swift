@@ -959,7 +959,8 @@ do {
 check("slack id: cleaned", SlackLink.cleanId(" u0123abcdef ") == "U0123ABCDEF")
 check("slack id: junk refused", SlackLink.cleanId("@dylan") == nil && SlackLink.cleanId("U12") == nil)
 
-check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly at tapworship.com with the key abc")
+check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly: https://tapworship.com/join?key=abc (key: abc)")
+check("join link carries the key", JoinKey.link(key: "a b", site: URL(string: "https://tapworship.com")!).absoluteString == "https://tapworship.com/join?key=a%20b")
 
 check("org DMs: unrecorded is on", OrgNotifications.isOn("COVER_TAKEN", in: nil) && OrgNotifications.isOn("COVER_TAKEN", in: [:]))
 check("org DMs: an off is off", !OrgNotifications.isOn("COVER_TAKEN", in: ["COVER_TAKEN": false]))
