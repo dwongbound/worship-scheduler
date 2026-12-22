@@ -7,7 +7,8 @@
 //     resizes via the draggable divider (PanelDivider) to its left.
 //   - Mobile (no `width`): the whole Calendar tab on phones — its own heading +
 //     controls, then one standalone card per set (no wrapper panel).
-import OrgMarker from "./OrgMarker";
+import { useOrgs } from "./OrgProvider";
+import { orgMarkerFor } from "@/lib/orgBranding";
 import { useMemo, useState } from "react";
 import { roleLabel } from "@/lib/teamRoles";
 import Button from "./common/Button";
@@ -35,6 +36,7 @@ export default function MySetsPanel({
   onChanged: () => void | Promise<void>;
 }) {
   // Id of the assignment currently updating — only that row shows dots.
+  const { orgs, viewOrgId } = useOrgs();
   const [busyId, setBusyId] = useState<string | null>(null);
   // WHICH action it's running, so the dots land on the button that was pressed
   // rather than the row's whole action area blinking out for one spinner.
@@ -143,7 +145,6 @@ export default function MySetsPanel({
                     meaning, as the one on a calendar chip. Slightly bigger
                     than the chip's: it's leading a card, not a 12px label. */}
                 {!asSidebar && <StatusDot set={set} className="h-2 w-2" />}
-                <OrgMarker orgId={set.org?.id} />
                 <p className="font-medium text-gray-900 dark:text-gray-100">
                   {set.label ?? "Worship Set"}
                 </p>
@@ -155,6 +156,8 @@ export default function MySetsPanel({
               </div>
               <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
                 {formatDay(set.startsAt)} · {formatTime(set.startsAt)}
+                {/* Under "All", which org — the same place My Schedule names it. */}
+                {orgMarkerFor(orgs, viewOrgId, set.org?.id) && ` · ${set.org?.name}`}
               </p>
             </button>
 

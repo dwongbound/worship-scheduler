@@ -41,6 +41,8 @@ struct MySetsView: View {
       content
         .animation(.smooth(duration: 0.3), value: phase)
         .pageHeader("My Schedule") { EmptyView() }
+        // All / one org (OrgMenu.swift); nothing when I'm in one org.
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { OrgMenu() } }
         .navigationDestination(for: MySets.SetGroup.self) { group in
           SetSeatsView(
             groupID: group.id, groups: groups, act: act,
@@ -131,10 +133,6 @@ struct MySetsView: View {
           Text("An admin approves after you accept.")
         }
       }
-      Section {} header: {
-        // All / one org (OrgChips.swift); nothing when I'm in one org.
-        OrgChipsBar().textCase(nil)
-      }
       if !shownCovers.isEmpty {
         Section {
           ForEach(shownCovers) { cover in
@@ -158,9 +156,7 @@ struct MySetsView: View {
       if !needsAnswer.isEmpty {
         Section {
           ForEach(needsAnswer) { group in
-            NavigationLink(value: group) {
-              SetRow(group: group).overlay(alignment: .topTrailing) { OrgMarker(orgId: group.set.org?.id) }
-            }
+            NavigationLink(value: group) { SetRow(group: group) }
               .swipeActions(edge: .leading) {
                 if !model.readOnly {
                   Button("Confirm") { Task { await confirmAll(group) } }
@@ -192,9 +188,7 @@ struct MySetsView: View {
       if !upcoming.isEmpty {
         Section("Upcoming") {
           ForEach(upcoming) { group in
-            NavigationLink(value: group) {
-              SetRow(group: group).overlay(alignment: .topTrailing) { OrgMarker(orgId: group.set.org?.id) }
-            }
+            NavigationLink(value: group) { SetRow(group: group) }
           }
         }
       }

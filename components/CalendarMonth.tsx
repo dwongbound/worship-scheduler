@@ -18,7 +18,6 @@
 // with top/bottom fade + chevron cues marking that there's more out of view —
 // the one thing in here that a wheel or a finger does move.
 // Fully Tailwind-styled; light + dark aware.
-import OrgMarker from "./OrgMarker";
 import {
   type ReactNode,
   useCallback,
@@ -563,8 +562,6 @@ function SlotChip({
         }`}
       >
         <StatusDot set={set} />
-        {/* Which org, under "All" (nothing once one org is picked). */}
-        <OrgMarker orgId={set.org?.id} size={12} />
         <span className="truncate">
           <span className={mine ? "opacity-90" : "opacity-70"}>
             {formatTime(set.startsAt)}

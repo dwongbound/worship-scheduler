@@ -149,7 +149,7 @@ final class AppModel {
   /// swipe that starts inside one belongs to the row, not the tab bar.
   /// When a sideways tab swipe last moved. The finger lifting at the end of a
   /// swipe can land as a tap on whatever is under it on the new page (a day
-  /// on the Unavailabilities grid opened its drawer); taps that soon after a
+  /// on the Availabilities grid opened its drawer); taps that soon after a
   /// swipe are ignored.
   @ObservationIgnored var tabSwipeAt: Date?
   var justSwiped: Bool { tabSwipeAt.map { Date().timeIntervalSince($0) < 0.6 } ?? false }
@@ -265,7 +265,7 @@ final class AppModel {
     Brand.rememberSplash(Branding.splashLook(org: org, icon: iconShown))
   }
 
-  /// Calendar and My Schedule's All / one-org switch (OrgChipsBar). nil =
+  /// Calendar and My Schedule's All / one-org switch (OrgMenu). nil =
   /// All, the default. Remembered on this device; signing out forgets it.
   private var viewOrgStored: String? = UserDefaults.standard.string(forKey: "view.org")
   var viewOrgID: String? { OrgFilter.resolved(viewOrgStored, orgIds: myOrgs.map(\.orgId)) }
@@ -273,11 +273,10 @@ final class AppModel {
     viewOrgStored = orgId
     UserDefaults.standard.set(orgId, forKey: "view.org")
   }
-  /// The org of an item, as its accent, for the marker shown under All.
-  func orgAccent(_ orgId: String?) -> Color? {
-    guard viewOrgID == nil, myOrgs.count > 1, let orgId,
-          let org = myOrgs.first(where: { $0.orgId == orgId }) else { return nil }
-    return Color(UIColor(hex: Branding.parseHex(org.brandColor) ?? Branding.defaultColor))
+  /// Under All with several orgs, an item's org name (rows say which org).
+  func orgNameUnderAll(_ orgId: String?) -> String? {
+    guard viewOrgID == nil, myOrgs.count > 1, let orgId else { return nil }
+    return myOrgs.first { $0.orgId == orgId }?.orgName
   }
 
   /// The org's own name for the app ("Rotaly" when it set none).

@@ -320,6 +320,7 @@ private struct AdminHeader: View {
         HStack(alignment: .center, spacing: 8) {
           orgTitle
           Spacer(minLength: 8)
+          AdminOrgMenu()
           // Always laid out, only faded: appearing on Team alone, the 44pt
           // button made the row taller there, so the switch below jumped
           // every time a section changed.
@@ -352,36 +353,18 @@ private struct AdminHeader: View {
     .clipped()
   }
 
+  /// "Admin" as the page title, the org menu at the top right like every
+  /// other tab (Dylan 2026-12-21; it used to be the title itself). With one
+  /// org the title names it, since there's no menu to.
   @ViewBuilder private var orgTitle: some View {
-    let name = model.adminOrg?.orgName ?? "Admin"
-    let title = Text(name)
+    let several = (model.adminOrgs?.count ?? 0) > 1
+    Text(several ? "Admin" : (model.adminOrg?.orgName ?? "Admin"))
       .font(TW.title.weight(.bold))
       .foregroundStyle(.primary)
-      .lineLimit(2)
+      .lineLimit(1)
       .minimumScaleFactor(0.7)
-      .multilineTextAlignment(.leading)
-    if let orgs = model.adminOrgs, orgs.count > 1 {
-      Menu {
-        Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
-          ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
-        }
-      } label: {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          title
-          Image(systemName: "chevron.down")
-            .font(TW.headline.weight(.bold))
-            .foregroundStyle(Color.twAccent)
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-      }
-      // The name reads as the page title; only the chevron is teal.
-      .tint(Color.primary)
-      .accessibilityLabel("Org: \(name)")
-      .accessibilityHint("Switches org")
-    } else {
-      title.accessibilityAddTraits(.isHeader)
-    }
+      .accessibilityAddTraits(.isHeader)
+      .frame(minHeight: 44)
   }
 }
 

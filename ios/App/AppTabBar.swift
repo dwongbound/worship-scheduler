@@ -45,7 +45,7 @@ struct AppTabBar: View {
                 .font(TW.caption2.weight(on ? .semibold : .regular))
                 .lineLimit(1)
                 // Never narrower than its words: a long label
-                // ("Unavailabilities") takes the room it needs from the
+                // ("Availabilities") takes the room it needs from the
                 // shorter tabs, so it stays inside its own highlight
                 // (Dylan 2026-12-11).
                 .fixedSize(horizontal: true, vertical: false)

@@ -62,6 +62,8 @@ struct CalendarView: View {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Today") { goToToday() }
         }
+        // All / one org (OrgMenu.swift); nothing when I'm in one org.
+        ToolbarItem(placement: .topBarTrailing) { OrgMenu() }
       }
       .pageHeader("Calendar") {
         if model.isAdminAnywhere && !model.readOnly {
@@ -94,9 +96,6 @@ struct CalendarView: View {
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-        } header: {
-          // All / one org (OrgChips.swift); nothing when I'm in one org.
-          OrgChipsBar().textCase(nil).padding(.bottom, 4)
         } footer: {
           CalendarLegend()
         }
@@ -167,7 +166,6 @@ struct CalendarView: View {
           ForEach(daySets) { set in
             NavigationLink(value: SetLink(id: set.id)) {
               CalendarSetRow(set: set, mySeats: SetCalendar.seats(of: myID, on: set))
-                .overlay(alignment: .topTrailing) { OrgMarker(orgId: set.org?.id) }
             }
           }
         }
@@ -288,6 +286,7 @@ struct CalendarLegend: View {
 }
 
 struct CalendarSetRow: View {
+  @Environment(AppModel.self) private var model
   let set: ApiSet
   let mySeats: [ApiAssignment]
 
@@ -337,6 +336,8 @@ struct CalendarSetRow: View {
         FlowLayout(spacing: 6) {
           SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
+          // Under All, which org (My Schedule names it in its subtitle).
+          if let org = model.orgNameUnderAll(set.org?.id) { TeamPill(text: org) }
           // All my roles in one chip ("You · Keys, Vox"), not a chip each.
           if !mySeats.isEmpty {
             RoleChip(text: "You · " + mySeats.map { RoleLabels.label(for: $0.role, in: set.team?.roles) }.joined(separator: ", "))

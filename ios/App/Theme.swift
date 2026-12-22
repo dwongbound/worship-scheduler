@@ -66,8 +66,14 @@ private struct ReportsScroll: ViewModifier {
   @Environment(AppModel.self) private var model
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
+      // The offset, clamped to the list's real range: the rubber-band past
+      // either end isn't a scroll, and reading it as one flipped the tab bar
+      // big/small at the end of every list (part of the Availabilities
+      // end-of-list glitch on a phone).
       content.onScrollGeometryChange(for: CGFloat.self) { geo in
-        geo.contentOffset.y + geo.contentInsets.top
+        let y = geo.contentOffset.y + geo.contentInsets.top
+        let maxY = geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height
+        return min(max(y, 0), max(maxY, 0))
       } action: { old, new in
         model.scrolled(from: old, to: new)
       }

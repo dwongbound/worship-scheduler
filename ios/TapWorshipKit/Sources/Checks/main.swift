@@ -906,6 +906,18 @@ check("remembered org kept", OrgFilter.resolved("a", orgIds: ["a", "b"]) == "a")
 check("left org reads as All", OrgFilter.resolved("z", orgIds: ["a", "b"]) == nil)
 check("one org = All", OrgFilter.resolved("a", orgIds: ["a"]) == nil)
 
+do {
+  let d = Date()
+  let rs = [
+    ApiAvailabilityRequest(id: "1", startDate: d, endDate: d, orgId: "a", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"a","name":"Sunday"}"#.utf8))),
+    ApiAvailabilityRequest(id: "2", startDate: d, endDate: d, orgId: "b", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"b","name":"Youth"}"#.utf8))),
+    ApiAvailabilityRequest(id: "3", startDate: d, endDate: d, orgId: "a", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"a","name":"Sunday"}"#.utf8))),
+  ]
+  let g = Availability.requestsByOrg(rs)
+  check("request menu: one section per org, first-seen order", g.map(\.org) == ["Sunday", "Youth"])
+  check("request menu: an org keeps all its requests", g.first?.requests.map(\.id) == ["1", "3"])
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

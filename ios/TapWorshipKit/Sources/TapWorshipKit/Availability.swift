@@ -408,3 +408,18 @@ extension APIClient {
     let _: Ignored = try await send("POST", "/api/availability/complete", body: Body(requestId: requestId, note: note))
   }
 }
+
+extension Availability {
+  /// The Availabilities tab's top-right request menu: requests grouped by org,
+  /// orgs in the order their first request appears, for one section each.
+  public static func requestsByOrg(_ requests: [ApiAvailabilityRequest]) -> [(org: String, requests: [ApiAvailabilityRequest])] {
+    var order: [String] = []
+    var groups: [String: [ApiAvailabilityRequest]] = [:]
+    for r in requests {
+      let key = r.org?.name ?? "Requests"
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(r)
+    }
+    return order.map { ($0, groups[$0] ?? []) }
+  }
+}
