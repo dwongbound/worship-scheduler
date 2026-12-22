@@ -9,7 +9,6 @@
 // also sizes the /api/sets fetch, so every row shown can open its Details
 // modal. Anything past it is counted next to the dropdown, never silently
 // dropped.
-import OrgChips from "@/components/OrgChips";
 import {
   ReactNode,
   Suspense,
@@ -473,8 +472,6 @@ function SetManagerView() {
 
   return (
     <div className="space-y-8">
-      {/* All / one org (components/OrgChips.tsx; hidden with only one org). */}
-      <OrgChips />
       {/* A ?set= link that couldn't be opened says so — otherwise following a
           dead link just shows the list, with nothing to explain why. */}
       {linkError && (
