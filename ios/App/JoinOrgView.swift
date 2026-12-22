@@ -9,6 +9,8 @@ struct JoinOrgView: View {
   @State private var joining = false
   @State private var errorMessage: String?
   @State private var errorTick = 0
+  @State private var mode = JoinMode.enter
+  @State private var scanned = 0
   @FocusState private var focused: Bool
 
   private var canJoin: Bool { !key.trimmingCharacters(in: .whitespaces).isEmpty && !joining && !model.readOnly }
@@ -28,6 +30,27 @@ struct JoinOrgView: View {
           }
           .padding(.vertical, 4)
           .listRowBackground(Color.clear)
+        }
+        if !model.readOnly {
+          Section {
+            Picker("Join with", selection: $mode) {
+              ForEach(JoinMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+          }
+        }
+        if mode == .scan {
+          Section {
+            JoinKeyScanner { found in
+              key = found
+              scanned += 1
+              mode = .enter
+              join()
+            }
+            .listRowInsets(EdgeInsets())
+          }
         }
         Section {
           TextField("Organization key", text: $key)
@@ -67,6 +90,7 @@ struct JoinOrgView: View {
       }
       .animation(.default, value: errorMessage)
       .sensoryFeedback(.error, trigger: errorTick)
+      .sensoryFeedback(.success, trigger: scanned)
       .onAppear { focused = true }
     }
   }

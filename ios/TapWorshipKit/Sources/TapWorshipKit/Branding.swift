@@ -170,6 +170,24 @@ public enum JoinKey {
     "Join \(orgName) on \(appName): \(link(key: key, site: site).absoluteString) (key: \(key))"
   }
 
+  /// The key in something scanned: an invite QR's join link
+  /// (…/join?key=K), or a bare key. nil for anything else (a web address
+  /// that isn't a join link, empty text).
+  public static func parse(scanned raw: String) -> String? {
+    let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return nil }
+    if let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https", "tapworship"].contains(scheme) {
+      let isJoin = url.path.hasSuffix("/join") || url.host == "join"
+      let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+        .queryItems?.first { $0.name == "key" }?.value?
+        .trimmingCharacters(in: .whitespaces)
+      guard isJoin, let key, !key.isEmpty else { return nil }
+      return key
+    }
+    // A bare key: one word, no spaces.
+    return text.contains(where: \.isWhitespace) ? nil : text
+  }
+
   /// The join page with the key filled in: what the invite QR code holds.
   /// The web's /join reads ?key= (lib/joinLink.ts).
   public static func link(key: String, site: URL) -> URL {

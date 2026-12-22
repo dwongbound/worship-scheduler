@@ -960,6 +960,11 @@ check("slack id: cleaned", SlackLink.cleanId(" u0123abcdef ") == "U0123ABCDEF")
 check("slack id: junk refused", SlackLink.cleanId("@dylan") == nil && SlackLink.cleanId("U12") == nil)
 
 check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly: https://tapworship.com/join?key=abc (key: abc)")
+check("scan: join link", JoinKey.parse(scanned: "https://tapworship.com/join?key=tap-college") == "tap-college")
+check("scan: encoded key", JoinKey.parse(scanned: " https://tapworship.com/join?key=a%20b\n") == "a b")
+check("scan: bare key", JoinKey.parse(scanned: "dev-sunday-key") == "dev-sunday-key")
+check("scan: other site or page is no key", JoinKey.parse(scanned: "https://example.com/menu") == nil && JoinKey.parse(scanned: "https://tapworship.com/join") == nil)
+check("scan: sentences and blanks are no key", JoinKey.parse(scanned: "hello there") == nil && JoinKey.parse(scanned: "  ") == nil)
 check("join link carries the key", JoinKey.link(key: "a b", site: URL(string: "https://tapworship.com")!).absoluteString == "https://tapworship.com/join?key=a%20b")
 
 check("org DMs: unrecorded is on", OrgNotifications.isOn("COVER_TAKEN", in: nil) && OrgNotifications.isOn("COVER_TAKEN", in: [:]))

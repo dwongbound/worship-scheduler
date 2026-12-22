@@ -88,3 +88,4 @@ targets:
         # Only standard HTTPS: exempt from export paperwork, so TestFlight
         # doesn't ask on every build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: "Scan an org's QR code to join it."
