@@ -183,6 +183,8 @@ struct OrgSettingsSheet: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @State private var inviting = false
+  /// How many are in every group chat, for the row (nil until loaded).
+  @State private var everyChatCount: Int?
 
   var body: some View {
     NavigationStack {
@@ -202,6 +204,23 @@ struct OrgSettingsSheet: View {
             Text("The QR code and join key for \(org.orgName).")
           }
           OrgLookSection(org: org)
+          Section {
+            NavigationLink {
+              EveryChatView(orgId: org.orgId) { everyChatCount = GroupChats.everyChat($0).count }
+            } label: {
+              LabeledContent {
+                Text(everyChatCount.map { $0 == 1 ? "1 person" : "\($0) people" } ?? "")
+              } label: {
+                Label {
+                  Text("In every group chat")
+                } icon: {
+                  Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(Color.twAdmin)
+                }
+              }
+            }
+          } footer: {
+            Text("Added to every Slack group chat for \(org.orgName), on top of who's on the set.")
+          }
           Section {
             NavigationLink {
               OrgNotificationsView(fixedOrgId: org.orgId)
@@ -231,5 +250,10 @@ struct OrgSettingsSheet: View {
     // still shows the org's real colours.
     .tint(Color.twAdmin)
     .sheet(isPresented: $inviting) { InviteSheet() }
+    .task(id: model.adminOrgID) {
+      guard let orgId = model.adminOrgID,
+            let users = try? await model.api.adminUsers(orgId: orgId) else { return }
+      everyChatCount = GroupChats.everyChat(users).count
+    }
   }
 }
