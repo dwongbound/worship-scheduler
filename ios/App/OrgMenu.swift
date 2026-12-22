@@ -79,6 +79,9 @@ struct HeaderMenuLabel<Icon: View>: View {
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.secondary)
     }
+    // Hug the name (up to 110pt, then truncate) rather than stretching
+    // across whatever room the header row offers.
+    .fixedSize()
     .foregroundStyle(Color.primary)
     .padding(.leading, 6)
     .padding(.trailing, 10)
