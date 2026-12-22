@@ -1165,6 +1165,27 @@ do {
         && LaunchMotion.leaving(9, over: 0.5) == 1 && LaunchMotion.leaving(-1, over: 0.5) == 0)
 }
 
+do {
+  // Switching org: the old org's content never shows under the new name.
+  check("org switch: stale only once content is from another org",
+        OrgSwitch.isStale(chosen: "b", shown: "a") && !OrgSwitch.isStale(chosen: "a", shown: "a")
+        && !OrgSwitch.isStale(chosen: "b", shown: nil) && !OrgSwitch.isStale(chosen: nil, shown: "a"))
+  check("org switch: a quick answer (0.1 s) gets no wheel, just a blank beat",
+        OrgSwitch.cover(at: 0.05, answeredAt: 0.1) == .blank && OrgSwitch.cover(at: 0.15, answeredAt: 0.1) == .none
+        && OrgSwitch.cover(at: 0.25, answeredAt: 0.1) == .none)
+  check("org switch: a slow answer shows the wheel from 0.2 s, held 0.4 s",
+        OrgSwitch.cover(at: 0.1, answeredAt: 0.3) == .blank && OrgSwitch.cover(at: 0.3, answeredAt: 0.3) == .wheel
+        && OrgSwitch.cover(at: 0.55, answeredAt: 0.3) == .wheel && OrgSwitch.cover(at: 0.61, answeredAt: 0.3) == .none)
+  check("org switch: a long load keeps the wheel until the answer",
+        OrgSwitch.cover(at: 3, answeredAt: nil) == .wheel && OrgSwitch.cover(at: 2.9, answeredAt: 3) == .wheel
+        && OrgSwitch.cover(at: 3.01, answeredAt: 3) == .none)
+  check("org switch: the hold counts from when the wheel came up",
+        OrgSwitch.holdLeft(shownFor: 0.1) == 0.4 - 0.1 && OrgSwitch.holdLeft(shownFor: 2) == 0)
+  check("org switch: switching again drops the older answer",
+        !OrgSwitch.accepts(answerFor: "a", chosen: "b") && OrgSwitch.accepts(answerFor: "b", chosen: "b")
+        && OrgSwitch.accepts(answerFor: "a", chosen: nil))
+}
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90

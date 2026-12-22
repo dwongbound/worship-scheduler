@@ -168,7 +168,7 @@ struct TeamView: View {
       async let catalog = model.api.teams(orgId: orgId)
       let (freshUsers, freshTeams) = try await (people, catalog)
       // Switched again meanwhile: this answer is for the old org.
-      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
       loadedFor = orgId
       withAnimation(.smooth) {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

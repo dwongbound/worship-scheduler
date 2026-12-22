@@ -1,4 +1,5 @@
 import SwiftUI
+import TapWorshipKit
 
 /// What a page shows while it loads for a different org than the one its
 /// content belongs to (Dylan 2026-12-22: "while you switch orgs … you should
@@ -19,20 +20,20 @@ private struct OrgSwitchCover: ViewModifier {
   let failure: String?
   let retry: () async -> Void
 
-  static let delay: Duration = .milliseconds(200)
-  static let minimum: Duration = .milliseconds(400)
-
   @State private var covered = false
   @State private var wheel = false
+  /// When the wheel came up, to hold it OrgSwitch.minimum from there.
+  @State private var wheelSince: Date?
 
-  private var stale: Bool { key != nil && shown != nil && key != shown }
+  private var stale: Bool { OrgSwitch.isStale(chosen: key, shown: shown) }
 
   func body(content: Content) -> some View {
     content
       .overlay {
         if covered {
           ZStack {
-            Color.twPage
+            // Down under the tab bar too: no row of the old org peeks out.
+            Color.twPage.ignoresSafeArea(edges: .bottom)
             if stale, let failure {
               BrandedEmpty(title: "Couldn't load", systemImage: "wifi.exclamationmark", message: failure) {
                 Button("Try Again") { Task { await retry() } }
@@ -48,15 +49,20 @@ private struct OrgSwitchCover: ViewModifier {
       .task(id: stale) {
         if stale {
           covered = true
-          try? await Task.sleep(for: Self.delay)
-          guard !Task.isCancelled else { return }
+          try? await Task.sleep(for: .seconds(OrgSwitch.delay))
+          guard !Task.isCancelled, !wheel else { return }
+          wheelSince = .now
           withAnimation(.easeIn(duration: 0.15)) { wheel = true }
         } else if covered {
-          if wheel { try? await Task.sleep(for: Self.minimum) }
+          if let wheelSince {
+            let left = OrgSwitch.holdLeft(shownFor: Date.now.timeIntervalSince(wheelSince))
+            try? await Task.sleep(for: .seconds(left))
+          }
           withAnimation(.easeOut(duration: 0.25)) {
             covered = false
             wheel = false
           }
+          wheelSince = nil
         }
       }
   }

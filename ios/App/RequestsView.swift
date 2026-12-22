@@ -116,7 +116,7 @@ struct RequestsView: View {
       async let t = model.api.teams(orgId: orgId)
       let (fresh, people, catalog) = try await (r, u, t)
       // Switched again meanwhile: this answer is for the old org.
-      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
       loadedFor = orgId
       withAnimation(.smooth) {
         requests = fresh

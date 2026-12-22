@@ -116,7 +116,7 @@ struct ApprovalsView: View {
     do {
       let fresh = try await model.api.approvals(orgId: orgId)
       // Switched again meanwhile: this answer is for the old org.
-      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
       loadedFor = orgId
       withAnimation(.smooth) { items = fresh.sorted { $0.firstDate < $1.firstDate } }
       model.pendingApprovals = fresh.count
