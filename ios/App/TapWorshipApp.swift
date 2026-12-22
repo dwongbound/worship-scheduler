@@ -100,6 +100,11 @@ struct MainTabView: View {
   /// release if the finger is still on it, and the card moves WITH the
   /// finger, so it always was.
   @State private var swiping = false
+  /// Which way this touch was decided to go, from its first movement, and
+  /// the touch it belongs to. Locked for the rest of the touch (Dylan
+  /// 2026-12-22): a sideways swipe doesn't also scroll, a scroll that
+  /// drifts sideways never turns into a tab swipe.
+  @State private var lock: (start: CGPoint, sideways: Bool)?
   @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
   @State private var askingForPush = false
@@ -162,6 +167,8 @@ struct MainTabView: View {
       // flipping it re-rendered every control on every page at the end of
       // each swipe — the hitch as a fast fling settled (Dylan 2026-12-22).
       .allowsHitTesting(!swiping)
+      // And no vertical scrolling while the touch is a swipe.
+      .scrollDisabled(swiping)
     }
     // Pages off to the side stay hidden; the list still runs under the home
     // indicator area above the tab bar.
@@ -171,11 +178,20 @@ struct MainTabView: View {
     // tab, like the web's SwipePager. Off on pushed screens (a set's page,
     // Profile…), where a sideways drag belongs to rows and to Back.
     .simultaneousGesture(
-      DragGesture(minimumDistance: 24, coordinateSpace: .global)
+      DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        .onChanged { value in
+          // A new touch: decide its axis once, here.
+          if lock?.start != value.startLocation {
+            lock = (value.startLocation, TabSwipe.isSideways(start: value.startLocation, translation: value.translation))
+          }
+        }
         .updating($pull) { value, pull, _ in
-          guard !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
-                TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
+          let sideways = lock?.start == value.startLocation
+            ? lock?.sideways ?? false
+            : TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
+          guard sideways,
+                !model.tabSwipePaused(on: selection),
+                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width)
           else { return }
           model.tabSwipeAt = Date()
           // Resist at the ends, where there's nothing to go to.
@@ -184,12 +200,16 @@ struct MainTabView: View {
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
         }
         .onEnded { value in
-          guard !model.tabSwipePaused(on: selection),
+          let locked = lock?.start == value.startLocation && lock?.sideways == true
+          lock = nil
+          guard locked,
+                !model.tabSwipePaused(on: selection),
                 !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
                 let step = TabSwipe.step(
                   start: value.startLocation,
                   translation: value.translation,
-                  predicted: value.predictedEndTranslation
+                  predicted: value.predictedEndTranslation,
+                  locked: true
                 )
           else { return }
           model.tabSwipeAt = Date()
@@ -429,10 +449,12 @@ enum TabSwipe {
 
   /// +1 for the next tab (finger moved left), -1 for the previous, nil if
   /// the drag wasn't a tab swipe.
-  static func step(start: CGPoint, translation: CGSize, predicted: CGSize) -> Int? {
+  /// `locked`: the touch was already decided sideways, so a later vertical
+  /// wobble doesn't cancel it.
+  static func step(start: CGPoint, translation: CGSize, predicted: CGSize, locked: Bool = false) -> Int? {
     if start.x < edgeGuard { return nil }
     let dx = translation.width, dy = translation.height
-    guard abs(dx) > abs(dy) * axisRatio else { return nil }
+    guard locked || abs(dx) > abs(dy) * axisRatio else { return nil }
     guard abs(dx) >= distance || abs(predicted.width) >= flickDistance else { return nil }
     return dx < 0 ? 1 : -1
   }
