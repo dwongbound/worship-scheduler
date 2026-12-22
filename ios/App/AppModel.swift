@@ -104,6 +104,12 @@ final class AppModel {
   }
 
   func signOut() {
+    // Before the session goes: this phone stops getting their notifications.
+    if let bearer = store.load()?.token {
+      PushCenter.shared.unregister(bearer: bearer, baseURL: api.baseURL)
+    }
+    pendingDestination = nil
+    openSetID = nil
     store.clear()
     session = nil
     myOrgs = []
@@ -136,6 +142,13 @@ final class AppModel {
   /// The + menu's options while it's open, drawn over the page by MainTabView.
   var addMenu: [AddMenuButton.Option]?
   var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
+  /// Where a tapped push notification wants to go, until a screen takes it.
+  /// MainTabView takes it, picks the tab, and hands a set on to the Calendar
+  /// through `openSetID` (every tab is mounted, so the Calendar mustn't take
+  /// it first).
+  var pendingDestination: PushDestination?
+  /// A set the Calendar should push, from a tapped notification.
+  var openSetID: String?
   /// The tab bar's thin, icons-only look while the page scrolls down.
   var tabBarCompact = false
   /// Follows any list's scroll: down shrinks the bar, up or the top grows it.

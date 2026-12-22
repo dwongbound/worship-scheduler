@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct TapWorshipApp: App {
   @State private var model = AppModel()
+  /// Remote-notification tokens only arrive through a UIKit app delegate.
+  @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
   init() { TW.install() }
 
@@ -37,6 +39,12 @@ struct RootView: View {
       .task {
         try? await Task.sleep(for: .milliseconds(1100))
         withAnimation(.smooth(duration: 0.4)) { splash = false }
+      }
+      // Push: on launch and on every sign-in, re-register a phone that's
+      // already allowed (asking is MainTabView's, once).
+      .task(id: model.session?.user.id) {
+        PushCenter.shared.attach(model)
+        await PushCenter.shared.refresh()
       }
   }
 
@@ -88,6 +96,7 @@ struct MainTabView: View {
   @GestureState(resetTransaction: Transaction(animation: .smooth(duration: 0.3))) private var pull: CGFloat = 0
   @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
+  @State private var askingForPush = false
 
   var body: some View {
     // Our own glass tab bar at the bottom (see AppTabBar for why).
@@ -200,6 +209,29 @@ struct MainTabView: View {
     .task {
       await model.refreshAdminOrgs()
       await model.refreshBadges()
+    }
+    // The one-time "turn on notifications" ask, a moment after the first
+    // signed-in screen settles — never at launch, never twice.
+    .task {
+      guard !model.readOnly, !UserDefaults.standard.bool(forKey: PushCenter.askedKey),
+            await PushCenter.shared.status() == .notDetermined else { return }
+      try? await Task.sleep(for: .seconds(2))
+      askingForPush = true
+    }
+    .sheet(isPresented: $askingForPush) { PushPromptSheet().backdropFocus() }
+    // A tapped notification: go to its tab (Calendar opens a set itself).
+    .onChange(of: model.pendingDestination, initial: true) { _, destination in
+      guard let destination else { return }
+      model.pendingDestination = nil
+      switch destination {
+      case .set(let id): selection = .calendar; model.openSetID = id
+      case .availability: selection = .availability
+      case .mySchedule: selection = .mySets
+      case .approvals:
+        guard tabs.contains(.admin) else { break }
+        model.adminSection = .approvals
+        selection = .admin
+      }
     }
     // Badges follow what you just did on a tab, and catch up on return.
     .onChange(of: selection) {

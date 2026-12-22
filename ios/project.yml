@@ -40,6 +40,9 @@ targets:
       properties:
         com.apple.developer.applesignin:
           - Default
+        # Push notifications (App/Push.swift). "development" here; exporting
+        # for TestFlight / the App Store signs it as "production".
+        aps-environment: development
     # Debug only: where the API lives while developing (`./use-env dev`).
     configFiles:
       Debug: Config/Debug.xcconfig

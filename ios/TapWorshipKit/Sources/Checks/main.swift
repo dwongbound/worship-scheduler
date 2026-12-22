@@ -987,6 +987,20 @@ do {
   check("shape: default sends null", String(decoding: try! enc.encode(SetShapePatch(slotCapacities: nil)), as: UTF8.self) == #"{"slotCapacities":null}"#)
 }
 
+do {
+  check("push: a set link opens the set", PushDestination.parse("/calendar?set=s1") == .set("s1")
+        && PushDestination.parse("/set-manager?set=s2") == .set("s2"))
+  check("push: tabs by path", PushDestination.parse("/schedule") == .availability
+        && PushDestination.parse("/approvals") == .approvals
+        && PushDestination.parse("/set-manager") == .mySchedule)
+  check("push: anything else stays put", PushDestination.parse(nil) == nil && PushDestination.parse("/profile") == nil)
+  check("push: token hex", PushToken.hex(Data([0x0a, 0xff, 0x00])) == "0aff00")
+  check("push: kinds hide the digest, and approvals from members",
+        !PushPrefs.kinds(isAdmin: true).map(\.key).contains("DAILY_DIGEST")
+        && PushPrefs.kinds(isAdmin: true).map(\.key).contains("APPROVAL_PENDING")
+        && !PushPrefs.kinds(isAdmin: false).map(\.key).contains("APPROVAL_PENDING"))
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

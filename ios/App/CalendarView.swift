@@ -14,6 +14,10 @@ struct CalendarView: View {
   @State private var loaded: [String: [ApiSet]] = [:]
   @State private var phase: Phase = .loading
   @State private var creatingSet = false
+  /// The pushed set pages, so a tapped notification can open one.
+  @State private var path: [SetLink] = []
+  /// A set opened from a notification, until its month has loaded.
+  @State private var opened: [String: ApiSet] = [:]
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -28,7 +32,7 @@ struct CalendarView: View {
   private var myID: String? { model.session?.user.id }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       Group {
         if phase == .loading && loaded[monthKey] == nil {
           // Nothing of this month is known yet: the whole page as a
@@ -73,8 +77,14 @@ struct CalendarView: View {
         NewSetSheet(day: SetCalendar.date(ymd: selected, calendar: calendar) ?? Date(), created: load)
       }.backdropFocus() }
       .navigationDestination(for: SetLink.self) { link in
-        SetDetailView(set: allSets.first { $0.id == link.id }, reload: load)
+        SetDetailView(set: allSets.first { $0.id == link.id } ?? opened[link.id], reload: load)
           .pausesTabSwipe()
+      }
+      // Its own Task: clearing the id straight away mustn't cancel the fetch.
+      .onChange(of: model.openSetID, initial: true) { _, id in
+        guard let id else { return }
+        model.openSetID = nil
+        Task { await openFromNotification(id) }
       }
       .refreshable { await load() }
       .task(id: monthKey) { await load() }
@@ -191,6 +201,21 @@ struct CalendarView: View {
     withAnimation(.smooth(duration: 0.25)) {
       month = SetCalendar.monthStart(today, calendar: calendar)
       selected = SetCalendar.ymd(today, calendar: calendar)
+    }
+  }
+
+  /// A tapped notification about a set: its month and day behind it, its
+  /// page on top.
+  private func openFromNotification(_ id: String) async {
+    do {
+      let set = try await model.api.set(id: id)
+      opened[id] = set
+      month = SetCalendar.monthStart(set.startsAt, calendar: calendar)
+      selected = SetCalendar.ymd(set.startsAt, calendar: calendar)
+      path = [SetLink(id: id)]
+    } catch {
+      // Gone, or not mine to see any more: stay on the calendar.
+      _ = model.handle(error)
     }
   }
 

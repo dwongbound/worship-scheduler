@@ -71,8 +71,13 @@ struct AccountView: View {
         if !model.myOrgs.isEmpty {
           AppLookSection()
         }
-        if model.myOrgs.contains(where: \.isAdmin) && !model.readOnly {
-          Section {
+        Section {
+          NavigationLink {
+            PushSettingsView().pausesTabSwipe()
+          } label: {
+            Label("Notifications", systemImage: "bell")
+          }
+          if model.myOrgs.contains(where: \.isAdmin) && !model.readOnly {
             NavigationLink {
               OrgNotificationsView().pausesTabSwipe()
             } label: {
