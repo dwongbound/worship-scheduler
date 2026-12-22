@@ -9,6 +9,9 @@ import TapWorshipKit
 struct MonthGrid<Cell: View>: View {
   @Binding var month: Date
   let calendar: Calendar
+  /// A "Today" button beside the month's name; nil hides it (Calendar
+  /// passes it only while today isn't already what's on screen).
+  var onToday: (() -> Void)? = nil
   @ViewBuilder let cell: (Date) -> Cell
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,9 +48,21 @@ struct MonthGrid<Cell: View>: View {
         }
         .accessibilityLabel("Previous month")
         Spacer()
-        Text(title)
-          .font(TW.headline)
-          .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 10) {
+          Text(title)
+            .font(TW.headline)
+            .accessibilityAddTraits(.isHeader)
+          if let onToday {
+            Button("Today", action: onToday)
+              .font(TW.subheadline.weight(.semibold))
+              .buttonStyle(.bordered)
+              .buttonBorderShape(.capsule)
+              .controlSize(.small)
+              .frame(minHeight: 44)
+              .transition(.opacity.combined(with: .scale(scale: 0.9)))
+          }
+        }
+        .animation(.smooth(duration: 0.2), value: onToday == nil)
         Spacer()
         Button { step(1) } label: {
           Image(systemName: "chevron.right")

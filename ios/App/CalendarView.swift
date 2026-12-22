@@ -59,10 +59,9 @@ struct CalendarView: View {
       .animation(.easeInOut(duration: 0.35), value: phase == .loading && loaded[monthKey] == nil)
       .toolbar {
         // Top right, across from the title, like Apple's Calendar.
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Today") { goToToday() }
-        }
-        // All / one org (OrgMenu.swift); nothing when I'm in one org.
+        // All / one org (OrgMenu.swift), the only thing up here: with "Today"
+        // beside it iOS folded both into a "•••" (Dylan 2026-12-21). Today
+        // lives in the month's own header now.
         ToolbarItem(placement: .topBarTrailing) { OrgMenu() }
       }
       .pageHeader("Calendar") {
@@ -92,7 +91,7 @@ struct CalendarView: View {
   private var loadedList: some View {
       List { Group {
         Section {
-          MonthGrid(month: $month, calendar: calendar) { date in
+          MonthGrid(month: $month, calendar: calendar, onToday: onToday) { date in
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
@@ -175,6 +174,14 @@ struct CalendarView: View {
         Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
       }
     }
+  }
+
+  /// "Today" in the month header, only while today isn't what's on screen.
+  private var onToday: (() -> Void)? {
+    let now = Date()
+    let onIt = monthKey == SetCalendar.ymd(SetCalendar.monthStart(now, calendar: calendar), calendar: calendar)
+      && selected == SetCalendar.ymd(now, calendar: calendar)
+    return onIt ? nil : { goToToday() }
   }
 
   private func goToToday() {
