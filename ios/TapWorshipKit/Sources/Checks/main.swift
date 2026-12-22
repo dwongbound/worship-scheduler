@@ -959,6 +959,10 @@ check("slack id: junk refused", SlackLink.cleanId("@dylan") == nil && SlackLink.
 
 check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly at tapworship.com with the key abc")
 
+check("org DMs: unrecorded is on", OrgNotifications.isOn("COVER_TAKEN", in: nil) && OrgNotifications.isOn("COVER_TAKEN", in: [:]))
+check("org DMs: an off is off", !OrgNotifications.isOn("COVER_TAKEN", in: ["COVER_TAKEN": false]))
+check("org DMs: all nine kinds", OrgNotifications.kinds.count == 9)
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

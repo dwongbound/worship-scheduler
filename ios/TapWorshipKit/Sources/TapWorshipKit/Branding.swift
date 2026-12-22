@@ -176,3 +176,48 @@ extension APIClient {
     return try await send("PATCH", "/api/orgs/\(orgId)", body: Body())
   }
 }
+
+// MARK: - The org's Slack DMs (Org settings › Notifications on the web)
+
+public struct ApiOrgNotifications: Decodable, Sendable {
+  /// Only the types an admin has decided on; a missing one is ON.
+  public let notificationPrefs: [String: Bool]?
+  public let digestUpcomingDays: Int?
+}
+
+public enum OrgNotifications {
+  public struct Kind: Hashable, Sendable {
+    public let key: String
+    public let label: String
+  }
+
+  /// lib/notificationPrefs.ts NOTIFICATION_TYPES, in its order.
+  public static let kinds: [Kind] = [
+    .init(key: "COVER_REQUESTED", label: "Cover needed"),
+    .init(key: "COVER_TAKEN", label: "Cover picked up"),
+    .init(key: "COVER_DECLINED", label: "Someone passed on a cover"),
+    .init(key: "SWAP_PROPOSED", label: "Swap offered"),
+    .init(key: "SWAP_RESOLVED", label: "Swap answered"),
+    .init(key: "ROSTER_CHANGE", label: "Added to or taken off a set"),
+    .init(key: "AVAILABILITY_REQUEST", label: "Availability request"),
+    .init(key: "APPROVAL_PENDING", label: "Approval waiting (admins)"),
+    .init(key: "DAILY_DIGEST", label: "Morning summary"),
+  ]
+
+  /// Unrecorded = on, like the web, so nothing goes quiet by accident.
+  public static func isOn(_ key: String, in prefs: [String: Bool]?) -> Bool {
+    prefs?[key] ?? true
+  }
+}
+
+extension APIClient {
+  public func orgNotifications(orgId: String) async throws -> ApiOrgNotifications {
+    try await send("GET", "/api/orgs/\(orgId)")
+  }
+
+  /// Switch one kind of DM on or off for the whole org (the server merges).
+  public func setOrgNotification(orgId: String, key: String, on: Bool) async throws {
+    struct Body: Encodable { let notificationPrefs: [String: Bool] }
+    let _: Ignored = try await send("PATCH", "/api/orgs/\(orgId)", body: Body(notificationPrefs: [key: on]))
+  }
+}

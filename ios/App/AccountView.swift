@@ -71,6 +71,15 @@ struct AccountView: View {
         if !model.myOrgs.isEmpty {
           AppLookSection()
         }
+        if model.myOrgs.contains(where: \.isAdmin) && !model.readOnly {
+          Section {
+            NavigationLink {
+              OrgNotificationsView().pausesTabSwipe()
+            } label: {
+              Label("Org notifications", systemImage: "bell.badge")
+            }
+          }
+        }
         Section {
           Picker("Appearance", selection: $theme) {
             ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
