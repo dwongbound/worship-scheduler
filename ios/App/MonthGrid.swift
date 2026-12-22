@@ -121,6 +121,12 @@ struct DayNumber: View {
       .font(TW.body.weight(isToday ? .bold : .regular))
       .monospacedDigit()
       .foregroundStyle(isSelected ? Color.white : (isToday ? Color.twAccent : Color.primary))
+      // Seven days across a phone: at the largest text sizes "21" became
+      // "…" in its 32pt circle. Capped like Calendar's own month grid, and
+      // allowed to shrink a little past that.
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
       .frame(width: 32, height: 32)
       .background {
         if isSelected { Circle().fill(Color.twAccent) }

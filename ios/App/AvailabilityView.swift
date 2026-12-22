@@ -137,12 +137,16 @@ struct AvailabilityView: View {
             openDay = OpenDay(ymd: SetCalendar.ymd(day, calendar: calendar), date: day)
           }
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 12))
+          // Seven day columns and an hour ruler in a phone's width: past
+          // the default size every label truncated to "…".
+          .dynamicTypeSize(...DynamicTypeSize.large)
         } else {
           MonthGrid(month: $month, calendar: calendar,
                     accessory: AnyView(AvailabilityModeSwitch(mode: $mode))) { date in
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
       } footer: {
         if mode == .month { AvailabilityLegend() }

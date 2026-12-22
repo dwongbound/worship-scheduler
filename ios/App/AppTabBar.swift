@@ -70,8 +70,18 @@ struct AppTabBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(item.badge > 0 ? "\(item.title), \(item.badge) new" : item.title)
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+        // Like iOS's own tab bar: past the cap below, a long press shows
+        // the tab's name large instead.
+        .accessibilityShowsLargeContentViewer {
+          Image(systemName: item.systemImage)
+          Text(item.title)
+        }
       }
     }
+    // Five labels that never wrap can't grow with the largest text sizes:
+    // past this the bar was wider than the phone and pushed every page off
+    // the screen's edges with it.
+    .dynamicTypeSize(...DynamicTypeSize.large)
     .padding(4)
     // The same floating glass capsule as iOS's own tab bar, just at the top.
     .modifier(GlassCapsule())

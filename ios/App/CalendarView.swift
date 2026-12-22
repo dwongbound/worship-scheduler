@@ -95,6 +95,8 @@ struct CalendarView: View {
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          // The month title, Today and seven columns share a phone's width.
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         } footer: {
           CalendarLegend()
         }

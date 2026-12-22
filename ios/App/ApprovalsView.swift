@@ -513,8 +513,12 @@ private struct SectionSwitch: View {
         .accessibilityLabel(section == .approvals && model.pendingApprovals > 0
           ? "Approvals, \(model.pendingApprovals) waiting" : section.rawValue)
         .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(section.rawValue) }
       }
     }
+    // Four sections side by side: capped like the tab bar so the switch
+    // can't outgrow the screen at the largest text sizes.
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(4)
     .frame(minHeight: 44)
     .background(Capsule().fill(Color(.tertiarySystemFill)))
