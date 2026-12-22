@@ -128,12 +128,70 @@ struct AddMenuOverlay: View {
 }
 
 /// On a sheet's content: while it's up, the page behind it softens.
+///
+/// The softening follows the sheet's own coming and going (Dylan 2026-12-22:
+/// dismissing "takes a second", "hiccups once instead of smoothly
+/// exiting"). It used to wait for onDisappear, which fires only after the
+/// sheet is fully gone, so the page stayed blurred and then un-blurred as a
+/// second animation. Now it starts clearing the moment the sheet starts to
+/// leave (a swipe, ×, or code), and comes back if a swipe is let go.
 struct BackdropFocus: ViewModifier {
   @Environment(AppModel.self) private var model
   func body(content: Content) -> some View {
-    content
-      .onAppear { model.focusedPopups += 1 }
-      .onDisappear { model.focusedPopups = max(0, model.focusedPopups - 1) }
+    content.background(
+      SheetLifecycle(
+        appearing: { model.focusedPopups += 1 },
+        leaving: { model.focusedPopups = max(0, model.focusedPopups - 1) }
+      )
+      .frame(width: 0, height: 0)
+      .accessibilityHidden(true)
+    )
+  }
+}
+
+/// UIKit's view of a sheet's lifecycle: `leaving` as soon as dismissal
+/// begins (interactive or not), `appearing` when it is shown, and again when
+/// a swipe is let go and the sheet springs back. Each is called once per
+/// change, so the count can't drift.
+private struct SheetLifecycle: UIViewControllerRepresentable {
+  let appearing: () -> Void
+  let leaving: () -> Void
+
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+  func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.appearing = appearing
+    controller.leaving = leaving
+  }
+
+  final class Controller: UIViewController {
+    var appearing: () -> Void = {}
+    var leaving: () -> Void = {}
+    private var shown = false
+
+    private func set(_ on: Bool) {
+      guard on != shown else { return }
+      shown = on
+      on ? appearing() : leaving()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+      super.viewWillAppear(animated)
+      set(true)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      set(false)
+      // A swipe let go partway: the sheet stays, so the softening returns.
+      transitionCoordinator?.notifyWhenInteractionChanges { [weak self] context in
+        if context.isCancelled { self?.set(true) }
+      }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+      super.viewDidDisappear(animated)
+      set(false)
+    }
   }
 }
 

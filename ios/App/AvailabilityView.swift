@@ -758,10 +758,22 @@ struct DayDrawer: View {
     NavigationStack {
       List { Group {
         Section {
-          Label(status.text, systemImage: status.icon)
-            .foregroundStyle(status.color)
-            .font(TW.headline)
-          ForEach(blocks) { block in
+          // Blocked all day: say who added it on the headline row itself,
+          // rather than an "All day" row repeating the headline.
+          if let whole = blocks.first(where: \.isAllDay) {
+            LabeledContent {
+              Text(source(whole))
+            } label: {
+              Label(status.text, systemImage: status.icon)
+                .foregroundStyle(status.color)
+                .font(TW.headline)
+            }
+          } else {
+            Label(status.text, systemImage: status.icon)
+              .foregroundStyle(status.color)
+              .font(TW.headline)
+          }
+          ForEach(blocks.filter { !$0.isAllDay }) { block in
             LabeledContent {
               Text(source(block))
             } label: {
@@ -781,7 +793,8 @@ struct DayDrawer: View {
               }
             }
             if !blocks.isEmpty {
-              Button(role: .destructive) {
+              // The accent, not red: red means "unavailable" on this page.
+              Button {
                 onFree()
                 dismiss()
               } label: {
