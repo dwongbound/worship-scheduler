@@ -96,7 +96,7 @@ struct AppTabBar: View {
       .allowsHitTesting(false)
       .accessibilityHidden(true)
     }
-    .padding(.horizontal, compact ? 28 : 12)
+    .padding(.horizontal, TabBarMetrics.sideInset(compact))
     .padding(.top, 6)
     .animation(TabBarMotion.animation(reduceMotion), value: compact)
     .sensoryFeedback(.selection, trigger: selection)
@@ -126,7 +126,19 @@ private struct TabBadge: View {
   }
 }
 
-private struct GlassCapsule: ViewModifier {
+/// The tab bar's shape, shared with what rides on it (the Availabilities
+/// form bar), so the two read as siblings: same width, same glass, changing
+/// together (Dylan 2026-12-22: "it should be standardized and match").
+enum TabBarMetrics {
+  /// Each side, outside the capsule: wider when slim, so it narrows.
+  static func sideInset(_ compact: Bool) -> CGFloat { compact ? 28 : 12 }
+  /// A riding bar's height: the full tab bar's, or one line when slim.
+  static func ridingHeight(_ compact: Bool) -> CGFloat { compact ? 48 : 58 }
+  /// Between a riding bar and the tab bar's glass.
+  static let gap: CGFloat = 10
+}
+
+struct GlassCapsule: ViewModifier {
   func body(content: Content) -> some View {
     if #available(iOS 26.0, *) {
       content.glassEffect(.regular, in: Capsule())

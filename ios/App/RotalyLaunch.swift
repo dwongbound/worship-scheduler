@@ -68,11 +68,16 @@ struct RotalyLaunchView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.wheelOrgAccent) private var orgAccent
   @Environment(LaunchHandoff.self) private var handoff
+  @Environment(\.scenePhase) private var scenePhase
   let done: () -> Void
 
-  @State private var start = Date.now
-  /// Flips when the word lands, for the haptic tap.
-  @State private var landed = false
+  /// When the clock started: nil until the app is really on screen, so a
+  /// slow first frame or iOS's zoom-open can't eat the beginning. Every
+  /// frame is drawn by time from here.
+  @State private var start: Date?
+  /// The scene is active (kept in @State: the clock's task reads it live).
+  @State private var active = false
+  @State private var haptics = LaunchHaptics()
 
   /// How long the animation holds before it starts to leave.
   private var hold: Double { reduceMotion ? LaunchMotion.stillDuration : LaunchMotion.duration }
@@ -83,7 +88,7 @@ struct RotalyLaunchView: View {
       // word's place in global coordinates, so know where the canvas starts.
       let origin = geo.frame(in: .global).origin
       TimelineView(.animation) { context in
-        let t = context.date.timeIntervalSince(start)
+        let t = start.map { context.date.timeIntervalSince($0) } ?? 0
         Canvas { canvas, size in
           draw(in: &canvas, size: size, origin: origin, t: t)
         }
@@ -92,19 +97,29 @@ struct RotalyLaunchView: View {
     .ignoresSafeArea()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Rotaly is loading")
-    .sensoryFeedback(.impact(weight: .light), trigger: landed)
+    .onChange(of: scenePhase, initial: true) { _, phase in active = phase == .active }
     .task { await run() }
   }
 
   /// The clock behind the drawing: tap when the word lands, then leave.
   private func run() async {
-    start = .now
     // The sign-in page keeps its own word hidden while ours is on its way.
     handoff.carrying = !reduceMotion
-    try? await Task.sleep(for: .seconds(reduceMotion ? 0.3 : LaunchMotion.landed))
-    landed = true
-    try? await Task.sleep(for: .seconds(hold - (reduceMotion ? 0.3 : LaunchMotion.landed)))
-    try? await Task.sleep(for: .seconds(max(LaunchMotion.glide, LaunchMotion.fade)))
+    // Build the outlines and the haptic pattern now, not inside the first
+    // frames. No haptics with Reduce Motion: there's no motion to feel.
+    _ = RotalyPaths.letters
+    _ = RotalyPaths.quarters
+    if !reduceMotion { haptics.prepare() }
+    defer { haptics.stop() }
+    // Start only once the app is active and a frame has gone up (the empty
+    // page is all that shows until then, and for LaunchMotion.lead after).
+    while !active && !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    try? await Task.sleep(for: .milliseconds(50))
+    start = .now
+    if !reduceMotion { haptics.play(glidesToSignIn: handoff.wordmarkFrame != nil) }
+    try? await Task.sleep(for: .seconds(hold + max(LaunchMotion.glide, LaunchMotion.fade)))
     // By now the canvas is either empty or its word sits exactly on the
     // page's own, so both swap in the same frame with nothing to see.
     handoff.carrying = false

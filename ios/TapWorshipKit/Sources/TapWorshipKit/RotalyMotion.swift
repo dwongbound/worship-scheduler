@@ -8,12 +8,25 @@ import Foundation
 /// ring, the ring rolls left into its place as the "o", and the letters slide
 /// out from behind it.
 public enum LaunchMotion {
-  /// When the word has all but landed: the moment for the haptic tap.
-  public static let landed = 1.3
+  // The two knobs (Dylan 2026-12-22: "delay the welcome animation (the
+  // beginning gets cut off) and make it a little slower (it feels rushed)").
+  /// The empty page held before anything moves, so iOS's own zoom-open has
+  /// finished before the first piece appears.
+  public static let lead = 0.3
+  /// How much slower than the original 1.7 s motion every stage runs, evenly:
+  /// 2.3 / 1.7 makes the motion itself 2.3 s.
+  public static let pace = 2.3 / 1.7
+
+  /// A moment of the original 1.7 s timeline, in real seconds from the start.
+  public static func at(_ original: Double) -> Double { lead + original * pace }
+
+  /// When the word has all but landed.
+  public static let landed = at(1.3)
   /// How long the animation holds the screen before it starts to leave.
-  public static let duration = 1.7
-  /// Leaving: the word's glide to its place on the sign-in page.
-  public static let glide = 0.5
+  public static let duration = at(1.7)
+  /// Leaving: the word's glide to its place on the sign-in page, slowed with
+  /// the rest.
+  public static let glide = 0.5 * pace
   /// Leaving: the fade of everything else (and of the word, with no glide).
   public static let fade = 0.4
   /// With Reduce Motion the still word holds this long instead.
@@ -56,8 +69,10 @@ public enum LaunchMotion {
   /// The quarters arrive one after another; the amber one (top right) last.
   private static let quarterDelays = [0.0, 0.24, 0.08, 0.16]
 
-  /// The pieces `t` seconds after the animation starts.
-  public static func frame(at t: Double) -> Frame {
+  /// The pieces `seconds` after the animation starts: nothing during the
+  /// lead, then the original timeline stretched by `pace`.
+  public static func frame(at seconds: Double) -> Frame {
+    let t = (seconds - lead) / pace
     // 1. The quarters fly in while the forming ring turns a quarter turn.
     let quarters = directions.indices.map { i -> Piece in
       let progress = unit((t - 0.05 - quarterDelays[i]) / 0.38)
@@ -87,6 +102,36 @@ public enum LaunchMotion {
       markDegrees: forming - 360 * rolled,
       letters: letters
     )
+  }
+
+  // ── Haptics ──
+
+  /// One haptic moment, timed from the same start as the drawing so the two
+  /// can't drift. `duration` 0 is a tap; longer is a rumble that fades out.
+  public struct HapticBeat: Equatable, Sendable {
+    public var time: Double
+    public var intensity: Double
+    public var sharpness: Double
+    public var duration: Double
+  }
+
+  /// The launch's feel (Dylan 2026-12-22: "add vibration where applicable"),
+  /// all subtle: a light tap as each quarter lands (the amber one, last, a
+  /// little firmer), a soft low rumble fading while the ring rolls, one
+  /// settle tap when the "o" stops in the word, and, gliding onto the
+  /// sign-in page, a very light tap as it lands there.
+  public static func haptics(glidesToSignIn: Bool) -> [HapticBeat] {
+    var beats = quarterDelays.indices.map { i in
+      let amber = i == RotalyArtwork.amberQuarter
+      return HapticBeat(time: at(0.05 + quarterDelays[i] + 0.38),
+                        intensity: amber ? 0.6 : 0.4, sharpness: amber ? 0.5 : 0.4, duration: 0)
+    }
+    beats.append(HapticBeat(time: at(0.62), intensity: 0.3, sharpness: 0.1, duration: 0.45 * pace))
+    beats.append(HapticBeat(time: at(1.07), intensity: 0.5, sharpness: 0.3, duration: 0))
+    if glidesToSignIn {
+      beats.append(HapticBeat(time: duration + glide, intensity: 0.3, sharpness: 0.5, duration: 0))
+    }
+    return beats.sorted { $0.time < $1.time }
   }
 
   /// How far the leaving has got (0-1) `seconds` after it began, eased, for

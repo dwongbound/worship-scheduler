@@ -5,13 +5,17 @@ import TapWorshipKit
 /// already show the new person (the web works the same way); approving makes
 /// it final, rejecting puts the seat back.
 ///
-/// Approve is one swipe because it's the common answer and it's what the
-/// seat already shows. Reject asks first: it moves someone off a set.
+/// One card per handoff that says it all, with its two answers on it (Dylan
+/// 2026-12-22: "more aesthetic to see and work with"). Reject asks first: it
+/// moves someone off a set. No swipe actions: a sideways swipe here switches
+/// sections, as everywhere else.
 struct ApprovalsView: View {
   @Environment(AppModel.self) private var model
 
   @State private var items: [ApiApproval] = []
   @State private var phase: Phase = .loading
+  /// The org the content on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
   @State private var busy: Set<String> = []
   @State private var confirmReject: ApiApproval?
   @State private var actionError: String?
@@ -28,16 +32,8 @@ struct ApprovalsView: View {
         .navigationTitle("Approvals")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
-        .navigationDestination(for: String.self) { id in
-          ApprovalDetailView(
-            approval: items.first { $0.id == id },
-            busy: busy.contains(id),
-            decide: decide,
-            askReject: { confirmReject = $0 }
-          )
-          .pausesTabSwipe()
-        }
         .refreshable { await load() }
+        .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
         .task(id: model.adminOrgID) { await load() }
         .confirmationDialog(
           "Reject this handoff?",
@@ -63,10 +59,16 @@ struct ApprovalsView: View {
   @ViewBuilder private var content: some View {
     switch phase {
     case .loading where items.isEmpty:
-      List { Group { ForEach(AdminPreviewData.approvals) { ApprovalRow(approval: $0) } }
-.listRowBackground(Color.twCard)
-}
-        .skeleton("Loading approvals")
+      List {
+        ForEach(AdminPreviewData.approvals) { approval in
+          Section { ApprovalCard(approval: approval, busy: false, readOnly: true, approve: {}, reject: {}) }
+            .listRowBackground(Color.twCard)
+        }
+      }
+      .listStyle(.insetGrouped)
+      .listSectionSpacing(12)
+      .twList()
+      .skeleton("Loading approvals")
     case .failed(let message) where items.isEmpty:
       BrandedEmpty(title: "Couldn't load approvals", systemImage: "wifi.exclamationmark", message: message) {
         Button("Try Again") { Task { await load() } }
@@ -76,33 +78,21 @@ struct ApprovalsView: View {
       if items.isEmpty {
         BrandedEmpty(title: "Nothing to approve", systemImage: "checkmark.seal", message: "When someone covers a set or two people trade, it waits here for you.")
       } else {
-        List { Group {
-          Section {
-            ForEach(items) { approval in
-              NavigationLink(value: approval.id) {
-                ApprovalRow(approval: approval, busy: busy.contains(approval.id))
-              }
-              .swipeActions(edge: .leading) {
-                if !model.readOnly {
-                  Button("Approve") { Task { await decide(approval, .approve) } }
-                    .tint(.green)
-                }
-              }
-              .swipeActions(edge: .trailing) {
-                if !model.readOnly {
-                  Button("Reject") { confirmReject = approval }
-                    .tint(.red)
-                }
-              }
-              .ownsSideSwipe(!model.readOnly)
-              .disabled(busy.contains(approval.id))
+        List {
+          ForEach(items) { approval in
+            Section {
+              ApprovalCard(
+                approval: approval,
+                busy: busy.contains(approval.id),
+                readOnly: model.readOnly,
+                approve: { Task { await decide(approval, .approve) } },
+                reject: { confirmReject = approval }
+              )
             }
-          } footer: {
-            EmptyView()
+            .listRowBackground(Color.twCard)
           }
         }
-.listRowBackground(Color.twCard)
-}
+        .listSectionSpacing(12)
         .listStyle(.insetGrouped)
         .twList()
       }
@@ -125,6 +115,9 @@ struct ApprovalsView: View {
     }
     do {
       let fresh = try await model.api.approvals(orgId: orgId)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
+      loadedFor = orgId
       withAnimation(.smooth) { items = fresh.sorted { $0.firstDate < $1.firstDate } }
       model.pendingApprovals = fresh.count
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
@@ -143,8 +136,6 @@ struct ApprovalsView: View {
       try await model.api.decide(approval, decision, orgId: orgId)
       withAnimation(.smooth) {
         items.removeAll { $0.id == approval.id }
-        // Decided from its own screen: back to the list.
-        model.approvalsPath.removeAll { $0 == approval.id }
       }
       model.pendingApprovals = items.count
       decided += 1
@@ -155,121 +146,84 @@ struct ApprovalsView: View {
   }
 }
 
-struct ApprovalRow: View {
-  let approval: ApiApproval
-  var busy = false
-
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Image(systemName: approval.kind == "swap" ? "arrow.left.arrow.right" : "person.badge.shield.checkmark")
-        .foregroundStyle(.tint)
-        .frame(width: 24)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(approval.summary)
-          .font(TW.headline)
-        Text(approval.firstDate, format: .dateTime.weekday(.abbreviated).month().day().hour().minute())
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-        if let reason = approval.reason, !reason.isEmpty {
-          Text("“\(reason)”")
-            .font(TW.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-        }
-      }
-      Spacer(minLength: 0)
-      if busy { ProgressView() }
-    }
-    .padding(.vertical, 4)
-    .accessibilityElement(children: .combine)
-  }
-}
-
-/// One handoff in full (Dylan 2026-12-21: "better UI"): one card that says
-/// it once — the set, who hands the seat to whom, the role, their reason —
-/// and the two answers pinned at the bottom, above the tab bar.
-struct ApprovalDetailView: View {
+/// One handoff as a card: for each set, its date tile, name, time and role,
+/// then who hands the seat to whom; their reason; then Reject | Approve.
+/// A swap shows both sets, one pair of answers at the bottom.
+struct ApprovalCard: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.tabBarHeight) private var barHeight
-  let approval: ApiApproval?
+  let approval: ApiApproval
   let busy: Bool
-  let decide: (ApiApproval, ApprovalDecision) async -> Void
-  let askReject: (ApiApproval) -> Void
+  let readOnly: Bool
+  let approve: () -> Void
+  let reject: () -> Void
 
   var body: some View {
-    if let approval {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          hero(approval)
-          if model.readOnly {
-            Text("Read-only preview: approve or reject on tapworship.com.")
-              .font(TW.footnote)
-              .foregroundStyle(.secondary)
-              .padding(.horizontal, 4)
-          }
-        }
-        .padding(16)
-      }
-      .background(Color.twPage)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        if !model.readOnly { answers(approval) }
-      }
-      .navigationTitle(approval.kind == "swap" ? "Swap request" : "Cover request")
-      .navigationBarTitleDisplayMode(.inline)
-    } else {
-      // Decided (here or on the web) while this screen was open.
-      BrandedEmpty(title: "Already handled", systemImage: "checkmark.circle", message: "This one has been approved or rejected.")
-    }
-  }
-
-  @ViewBuilder private func hero(_ approval: ApiApproval) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 12) {
       switch approval {
       case .cover(_, let role, let reason, let taker, let owner, let set):
-        setLine(set)
-        handoff(from: owner?.name ?? "Unknown", to: taker.name)
-        TeamPill(text: RoleLabels.label(for: role))
+        setHeader(set, role: role, tag: "Cover")
+        strip(from: owner?.name ?? "Unknown", to: taker.name)
         quote(reason)
-        Text("The seat already shows \(taker.name). Approving makes it final.")
-          .font(TW.footnote)
-          .foregroundStyle(.secondary)
       case .swap(_, let role, let reason, let requester, let recipient, let receive, let giveUp):
-        TeamPill(text: RoleLabels.label(for: role))
-        VStack(alignment: .leading, spacing: 6) {
-          setLine(giveUp)
-          handoff(from: requester.name, to: recipient.name)
-        }
-        Divider()
-        VStack(alignment: .leading, spacing: 6) {
-          setLine(receive)
-          handoff(from: recipient.name, to: requester.name)
-        }
+        setHeader(giveUp, role: role, tag: "Swap")
+        strip(from: requester.name, to: recipient.name)
+        setHeader(receive, role: role, tag: nil)
+          .padding(.top, 4)
+        strip(from: recipient.name, to: requester.name)
         quote(reason)
       }
+      if !readOnly { answers }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(16)
-    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.twCard))
+    .padding(.vertical, 6)
   }
 
-  /// "Sunday Service · Sun, Dec 27, 8:15 AM".
-  private func setLine(_ set: ApprovalSetRef) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(set.label ?? "Set").font(TW.headline)
-      Text(set.startsAt, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-        .font(TW.subheadline)
-        .foregroundStyle(.secondary)
+  /// Tile · "Sunday Service" / "Sun, 8:15 AM · Bass" · a Cover/Swap tag.
+  private func setHeader(_ set: ApprovalSetRef, role: String, tag: String?) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      DateTile(date: set.startsAt)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(set.label ?? "Set").font(TW.headline).lineLimit(2)
+        Text("\(Self.time(set.startsAt)) · \(RoleLabels.label(for: role))")
+          .font(TW.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let tag {
+        Text(tag)
+          .font(TW.caption.weight(.semibold))
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .foregroundStyle(Color.twAdmin)
+          .background(Color.twAdmin.opacity(0.16), in: Capsule())
+      }
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel([tag, set.label ?? "Set", set.startsAt.formatted(Self.style(date: true)), RoleLabels.label(for: role)].compactMap { $0 }.joined(separator: ", "))
   }
 
-  /// "SP Sung Park → JA Joon Ahn".
-  private func handoff(from: String, to: String) -> some View {
+  /// "Sun, 8:15 AM" in the app's zone, on the phone's own 12/24-hour clock.
+  static func time(_ date: Date) -> String { date.formatted(style(date: false)) }
+  private static func style(date: Bool) -> Date.FormatStyle {
+    var style: Date.FormatStyle = date
+      ? .dateTime.weekday(.wide).month(.wide).day().hour().minute()
+      : .dateTime.weekday(.abbreviated).hour().minute()
+    style.timeZone = AppConfig.appTimeZone
+    return style
+  }
+
+  /// The person leaving (grey) → the person playing (accent), in an inset
+  /// strip; stacked when the names don't fit on one line.
+  private func strip(from: String, to: String) -> some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) { person(from); arrow; person(to) }
-      VStack(alignment: .leading, spacing: 6) { person(from); HStack(spacing: 8) { arrow; person(to) } }
+      HStack(spacing: 8) { person(from, leaving: true); arrow; person(to, leaving: false); Spacer(minLength: 0) }
+      VStack(alignment: .leading, spacing: 6) {
+        person(from, leaving: true)
+        HStack(spacing: 8) { arrow; person(to, leaving: false) }
+      }
     }
+    .padding(10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color.twFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(from) to \(to)")
   }
@@ -278,34 +232,42 @@ struct ApprovalDetailView: View {
     Image(systemName: "arrow.right").font(TW.subheadline.weight(.semibold)).foregroundStyle(.secondary)
   }
 
-  private func person(_ name: String) -> some View {
+  private func person(_ name: String, leaving: Bool) -> some View {
     HStack(spacing: 6) {
       Text(TeamList.initials(name))
         .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.twAccent)
+        .foregroundStyle(leaving ? Color.secondary : Color.twAccent)
         .frame(width: 30, height: 30)
-        .background(Circle().fill(Color.twAccentSoft))
-      Text(name).font(TW.body.weight(.medium)).lineLimit(1)
+        .background(Circle().fill(leaving ? Color.secondary.opacity(0.15) : Color.twAccentSoft))
+      Text(name)
+        .font(TW.body.weight(leaving ? .regular : .medium))
+        .foregroundStyle(leaving ? Color.secondary : Color.primary)
+        .lineLimit(1)
     }
   }
 
   @ViewBuilder private func quote(_ reason: String?) -> some View {
     if let reason, !reason.isEmpty {
       Text("“\(reason)”")
-        .font(TW.body.italic())
+        .font(TW.subheadline.italic())
         .foregroundStyle(.primary)
         .padding(.leading, 10)
         .overlay(alignment: .leading) { Capsule().fill(Color.twBorder).frame(width: 3) }
     }
   }
 
-  /// Reject | Approve, pinned above the tab bar.
-  private func answers(_ approval: ApiApproval) -> some View {
+  /// Reject | Approve. A swipe between sections that ends on one of these
+  /// never presses it (justSwiped).
+  private var answers: some View {
     HStack(spacing: 12) {
-      Button("Reject", role: .destructive) { askReject(approval) }
-        .buttonStyle(ActionButtonStyle(kind: .outline))
+      Button("Reject") {
+        guard !model.justSwiped else { return }
+        reject()
+      }
+      .buttonStyle(ActionButtonStyle(kind: .dangerOutline))
       Button {
-        Task { await decide(approval, .approve) }
+        guard !model.justSwiped else { return }
+        approve()
       } label: {
         ZStack {
           Text("Approve").opacity(busy ? 0 : 1)
@@ -314,11 +276,9 @@ struct ApprovalDetailView: View {
       }
       .buttonStyle(ActionButtonStyle(kind: .primary))
     }
+    .controlSize(.regular)
     .disabled(busy)
-    .padding(.horizontal, 16)
-    .padding(.top, 10)
-    .padding(.bottom, 10 + barHeight)
-    .background(.bar)
+    .padding(.top, 4)
   }
 }
 
@@ -482,7 +442,8 @@ private struct SectionSwitch: View {
         if section == .approvals && model.pendingApprovals > 0 {
           Text("\(model.pendingApprovals)")
             .font(TW.caption.weight(.bold))
-            .foregroundStyle(.white)
+            // Dark on the amber: white on it was hard to read.
+            .foregroundStyle(Color(white: 0.1))
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
             .background(Capsule().fill(Color.twAdmin))

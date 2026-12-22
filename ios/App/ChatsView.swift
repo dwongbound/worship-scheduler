@@ -2,10 +2,10 @@ import SwiftUI
 import TapWorshipKit
 
 /// Admin › Sets: the org's weekly set times, editable (Dylan 2026-12-16), and
-/// who's added to their Slack group chats on top of each set's own people
-/// (2026-12-13): the org-wide list, then each recurring set's own list, which
-/// STACKS on it. Each card shows the org-wide people dimmed so the stacking
-/// reads. Chat chips save at once; the set-time form saves on Save.
+/// who each one's Slack group chats add on top of the set's own people. The
+/// org-wide list those stack on ("In every group chat") lives in org settings
+/// (Dylan 2026-12-22: "this should be in the admin settings"; EveryChatView).
+/// The set-time form saves on Save.
 struct ChatsView: View {
   @Environment(AppModel.self) private var model
 
@@ -29,10 +29,9 @@ struct ChatsView: View {
   /// main: a server that does sends `chatMemberIds` on every row.
   private var perSetChatsLive: Bool { templates.contains { $0.chatMemberIds != nil } }
   @State private var phase: Phase = .loading
-  @State private var addingToEveryChat = false
-  @State private var everyChatOpen = false
+  /// The org the content on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
   @State private var error: String?
-  @State private var saved = 0
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -50,13 +49,13 @@ struct ChatsView: View {
       default:
         ScrollView {
           VStack(spacing: 12) {
-            everyChatCard
             if templates.isEmpty {
-              Text("No weekly set times yet. Tap + to add one.")
-                .font(TW.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
+              BrandedEmpty(
+                title: "No weekly times yet",
+                systemImage: "calendar.badge.clock",
+                message: model.readOnly ? nil : "Tap + to add the first one."
+              ) { EmptyView() }
+              .padding(.top, 80)
             } else {
               ForEach(templates) { templateCard($0) }
             }
@@ -80,15 +79,14 @@ struct ChatsView: View {
     }
     .adminHeaderInset()
     .background(Color.twPage)
+    .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
     .task(id: model.adminOrgID) { await load() }
-    .sensoryFeedback(.success, trigger: saved)
     .sheet(item: $editing) { target in
       TemplateEditor(
         template: { if case .edit(let t) = target { t } else { nil } }(),
         teams: teams, users: users, perSetChatsLive: perSetChatsLive
       ) { await load() }
     }
-    .sheet(isPresented: $everyChatOpen) { everyChatSheet }
     .alert("Couldn't save that", isPresented: Binding(
       get: { error != nil },
       set: { if !$0 { error = nil } }
@@ -98,68 +96,6 @@ struct ChatsView: View {
   }
 
   // MARK: Cards
-
-  /// One quiet row; who's in every chat is edited on its own screen.
-  private var everyChatCard: some View {
-    let count = GroupChats.everyChat(users).count
-    return Button { everyChatOpen = true } label: {
-      HStack(spacing: 12) {
-        Image(systemName: "bubble.left.and.bubble.right.fill")
-          .font(TW.headline)
-          .foregroundStyle(Color.twAccent)
-          .frame(width: 52, height: 52)
-          .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.twAccentSoft))
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Every chat").font(TW.headline).foregroundStyle(.primary)
-          Text(count == 0 ? "No one yet" : count == 1 ? "1 person" : "\(count) people")
-            .font(TW.footnote)
-            .foregroundStyle(.secondary)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.right")
-          .font(TW.footnote.weight(.semibold))
-          .foregroundStyle(.tertiary)
-      }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityHint("Shows who is added to every Slack group chat")
-    .chatCard()
-  }
-
-  /// The people in every chat, with remove and add.
-  private var everyChatSheet: some View {
-    let people = GroupChats.everyChat(users)
-    return NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Added to every Slack group chat, on top of who's on the set.")
-            .font(TW.footnote)
-            .foregroundStyle(.secondary)
-          FlowLayout(spacing: 6) {
-            ForEach(people) { person in
-              ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setEveryChat(person, on: false) })
-            }
-            if !model.readOnly { AddChatChip { addingToEveryChat = true } }
-          }
-          if people.isEmpty && model.readOnly {
-            Text("No one yet").font(TW.footnote).foregroundStyle(.secondary)
-          }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .navigationTitle("Every chat")
-      .navigationBarTitleDisplayMode(.inline)
-      .sheetChrome(close: { everyChatOpen = false })
-      .sheet(isPresented: $addingToEveryChat) {
-        AddChatPeopleSheet(people: users, excluded: Set(GroupChats.everyChat(users).map(\.id))) { person in
-          setEveryChat(person, on: true)
-        }
-      }
-    }
-    .presentationDetents([.medium, .large])
-  }
 
   private func templateCard(_ template: ApiSetTemplate) -> some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -195,33 +131,7 @@ struct ChatsView: View {
     .chatCard()
   }
 
-  // MARK: Saving
-
-  /// Org-wide list: the person's "Include in all group chats".
-  private func setEveryChat(_ person: ApiAdminUser, on: Bool) {
-    guard let orgId = model.adminOrgID, let index = users.firstIndex(of: person) else { return }
-    withAnimation(.smooth) {
-      users[index] = person.with(alwaysInGroupChats: on)
-    }
-    Task {
-      do {
-        try await model.api.updateMember(person.id, MemberPatch(alwaysInGroupChats: on), orgId: orgId)
-        saved += 1
-      } catch {
-        await failed(error)
-      }
-    }
-  }
-
-  /// A refused save: say why, and show what's really stored.
-  private func failed(_ failure: Error) async {
-    if case APIError.server(status: 404, _) = failure {
-      error = "Not on the live site yet."
-    } else if let message = model.handle(failure) {
-      error = message
-    }
-    await load()
-  }
+  // MARK: Loading
 
   private func load() async {
     guard let orgId = await model.currentAdminOrgID() else {
@@ -233,6 +143,9 @@ struct ChatsView: View {
       async let times = model.api.templates(orgId: orgId)
       async let catalog = model.api.teams(orgId: orgId)
       let (freshUsers, freshTemplates, freshTeams) = try await (people, times, catalog)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
+      loadedFor = orgId
       withAnimation(.smooth) {
         users = freshUsers
         templates = freshTemplates

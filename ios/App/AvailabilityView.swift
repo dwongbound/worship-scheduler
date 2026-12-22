@@ -246,10 +246,9 @@ struct AvailabilityView: View {
       .disabled(busyRequest != nil)
       .padding(.leading, 16)
       .padding(.trailing, 8)
-      // The +'s height, so the two sit level as one row.
-      .frame(minHeight: PlusDisc.size)
-      .background(.regularMaterial, in: Capsule())
-      .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.15)))
+      .frame(maxHeight: .infinity)
+      // The tab bar's own glass (TabBarMetrics: the slot sizes it).
+      .modifier(GlassCapsule())
       // A bar pinned over the page: at the accessibility text sizes it grew
       // to a third of the screen. Capped like the tab bar under it; the
       // menu and the page itself still grow all the way.
@@ -275,10 +274,19 @@ struct AvailabilityView: View {
             .font(TW.caption.weight(.semibold))
             .foregroundStyle(.secondary)
         }
+        // Slim: one line, the status a dot (VoiceOver still reads it).
+        if model.tabBarCompact {
+          Circle().fill(done ? Color.green : Color.orange)
+            .frame(width: 7, height: 7)
+            .transition(.opacity)
+        }
       }
-      Text(done ? "✓ Submitted" : "● Not submitted")
-        .font(TW.caption.weight(.medium))
-        .foregroundStyle(done ? Color.green : Color.orange)
+      if !model.tabBarCompact {
+        Text(done ? "✓ Submitted" : "● Not submitted")
+          .font(TW.caption.weight(.medium))
+          .foregroundStyle(done ? Color.green : Color.orange)
+          .transition(.opacity)
+      }
     }
     .frame(minHeight: 44)
     .contentShape(Rectangle())
@@ -758,10 +766,22 @@ struct DayDrawer: View {
     NavigationStack {
       List { Group {
         Section {
-          Label(status.text, systemImage: status.icon)
-            .foregroundStyle(status.color)
-            .font(TW.headline)
-          ForEach(blocks) { block in
+          // Blocked all day: say who added it on the headline row itself,
+          // rather than an "All day" row repeating the headline.
+          if let whole = blocks.first(where: \.isAllDay) {
+            LabeledContent {
+              Text(source(whole))
+            } label: {
+              Label(status.text, systemImage: status.icon)
+                .foregroundStyle(status.color)
+                .font(TW.headline)
+            }
+          } else {
+            Label(status.text, systemImage: status.icon)
+              .foregroundStyle(status.color)
+              .font(TW.headline)
+          }
+          ForEach(blocks.filter { !$0.isAllDay }) { block in
             LabeledContent {
               Text(source(block))
             } label: {
@@ -781,7 +801,8 @@ struct DayDrawer: View {
               }
             }
             if !blocks.isEmpty {
-              Button(role: .destructive) {
+              // The accent, not red: red means "unavailable" on this page.
+              Button {
                 onFree()
                 dismiss()
               } label: {

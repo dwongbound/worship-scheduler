@@ -474,8 +474,9 @@ let runs = Availability.runs(inWindow, calendar: la)
 check("back-to-back days fold into runs", runs.map(\.days) == [1, 3, 1, 1] && runs[1].level == .full)
 check("a different level starts a new run", Availability.runs(inWindow, calendar: la).last?.level == .partial)
 check("day details put all-day first", Availability.dayDetails([tuesdayEvenings, everyTuesday], on: "2026-11-10", calendar: la).map(\.id) == ["r1", "r2"])
-check("times read like the web's", Availability.timeLabel(18 * 60) == "6 PM" && Availability.timeLabel(9 * 60 + 30) == "9:30 AM" && Availability.timeLabel(0) == "12 AM" && Availability.timeLabel(12 * 60) == "12 PM")
-check("window words", Availability.windowLabel(everyTuesday) == "All day" && Availability.windowLabel(tuesdayEvenings) == "6 PM – 9 PM")
+check("times read like the web's", Availability.timeLabel(18 * 60, twentyFourHour: false) == "6 PM" && Availability.timeLabel(9 * 60 + 30, twentyFourHour: false) == "9:30 AM" && Availability.timeLabel(0, twentyFourHour: false) == "12 AM" && Availability.timeLabel(12 * 60, twentyFourHour: false) == "12 PM")
+check("times follow a 24-hour phone", Availability.timeLabel(18 * 60, twentyFourHour: true) == "18:00" && Availability.timeLabel(9 * 60 + 30, twentyFourHour: true) == "09:30" && Availability.timeLabel(24 * 60, twentyFourHour: true) == "00:00")
+check("window words", Availability.windowLabel(everyTuesday) == "All day" && Availability.windowLabel(tuesdayEvenings) == "\(Availability.timeLabel(18 * 60)) – \(Availability.timeLabel(21 * 60))")
 check("weekly rules sort by day then time", Availability.weeklyRules([tuesdayEvenings, trip, everyTuesday]).map(\.id) == ["r1", "r2"])
 check("weekly title", Availability.weeklyTitle(everyTuesday) == "Every Tuesday")
 check("timed blocks list only part-day, upcoming ones", Availability.timedBlocks([trip, morning, everyTuesday], now: laDay("2026-11-18"), calendar: la).map(\.id) == ["d2"]
@@ -752,7 +753,7 @@ do {
   check("candidates hide the already-added", GroupChats.candidates(users, excluding: ["a", "b"], query: "").map(\.id) == ["c"])
   check("adding keeps one copy", GroupChats.adding("a", to: ["a"]) == ["a"] && GroupChats.adding("c", to: ["a"]) == ["a", "c"])
   check("removing", GroupChats.removing("a", from: ["a", "c"]) == ["c"])
-  check("when", GroupChats.when(old) == "Wednesday · 7 PM")
+  check("when", GroupChats.when(old) == "Wednesday · \(Availability.timeLabel(19 * 60))")
   let json = #"{"id":"u","name":"U","username":"u","isMD":false,"isAdmin":false,"teams":[]}"#
   let decoded = try? TapWorship.makeDecoder().decode(ApiAdminUser.self, from: Data(json.utf8))
   check("older server: no alwaysInGroupChats = not in every chat", decoded?.inEveryChat == false)
@@ -1127,10 +1128,10 @@ do {
         first.quarters.allSatisfy { $0.opacity == 0 } && first.letters.allSatisfy { $0.opacity == 0 })
   check("launch: the ring forms big, in the middle of the word",
         first.markScale > 2 && abs(RotalyArtwork.markCenter.x + first.markDX - (RotalyArtwork.box.x + RotalyArtwork.box.width / 2)) < 1)
-  let ring = LaunchMotion.frame(at: 0.7)
+  let ring = LaunchMotion.frame(at: LaunchMotion.at(0.7))
   check("launch: the amber quarter arrives last",
-        LaunchMotion.frame(at: 0.2).quarters[RotalyArtwork.amberQuarter].opacity == 0
-        && LaunchMotion.frame(at: 0.2).quarters[0].opacity > 0
+        LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[RotalyArtwork.amberQuarter].opacity == 0
+        && LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[0].opacity > 0
         && ring.quarters.allSatisfy { $0.opacity == 1 && abs($0.dx) < 0.001 && abs($0.dy) < 0.001 })
   check("launch: no letter shows before the ring starts to roll aside",
         ring.letters.allSatisfy { $0.opacity == 0 })
@@ -1141,9 +1142,48 @@ do {
         && end.markDX == 0 && end.markDY == 0 && end.markScale == 1
         && end.markDegrees.truncatingRemainder(dividingBy: 360) == 0)
   check("launch: it has settled a little before it leaves", LaunchMotion.frame(at: LaunchMotion.duration - 0.2) == end)
+  check("launch: an empty page for the lead, then the pieces",
+        LaunchMotion.frame(at: LaunchMotion.lead - 0.01).quarters.allSatisfy { $0.opacity == 0 }
+        && LaunchMotion.frame(at: LaunchMotion.lead + 0.2).quarters[0].opacity > 0)
+  check("launch: 0.3 s lead, then 2.3 s of motion; the glide slowed to match",
+        abs(LaunchMotion.lead - 0.3) < 1e-9 && abs(LaunchMotion.duration - 2.6) < 1e-9
+        && abs(LaunchMotion.glide - 0.5 * 2.3 / 1.7) < 1e-9)
+  let beats = LaunchMotion.haptics(glidesToSignIn: false)
+  let taps = beats.filter { $0.duration == 0 }
+  check("launch haptics: four landing taps, amber last and firmest, then the settle",
+        taps.count == 5 && taps[3].intensity > taps[0].intensity
+        && abs(taps[3].time - LaunchMotion.at(0.05 + 0.24 + 0.38)) < 1e-9
+        && abs(taps[4].time - LaunchMotion.at(1.07)) < 1e-9)
+  check("launch haptics: one soft rumble over the roll, all inside the animation",
+        beats.filter { $0.duration > 0 }.count == 1
+        && beats.allSatisfy { $0.time > LaunchMotion.lead && $0.time + $0.duration <= LaunchMotion.duration && $0.intensity <= 0.6 })
+  check("launch haptics: a light tap as the word lands on sign-in, only when it glides there",
+        LaunchMotion.haptics(glidesToSignIn: true).count == beats.count + 1
+        && LaunchMotion.haptics(glidesToSignIn: true).last!.time == LaunchMotion.duration + LaunchMotion.glide)
   check("launch: leaving runs 0 to 1 and stops there",
         LaunchMotion.leaving(0, over: 0.5) == 0 && LaunchMotion.leaving(0.5, over: 0.5) == 1
         && LaunchMotion.leaving(9, over: 0.5) == 1 && LaunchMotion.leaving(-1, over: 0.5) == 0)
+}
+
+do {
+  // Switching org: the old org's content never shows under the new name.
+  check("org switch: stale only once content is from another org",
+        OrgSwitch.isStale(chosen: "b", shown: "a") && !OrgSwitch.isStale(chosen: "a", shown: "a")
+        && !OrgSwitch.isStale(chosen: "b", shown: nil) && !OrgSwitch.isStale(chosen: nil, shown: "a"))
+  check("org switch: a quick answer (0.1 s) gets no wheel, just a blank beat",
+        OrgSwitch.cover(at: 0.05, answeredAt: 0.1) == .blank && OrgSwitch.cover(at: 0.15, answeredAt: 0.1) == .none
+        && OrgSwitch.cover(at: 0.25, answeredAt: 0.1) == .none)
+  check("org switch: a slow answer shows the wheel from 0.2 s, held 0.4 s",
+        OrgSwitch.cover(at: 0.1, answeredAt: 0.3) == .blank && OrgSwitch.cover(at: 0.3, answeredAt: 0.3) == .wheel
+        && OrgSwitch.cover(at: 0.55, answeredAt: 0.3) == .wheel && OrgSwitch.cover(at: 0.61, answeredAt: 0.3) == .none)
+  check("org switch: a long load keeps the wheel until the answer",
+        OrgSwitch.cover(at: 3, answeredAt: nil) == .wheel && OrgSwitch.cover(at: 2.9, answeredAt: 3) == .wheel
+        && OrgSwitch.cover(at: 3.01, answeredAt: 3) == .none)
+  check("org switch: the hold counts from when the wheel came up",
+        OrgSwitch.holdLeft(shownFor: 0.1) == 0.4 - 0.1 && OrgSwitch.holdLeft(shownFor: 2) == 0)
+  check("org switch: switching again drops the older answer",
+        !OrgSwitch.accepts(answerFor: "a", chosen: "b") && OrgSwitch.accepts(answerFor: "b", chosen: "b")
+        && OrgSwitch.accepts(answerFor: "a", chosen: nil))
 }
 
 check("spinner: a quarter turn a beat, resting at the end of each",

@@ -322,11 +322,20 @@ public enum Availability {
 
   public static let dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-  /// "6 PM", "6:30 PM", "12 AM". 1440 reads as midnight.
-  public static func timeLabel(_ minutes: Int) -> String {
+  /// Whether the phone shows a 24-hour clock (Settings › General › Date &
+  /// Time, or a region that uses one): every hand-built time follows it,
+  /// like the system's own formatters do.
+  public static var phoneUses24Hour: Bool {
+    !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "a").contains("a")
+  }
+
+  /// "6 PM", "6:30 PM", "12 AM"; on a 24-hour phone "18:00", "09:30",
+  /// "00:00". 1440 reads as midnight.
+  public static func timeLabel(_ minutes: Int, twentyFourHour: Bool = phoneUses24Hour) -> String {
     let m = ((minutes % fullDay) + fullDay) % fullDay
     let hour24 = m / 60
     let minute = m % 60
+    if twentyFourHour { return String(format: "%02d:%02d", hour24, minute) }
     let hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12
     let suffix = hour24 < 12 ? "AM" : "PM"
     return minute == 0 ? "\(hour12) \(suffix)" : String(format: "%d:%02d %@", hour12, minute, suffix)

@@ -320,7 +320,8 @@ struct DevServerBadge: View {
 struct ActionButtonStyle: ButtonStyle {
   /// `outline` is the plain white, outlined button (the landing's Sign in);
   /// `google` is the same shape, which is Google's own branded style.
-  enum Kind { case primary, destructive, google, outline }
+  /// `dangerOutline` is red text in a red outline (Reject on a card).
+  enum Kind { case primary, destructive, google, outline, dangerOutline }
   static let height: CGFloat = 50
   let kind: Kind
   @Environment(\.isEnabled) private var isEnabled
@@ -336,6 +337,7 @@ struct ActionButtonStyle: ButtonStyle {
       // (#131314) with #8E918F in dark mode — its sign-in branding guidelines.
       .overlay {
         if kind == .google || kind == .outline { Capsule().strokeBorder(googleBorder, lineWidth: 1) }
+        if kind == .dangerOutline { Capsule().strokeBorder(Color.red.opacity(0.6), lineWidth: 1) }
       }
       .opacity(configuration.isPressed ? 0.75 : 1)
       .contentShape(Capsule())
@@ -346,6 +348,7 @@ struct ActionButtonStyle: ButtonStyle {
   private var foreground: Color {
     switch kind {
     case .primary, .destructive: .white
+    case .dangerOutline: .red
     case .google, .outline: colorScheme == .dark ? Color(white: 0.89) : Color(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255)
     }
   }
@@ -354,6 +357,7 @@ struct ActionButtonStyle: ButtonStyle {
     switch kind {
     case .primary: isEnabled ? Color.twAccent : Color.secondary.opacity(0.35)
     case .destructive: isEnabled ? .red : Color.secondary.opacity(0.35)
+    case .dangerOutline: .clear
     case .google, .outline: colorScheme == .dark ? Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255) : .white
     }
   }

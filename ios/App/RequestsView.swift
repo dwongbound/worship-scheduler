@@ -11,6 +11,8 @@ struct RequestsView: View {
   @State private var users: [ApiAdminUser] = []
   @State private var teams: [ApiOrgTeam] = []
   @State private var phase: Phase = .loading
+  /// The org the content on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
   @State private var creating = false
   @State private var open: ApiAdminRequest?
 
@@ -60,6 +62,7 @@ struct RequestsView: View {
     }
     .adminHeaderInset()
     .background(Color.twPage)
+    .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
     .task(id: model.adminOrgID) { await load() }
     .sheet(isPresented: $creating) {
       NewRequestSheet(teams: teams) { await load() }
@@ -112,6 +115,9 @@ struct RequestsView: View {
       async let u = model.api.adminUsers(orgId: orgId)
       async let t = model.api.teams(orgId: orgId)
       let (fresh, people, catalog) = try await (r, u, t)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
+      loadedFor = orgId
       withAnimation(.smooth) {
         requests = fresh
         users = people
