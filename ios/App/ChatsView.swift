@@ -41,7 +41,7 @@ struct ChatsView: View {
     Group {
       switch phase {
       case .loading where users.isEmpty:
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        RotalyLoader(label: "Loading group chats")
       case .failed(let message) where users.isEmpty:
         BrandedEmpty(title: "Couldn't load group chats", systemImage: "wifi.exclamationmark", message: message) {
           Button("Try Again") { Task { await load() } }

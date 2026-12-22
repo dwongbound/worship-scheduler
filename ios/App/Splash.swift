@@ -2,15 +2,14 @@ import SwiftUI
 import TapWorshipKit
 
 // The web's LoadingScreen, in the app, and one calm screen for everyone:
-// the org's icon breathing gently, its app name, and its loading message.
-// All three are the org's own (Org settings → Customize), as this phone last
-// saw them (`Brand.rememberedSplash`), since the splash shows before anything
-// loads. Nothing remembered or nothing set = Classic tw, "Rotaly" and the
-// default line. Shown once while the app opens, then fades away.
+// the Rotaly wheel turning (Dylan 2026-12-21, in place of the org's icon
+// breathing), the org's app name, and its loading message. The name and the
+// line are the org's own (Org settings → Customize), as this phone last saw
+// them (`Brand.rememberedSplash`), since the splash shows before anything
+// loads. Shown once while the app opens, then fades away, for an org that
+// goes by its own name; everyone else gets RotalyLaunchView instead.
 
 struct SplashView: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var on = false
   /// Everything fades up over the launch screen's plain color, rather than
   /// appearing in one frame.
   @State private var shown = false
@@ -20,15 +19,9 @@ struct SplashView: View {
     ZStack {
       Color.twPage.ignoresSafeArea()
       VStack(spacing: 14) {
-        Image("IconPreview-\(look.appIcon)")
-          .resizable()
-          .scaledToFit()
-          .frame(width: 80, height: 80)
-          .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-          .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-          // The one moving thing; still when Reduce Motion is on.
-          .scaleEffect(on ? 1.02 : 0.98)
-          .opacity(on || reduceMotion ? 1 : 0.8)
+        // The one moving thing; RotalySpinner keeps it calm for Reduce Motion.
+        RotalySpinner(look: .brand)
+          .frame(width: RotalyLoader.side, height: RotalyLoader.side)
           .padding(.bottom, 6)
           .accessibilityHidden(true)
         Text(look.appName)
@@ -47,8 +40,6 @@ struct SplashView: View {
     .accessibilityLabel("\(look.appName) is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
-      guard !reduceMotion else { return }
-      withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { on = true }
     }
   }
 }

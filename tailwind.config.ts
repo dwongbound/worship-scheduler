@@ -56,10 +56,15 @@ const config: Config = {
           "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.5" },
           "40%": { transform: "translateY(-60%)", opacity: "1" },
         },
-        // The splash icon's gentle breathing (LoadingScreen).
-        breathe: {
-          "0%, 100%": { opacity: "0.8", transform: "scale(0.98)" },
-          "50%": { opacity: "1", transform: "scale(1.02)" },
+        // The Rotaly wheel turning in quarter steps with a short rest after
+        // each (RotalySpinner): four steps make the full turn, so the loop
+        // never jumps back. Each step eases in and out by itself.
+        wheel: {
+          "0%": { transform: "rotate(0deg)", animationTimingFunction: "ease-in-out" },
+          "18.75%, 25%": { transform: "rotate(90deg)", animationTimingFunction: "ease-in-out" },
+          "43.75%, 50%": { transform: "rotate(180deg)", animationTimingFunction: "ease-in-out" },
+          "68.75%, 75%": { transform: "rotate(270deg)", animationTimingFunction: "ease-in-out" },
+          "93.75%, 100%": { transform: "rotate(360deg)" },
         },
         // Draws a checkmark by animating the SVG stroke into view (the path
         // sets `stroke-dasharray/-dashoffset: 24` so it starts hidden).
@@ -85,7 +90,7 @@ const config: Config = {
       },
       animation: {
         jump: "jump 1.2s ease-in-out infinite",
-        breathe: "breathe 2.4s ease-in-out infinite",
+        wheel: "wheel 2.4s infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
         "toast-in": "toast-in 0.2s ease-out",
         "flash-fade": "flash-fade 1.2s ease-out forwards",

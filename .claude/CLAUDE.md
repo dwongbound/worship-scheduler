@@ -60,12 +60,15 @@ Playwright (e2e) · Docker.
 - **Theme:** `lib/theme.ts` is the single source of truth for the
   light/dark/**system** modes; the inline script in `app/layout.tsx` mirrors
   its resolve logic to avoid a flash. Keep them in sync.
-- **Loaders:** `Spinner` (generic), `LoadingDots` (3 jumping dots for
-  in-place refreshes — keep content mounted so data doesn't flash),
-  `LoadingScreen` (full-screen splash: the org's icon breathing, its app
-  name and loading message, remembered per device). Custom
-  keyframes (`jump`, `breathe`, …) live in
-  `tailwind.config.ts`.
+- **Loaders:** `RotalySpinner` (the wordmark's wheel turning in quarter
+  steps: `look="brand"` ink and amber for a full screen, `look="tint"` in the
+  text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
+  (3 jumping dots for in-place refreshes — keep content mounted so data
+  doesn't flash), `LoadingScreen` (full-screen splash: the wheel turning, the
+  org's app name and loading message, remembered per device). Custom
+  keyframes (`jump`, `wheel`, …) live in `tailwind.config.ts`. The iPhone app
+  has the same wheel: every `ProgressView()` is it (`RotalyProgressStyle`),
+  and `RotalyLoader` is the full-screen one.
 - **Branding:** the product is **Rotaly** (the domain is still tapworship.com).
   The artwork lives in `assets/rotaly/` (source only, never served; see its
   README): the wordmark, the wheel mark and four 1024 icon colourways. The web

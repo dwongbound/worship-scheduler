@@ -20,7 +20,7 @@ struct RequestsView: View {
     Group {
       switch phase {
       case .loading where requests.isEmpty:
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        RotalyLoader(label: "Loading requests")
       case .failed(let message) where requests.isEmpty:
         BrandedEmpty(title: "Couldn't load requests", systemImage: "wifi.exclamationmark", message: message) {
           Button("Try Again") { Task { await load() } }

@@ -120,7 +120,7 @@ struct RosterEditorSheet: View {
             Button("Try again") { Task { await load() } }
           }
         } else {
-          ProgressView()
+          RotalyLoader(label: "Loading the team")
         }
       }
       .navigationTitle("Edit roster")
