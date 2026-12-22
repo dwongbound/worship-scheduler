@@ -13,15 +13,17 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { parseRememberedLook, readRememberedLookRaw } from "@/lib/brandCache";
-import { DEFAULT_LOOK } from "@/lib/orgBranding";
+import { DEFAULT_LOOK, ROTALY_ICONS } from "@/lib/orgBranding";
 import RotalySpinner from "./RotalySpinner";
 
 // The store never changes while a splash is up, so there's nothing to listen to.
 const noSubscribe = () => () => {};
 
-/** The org's own splash icon, or null for the default look (the wheel). */
+/** The org's own splash icon, or null for the wheel: the default look and
+ *  the Rotaly icons (the wheel in other colours) get the wheel. */
 export function splashIcon(look: { appIcon: string }): string | null {
-  return look.appIcon !== DEFAULT_LOOK.appIcon ? look.appIcon : null;
+  if (look.appIcon === DEFAULT_LOOK.appIcon || ROTALY_ICONS.includes(look.appIcon)) return null;
+  return look.appIcon;
 }
 
 export default function LoadingScreen() {

@@ -62,6 +62,8 @@ describe("RotalySpinner", () => {
   it("the splash keeps an org's own icon, and shows the wheel only for the default look", () => {
     expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "sunrise" })).toBe("sunrise");
     expect(splashIcon(DEFAULT_LOOK)).toBeNull();
+    expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "ink" })).toBeNull();
+    expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "teal" })).toBeNull();
     // The default look (the server render, a first visit) draws the wheel.
     expect(renderToStaticMarkup(createElement(LoadingScreen))).toContain("animate-wheel");
   });

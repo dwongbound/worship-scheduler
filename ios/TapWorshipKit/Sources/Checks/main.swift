@@ -874,6 +874,12 @@ check("home badge: approvals count every admin org, or the shown one on an older
       && AppBadge.approvals(byOrg: [:], shownOrg: 0) == 0
       && AppBadge.approvals(byOrg: nil, shownOrg: 3) == 3)
 
+check("splash: an org's own icon replaces the wheel, a Rotaly icon doesn't",
+      Branding.SplashLook(appIcon: "ink").splashIcon == nil
+      && Branding.SplashLook(appIcon: "teal").splashIcon == nil
+      && Branding.SplashLook().splashIcon == nil
+      && Branding.SplashLook(appIcon: "sunrise").splashIcon == "sunrise")
+
 section("month heatmap")
 check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
       MonthHeat.coverage([(360, 840), (840, 1320)]) == 1

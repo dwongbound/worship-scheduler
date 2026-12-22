@@ -35,7 +35,7 @@ struct RootView: View {
   /// The Rotaly launch animation, unless this phone's org has its own name or
   /// icon: then its calm splash (its icon, name, line) shows instead.
   private let rotalyLaunch = Brand.rememberedSplash.customName == nil
-    && Brand.rememberedSplash.customIcon == nil
+    && Brand.rememberedSplash.splashIcon == nil
 
   var body: some View {
     content

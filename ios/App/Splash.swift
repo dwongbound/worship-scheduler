@@ -24,7 +24,7 @@ struct SplashView: View {
         // The one moving thing, still for Reduce Motion: the org's own icon
         // when it set one (per-org branding stays the org's), else the wheel.
         Group {
-          if let icon = look.customIcon {
+          if let icon = look.splashIcon {
             Image("IconPreview-\(icon)")
               .resizable()
               .scaledToFit()
@@ -56,7 +56,7 @@ struct SplashView: View {
     .accessibilityLabel("\(look.appName) is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
-      guard look.customIcon != nil, !reduceMotion else { return }
+      guard look.splashIcon != nil, !reduceMotion else { return }
       withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { on = true }
     }
   }

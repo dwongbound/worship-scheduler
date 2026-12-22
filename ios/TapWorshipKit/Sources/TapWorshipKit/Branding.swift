@@ -22,6 +22,8 @@ public enum Branding {
   ]
 
   public static let defaultIcon = "classic"
+  /// The icons that ARE the Rotaly mark (lib/orgBranding.ts ROTALY_ICONS).
+  public static let rotalyIcons: Set<String> = ["ink", "paper", "teal", "amber"]
 
   /// The name and line the loading screen shows when an org set none (the
   /// web's DEFAULT_APP_NAME / DEFAULT_LOADING_MESSAGE).
@@ -44,6 +46,13 @@ public enum Branding {
     public var customName: String? { appName == Branding.defaultAppName ? nil : appName }
     /// Whether an org icon replaces the Rotaly mark.
     public var customIcon: String? { appIcon == Branding.defaultIcon ? nil : appIcon }
+    /// The icon the loading screens show in place of the Rotaly wheel: only
+    /// an org's own pick that isn't itself a Rotaly mark (ink, paper, teal,
+    /// amber are the wheel in other colours, so they get the wheel).
+    public var splashIcon: String? {
+      guard let icon = customIcon, !Branding.rotalyIcons.contains(icon) else { return nil }
+      return icon
+    }
   }
 
   /// The splash look for an org (nil = no org yet) and the icon on show.

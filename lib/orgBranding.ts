@@ -73,6 +73,10 @@ export function parseBrandText(raw: unknown, max: number, fallback: string): str
   return text.length > max ? undefined : text;
 }
 
+/** The icons that ARE the Rotaly mark, in other colours: the loading screen
+ *  shows the Rotaly wheel for these, as for the default (Branding.rotalyIcons). */
+export const ROTALY_ICONS: readonly string[] = ["ink", "paper", "teal", "amber"];
+
 export function isAppIcon(key: unknown): key is string {
   return typeof key === "string" && APP_ICONS.some((i) => i.key === key);
 }
