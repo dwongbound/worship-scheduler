@@ -36,6 +36,9 @@ struct GoogleImportView: View {
   @State private var to = GoogleImportView.time(WeekView.viewEnd)
   @State private var previewing = false
   @State private var preview: [GoogleImport.Window] = []
+  /// Custom hours were asked for but the site didn't apply them (an older
+  /// tapworship.com): the preview shows whole days and Import waits.
+  @State private var hoursIgnored = false
   @State private var previewWeek = Date()
   /// What the blocking overlay says while a Google call runs; nil = none.
   @State private var working: String?
@@ -190,6 +193,11 @@ struct GoogleImportView: View {
       VStack(alignment: .leading, spacing: 12) {
         Text(countText)
           .font(TW.headline)
+        if hoursIgnored {
+          Label("Custom hours arrive with the next site update. Go back and pick All day to import now.", systemImage: "clock.badge.exclamationmark")
+            .font(TW.subheadline)
+            .foregroundStyle(.orange)
+        }
         AvailabilityWeekGrid(
           entries: GoogleImport.previewEntries(preview, calendar: calendar),
           weekStart: clampedWeek, calendar: calendar, legend: [.google], onDay: { _ in })
@@ -204,7 +212,7 @@ struct GoogleImportView: View {
     .navigationBarTitleDisplayMode(.inline)
     .sheetChrome(
       closeDisabled: working != nil, close: { dismiss() },
-      action: "Import", actionDisabled: working != nil
+      action: "Import", actionDisabled: working != nil || hoursIgnored
     ) { Task { await runImport() } }
   }
 
@@ -247,8 +255,10 @@ struct GoogleImportView: View {
     do {
       switch try await model.api.importPreview(requestId: requestId, calendarIds: Array(chosen), hours: hours) {
       case .needsConsent: step = .consent
-      case .ok(let windows):
+      case .ok(let answer):
+        let windows = answer.windows
         preview = windows
+        hoursIgnored = answer.ignoredHours(hours)
         // Open on the first week with something in it, else the form's first.
         let start = windows.first.flatMap { SetCalendar.date(ymd: $0.ymd, calendar: calendar) } ?? request.startDate
         previewWeek = WeekView.weekStart(start, calendar: calendar)

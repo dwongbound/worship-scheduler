@@ -37,6 +37,20 @@ public enum GoogleImport {
     public var isValid: Bool { fromMinute >= 0 && toMinute <= Availability.fullDay && fromMinute < toMinute }
   }
 
+  /// What the preview answered: the windows, and the hours the server
+  /// actually applied (nil = all day, or a server too old to know hours).
+  public struct Preview: Sendable {
+    public let windows: [Window]
+    public let hours: Hours?
+    public init(windows: [Window], hours: Hours?) { self.windows = windows; self.hours = hours }
+
+    /// Asked for `requested` hours but the server didn't apply them: an older
+    /// site that would import whole days instead. Importing must wait.
+    public func ignoredHours(_ requested: Hours?) -> Bool {
+      requested != nil && hours != requested
+    }
+  }
+
   /// A preview's windows as the week grid's own entries, so the preview draws
   /// in the page's Google colour. Dates are midnight on `calendar`, the way
   /// the API's rows arrive.
@@ -81,7 +95,9 @@ public enum GoogleImport {
 
 extension APIClient {
   private struct CalendarsBody: Decodable { let calendars: [GoogleImport.Calendar]?; let needsConsent: Bool? }
-  private struct PreviewBody: Decodable { let windows: [GoogleImport.Window]?; let needsConsent: Bool? }
+  private struct PreviewBody: Decodable {
+    let windows: [GoogleImport.Window]?; let hours: GoogleImport.Hours?; let needsConsent: Bool?
+  }
   private struct ImportBody: Decodable { let blocks: Int?; let needsConsent: Bool? }
   private struct AuthorizeBody: Decodable { let url: String }
 
@@ -94,7 +110,7 @@ extension APIClient {
 
   public func importPreview(
     requestId: String, calendarIds: [String], hours: GoogleImport.Hours? = nil
-  ) async throws -> GoogleImport.Answer<[GoogleImport.Window]> {
+  ) async throws -> GoogleImport.Answer<GoogleImport.Preview> {
     var items = ["requestId": requestId, "calendarIds": calendarIds.joined(separator: ",")]
     if let hours {
       items["fromMinute"] = String(hours.fromMinute)
@@ -103,7 +119,7 @@ extension APIClient {
     let body: PreviewBody = try await send(
       "GET", "/api/google-calendar/import/preview?" + GoogleImport.query(items))
     if body.needsConsent == true { return .needsConsent }
-    return .ok(body.windows ?? [])
+    return .ok(GoogleImport.Preview(windows: body.windows ?? [], hours: body.hours))
   }
 
   /// Writes the blocks; answers how many.

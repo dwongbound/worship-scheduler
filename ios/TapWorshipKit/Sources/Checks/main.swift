@@ -859,6 +859,11 @@ do {
         && entries[0].startMinute == 1020)
 }
 
+check("import: a preview that ignored the asked-for hours is caught",
+      GoogleImport.Preview(windows: [], hours: nil).ignoredHours(.init(fromMinute: 1020, toMinute: 1320))
+      && !GoogleImport.Preview(windows: [], hours: .init(fromMinute: 1020, toMinute: 1320)).ignoredHours(.init(fromMinute: 1020, toMinute: 1320))
+      && !GoogleImport.Preview(windows: [], hours: nil).ignoredHours(nil))
+
 section("month heatmap")
 check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
       MonthHeat.coverage([(360, 840), (840, 1320)]) == 1
