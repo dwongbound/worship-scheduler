@@ -5,12 +5,13 @@
 // One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
 // and red pulsing name were "too much going on"): the org's own icon
 // breathing gently if it picked one, otherwise the Rotaly wheel turning
-// (RotalySpinner), then the active org's name and its loading message. The
+// (RotalySpinner; its one coloured quarter is the org's accent, "their
+// emphasis color"), then the active org's name and its loading message. The
 // name is the app name the org chose in Org settings → Customize, else the
 // org's own name, never "Rotaly" (Dylan 2026-12-21); all are as this device
 // last saw them (lib/brandCache.ts), because the splash shows before anything
-// has loaded. Nothing remembered (a first visit) = the wheel, no name and the
-// default line.
+// has loaded. Nothing remembered (a first visit) = the wheel in the logo's
+// amber, no name and the default line.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { parseRememberedLook, readRememberedLookRaw, rememberedName } from "@/lib/brandCache";
@@ -45,7 +46,8 @@ export default function LoadingScreen() {
         bg-gray-50 px-6 dark:bg-gray-900"
     >
       {/* The one moving thing; still when the person asked for less motion.
-          An org's own icon stays its own; the default look gets the wheel. */}
+          An org's own icon stays its own; the default look gets the wheel,
+          its coloured quarter the org's accent (amber when no org is known). */}
       {splashIcon(look) ? (
         // eslint-disable-next-line @next/next/no-img-element -- a tiny static preview
         <img
@@ -56,7 +58,7 @@ export default function LoadingScreen() {
           className="mb-2 h-20 w-20 rounded-[22%] shadow-lg motion-safe:animate-breathe"
         />
       ) : (
-        <RotalySpinner look="brand" className="mb-2 h-16 w-16" />
+        <RotalySpinner look="brand" className="mb-2 h-16 w-16" accent={remembered?.brandColor} />
       )}
       {name && (
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">

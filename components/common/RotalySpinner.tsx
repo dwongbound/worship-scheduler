@@ -4,7 +4,9 @@
 // same thing (ios/App/RotalyLaunch.swift).
 //
 // `look="brand"` is the logo's own ink and amber (white and amber on dark),
-// for a full-screen loader. `look="tint"` draws it in the text colour around
+// for a full-screen loader. Pass `accent` (an org's colour) and the amber
+// quarter wears that instead (Dylan 2026-12-21: "their emphasis color"),
+// lightened on a dark page the way the site's accent is. `look="tint"` draws it in the text colour around
 // it (`currentColor`) with one quarter solid and the rest faint, for a
 // spinner inside a button, a row or a badge.
 //
@@ -13,6 +15,7 @@
 // turns it by hand until the refresh starts).
 
 import type { CSSProperties } from "react";
+import { wheelAccent } from "@/lib/webAccent";
 
 // The wheel's four quarters, copied from assets/rotaly/rotaly-mark.svg in its
 // order: top left, top right (the amber one), bottom left, bottom right.
@@ -31,18 +34,29 @@ export default function RotalySpinner({
   className = "h-5 w-5",
   look = "tint",
   spinning = true,
+  accent,
   style,
 }: {
   className?: string;
   look?: "brand" | "tint";
   spinning?: boolean;
+  accent?: string | null;
   style?: CSSProperties;
 }) {
+  // The org's colour as two variables the lit quarter reads, one per theme
+  // (a class can pick by theme; an inline colour can't).
+  const tint = look === "brand" ? wheelAccent(accent) : null;
+  const tintVars = tint
+    ? ({ "--wheel-accent": tint.light, "--wheel-accent-dark": tint.dark } as CSSProperties)
+    : undefined;
+
   // A quarter's colour: the brand's two, or the text colour with one solid.
   function quarterClass(index: number): string {
     const lit = index === AMBER_QUARTER;
     if (look === "brand") {
-      return lit ? "fill-[#F2A93B]" : "fill-[#12181F] dark:fill-white";
+      if (!lit) return "fill-[#12181F] dark:fill-white";
+      // Amber unless the variables above name an org's colour.
+      return "fill-[var(--wheel-accent,#F2A93B)] dark:fill-[var(--wheel-accent-dark,#F2A93B)]";
     }
     return lit ? "fill-current" : "fill-current opacity-30";
   }
@@ -53,7 +67,7 @@ export default function RotalySpinner({
       viewBox="26.6 -543.5 560 560"
       aria-hidden
       className={`${className} ${spinning ? "motion-safe:animate-wheel" : ""}`}
-      style={style}
+      style={{ ...tintVars, ...style }}
     >
       {/* The artwork is drawn four times larger and shifted; same numbers as
           the source file's own group. */}

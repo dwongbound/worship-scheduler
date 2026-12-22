@@ -4,9 +4,13 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import RotalySpinner, { AMBER_QUARTER, WHEEL_QUARTERS } from "@/components/common/RotalySpinner";
+import { wheelAccent } from "@/lib/webAccent";
 import config from "@/tailwind.config";
 import LoadingScreen, { splashIcon } from "@/components/common/LoadingScreen";
 import { DEFAULT_LOOK } from "@/lib/orgBranding";
+
+/** The lit quarter's class in the brand look: the org's colour, else amber. */
+const LIT = "fill-[var(--wheel-accent,#F2A93B)] dark:fill-[var(--wheel-accent-dark,#F2A93B)]";
 
 // The loading spinner is the wordmark's wheel, drawn from a copy of the
 // artwork's path data. These pin the copy to the artwork, the two looks, and
@@ -31,8 +35,22 @@ describe("RotalySpinner", () => {
   it("brand look: three ink quarters (white on dark) and one amber", () => {
     const classes = quarterClasses(renderToStaticMarkup(createElement(RotalySpinner, { look: "brand" })));
     expect(classes).toHaveLength(4);
-    expect(classes[AMBER_QUARTER]).toBe("fill-[#F2A93B]");
+    expect(classes[AMBER_QUARTER]).toBe(LIT);
+    // No org colour given: no variables, so the class falls back to amber.
+    expect(renderToStaticMarkup(createElement(RotalySpinner, { look: "brand" }))).not.toContain("--wheel-accent:");
     expect(classes.filter((c) => c === "fill-[#12181F] dark:fill-white")).toHaveLength(3);
+  });
+
+  it("brand look with an org's colour: the amber quarter wears it, lighter on dark", () => {
+    const markup = renderToStaticMarkup(createElement(RotalySpinner, { look: "brand", accent: "#1E3A5F" }));
+    expect(quarterClasses(markup)[AMBER_QUARTER]).toBe(LIT);
+    expect(markup).toContain("--wheel-accent:#1e3a5f");
+    expect(markup).toContain("--wheel-accent-dark:color-mix(in oklab, #1e3a5f 72%, white)");
+    expect(wheelAccent("#3e8a9e")).toEqual({ light: "#3e8a9e", dark: "color-mix(in oklab, #3e8a9e 72%, white)" });
+    expect(wheelAccent("teal-ish")).toBeNull();
+    expect(wheelAccent(null)).toBeNull();
+    // The small tint spinner follows the text colour, never an org colour.
+    expect(renderToStaticMarkup(createElement(RotalySpinner, { accent: "#1e3a5f" }))).not.toContain("--wheel-accent:");
   });
 
   it("tint look: the text colour, one quarter solid and three faint", () => {
@@ -70,6 +88,7 @@ describe("RotalySpinner", () => {
 
   it("is what the full-screen loader and the pull-to-refresh mark show", () => {
     expect(read("components", "common", "LoadingScreen.tsx")).toContain('<RotalySpinner look="brand"');
+    expect(read("components", "common", "LoadingScreen.tsx")).toContain("accent={remembered?.brandColor}");
     expect(read("components", "PullToRefresh.tsx")).toContain("<RotalySpinner");
     expect(read("components", "PullToRefresh.tsx")).not.toContain("animate-spin");
   });
