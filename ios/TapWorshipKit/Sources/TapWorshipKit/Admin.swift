@@ -212,6 +212,20 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
 
   public var inEveryChat: Bool { alwaysInGroupChats ?? false }
 
+  /// A copy with some fields changed and every other one kept, so a local
+  /// edit can't quietly drop a field it didn't mention (Slack, chats, answers).
+  public func with(
+    name: String? = nil, isAdmin: Bool? = nil, isMD: Bool? = nil,
+    teams: [ApiMemberTeam]? = nil, alwaysInGroupChats: Bool? = nil
+  ) -> ApiAdminUser {
+    ApiAdminUser(
+      id: id, name: name ?? self.name, username: username, isMD: isMD ?? self.isMD,
+      isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith,
+      alwaysInGroupChats: alwaysInGroupChats ?? self.alwaysInGroupChats,
+      slackConnected: slackConnected, availabilityResponses: availabilityResponses
+    )
+  }
+
   /// On no team = scheduled for nothing — worth flagging to an admin.
   public var isOnNoTeam: Bool { teams.isEmpty }
   /// Paused everywhere they serve.

@@ -532,8 +532,7 @@ struct MemberDetailView: View {
     defer { saving = false }
     do {
       try await model.api.renameMember(userID, name: name, orgId: orgId)
-      let old = users[index]
-      users[index] = ApiAdminUser(id: old.id, name: name, username: old.username, isMD: old.isMD, isAdmin: old.isAdmin, teams: old.teams, signInWith: old.signInWith)
+      users[index] = users[index].with(name: name)
       if isMe { model.renameSession(to: name) }
       saved += 1
     } catch {
@@ -556,11 +555,6 @@ struct MemberDetailView: View {
 }
 
 private extension ApiAdminUser {
-  func with(isAdmin: Bool? = nil, isMD: Bool? = nil, teams: [ApiMemberTeam]? = nil) -> ApiAdminUser {
-    ApiAdminUser(id: id, name: name, username: username, isMD: isMD ?? self.isMD,
-                 isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith)
-  }
-
   func with(team id: String, _ change: (ApiMemberTeam) -> ApiMemberTeam) -> ApiAdminUser {
     with(teams: teams.map { $0.id == id ? change($0) : $0 })
   }

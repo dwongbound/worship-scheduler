@@ -965,6 +965,15 @@ check("org DMs: all nine kinds", OrgNotifications.kinds.count == 9)
 
 check("every colour preset has a name", Branding.colorPresetNames.count == Branding.colorPresets.count)
 
+do {
+  let u = ApiAdminUser(id: "a", name: "A", username: "a", isMD: false, isAdmin: false, teams: [],
+                       alwaysInGroupChats: true, slackConnected: true,
+                       availabilityResponses: [ApiAdminResponse(requestId: "r", completedAt: nil, note: nil)])
+  let renamed = u.with(name: "B")
+  check("member copy keeps what it wasn't told to change",
+        renamed.name == "B" && renamed.slackConnected == true && renamed.inEveryChat && renamed.availabilityResponses?.count == 1)
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

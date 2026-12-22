@@ -29,24 +29,13 @@ struct ChatsView: View {
   /// main: a server that does sends `chatMemberIds` on every row.
   private var perSetChatsLive: Bool { templates.contains { $0.chatMemberIds != nil } }
   @State private var phase: Phase = .loading
-  @State private var adding: AddTarget?
+  @State private var addingToEveryChat = false
   @State private var everyChatOpen = false
   @State private var error: String?
   @State private var saved = 0
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  /// Which list the Add sheet is adding to.
-  enum AddTarget: Identifiable, Equatable {
-    case everyChat
-    case template(String)
-    var id: String {
-      switch self {
-      case .everyChat: "every"
-      case .template(let id): id
-      }
-    }
-  }
 
   var body: some View {
     Group {
@@ -158,7 +147,7 @@ struct ChatsView: View {
             ForEach(people) { person in
               ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setEveryChat(person, on: false) })
             }
-            if !model.readOnly { AddChatChip { adding = .everyChat } }
+            if !model.readOnly { AddChatChip { addingToEveryChat = true } }
           }
           if people.isEmpty && model.readOnly {
             Text("No one yet").font(TW.footnote).foregroundStyle(.secondary)
@@ -170,9 +159,9 @@ struct ChatsView: View {
       .navigationTitle("Every chat")
       .navigationBarTitleDisplayMode(.inline)
       .sheetChrome(close: { everyChatOpen = false })
-      .sheet(item: $adding) { target in
-        AddChatPeopleSheet(people: users, excluded: excluded(for: target)) { person in
-          add(person, to: target)
+      .sheet(isPresented: $addingToEveryChat) {
+        AddChatPeopleSheet(people: users, excluded: Set(GroupChats.everyChat(users).map(\.id))) { person in
+          setEveryChat(person, on: true)
         }
       }
     }
@@ -215,51 +204,15 @@ struct ChatsView: View {
 
   // MARK: Saving
 
-  private func excluded(for target: AddTarget) -> Set<String> {
-    switch target {
-    case .everyChat: Set(GroupChats.everyChat(users).map(\.id))
-    case .template(let id): Set(templates.first { $0.id == id }?.chatMemberIds ?? [])
-    }
-  }
-
-  private func add(_ person: ApiAdminUser, to target: AddTarget) {
-    switch target {
-    case .everyChat: setEveryChat(person, on: true)
-    case .template(let id):
-      guard let template = templates.first(where: { $0.id == id }) else { return }
-      setOwn(template, ids: GroupChats.adding(person.id, to: template.chatMemberIds ?? []))
-    }
-  }
-
   /// Org-wide list: the person's "Include in all group chats".
   private func setEveryChat(_ person: ApiAdminUser, on: Bool) {
     guard let orgId = model.adminOrgID, let index = users.firstIndex(of: person) else { return }
     withAnimation(.smooth) {
-      users[index] = ApiAdminUser(
-        id: person.id, name: person.name, username: person.username, isMD: person.isMD, isAdmin: person.isAdmin,
-        teams: person.teams, signInWith: person.signInWith, alwaysInGroupChats: on, slackConnected: person.slackConnected
-      )
+      users[index] = person.with(alwaysInGroupChats: on)
     }
     Task {
       do {
         try await model.api.updateMember(person.id, MemberPatch(alwaysInGroupChats: on), orgId: orgId)
-        saved += 1
-      } catch {
-        await failed(error)
-      }
-    }
-  }
-
-  /// One recurring set's own list, replaced whole.
-  private func setOwn(_ template: ApiSetTemplate, ids: [String]) {
-    guard let orgId = model.adminOrgID, let index = templates.firstIndex(of: template) else { return }
-    withAnimation(.smooth) { templates[index] = template.with(chatMemberIds: ids) }
-    Task {
-      do {
-        let stored = try await model.api.setTemplateChatMembers(templateId: template.id, ids: ids, orgId: orgId)
-        if let i = templates.firstIndex(where: { $0.id == template.id }) {
-          templates[i] = templates[i].with(chatMemberIds: stored)
-        }
         saved += 1
       } catch {
         await failed(error)
