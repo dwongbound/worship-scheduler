@@ -64,9 +64,10 @@ Playwright (e2e) · Docker.
   steps: `look="brand"` ink and amber for a full screen, `look="tint"` in the
   text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
   (3 jumping dots for in-place refreshes — keep content mounted so data
-  doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon breathing
-  if it picked one, else the wheel turning, then the org's app name and
-  loading message, remembered per device). Custom
+  doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon
+  breathing if it picked one, else the wheel turning, then the active org's
+  name (its chosen app name, else the org's own; never "Rotaly") and loading
+  message, remembered per device). Custom
   keyframes (`jump`, `wheel`, …) live in `tailwind.config.ts`. The iPhone app
   has the same wheel: every `ProgressView()` is it (`RotalyProgressStyle`),
   and `RotalyLoader` is the full-screen one.

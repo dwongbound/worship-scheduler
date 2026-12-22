@@ -1,8 +1,9 @@
 // The org look this device last saw, remembered so the loading screen can
 // wear it BEFORE anything has loaded (the splash shows while the session and
 // the org list are still on their way). Written by the navbar whenever my
-// orgs load; read by LoadingScreen. A device that has never signed in, or
-// whose org changed nothing, has the defaults, so it looks exactly as before.
+// orgs load; read by LoadingScreen. The name remembered is the active org's
+// (its chosen app name, else the org's own name: `loadingName`). A device
+// that has never signed in has the default line and no name.
 //
 // localStorage can throw (private mode, a blocked store), so every access is
 // wrapped and a failure just means "nothing remembered".
@@ -28,6 +29,16 @@ export function parseRememberedLook(raw: string | null): RememberedLook | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The name the loading screen shows: the one remembered, unless that is the
+ * product's own name. A device that has never signed in, or one that
+ * remembered "Rotaly" before org names were stored, shows no name at all.
+ */
+export function rememberedName(look: RememberedLook | null): string | null {
+  if (!look || look.appName === DEFAULT_LOOK.appName) return null;
+  return look.appName;
 }
 
 export function readRememberedLookRaw(): string | null {

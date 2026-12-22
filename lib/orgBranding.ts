@@ -49,9 +49,9 @@ export const BRAND_COLOR_PRESETS: readonly string[] = [
 ];
 
 /**
- * The name the loading screens show (web splash, iPhone launch) and the
- * browser tab carries once an org is known. Null = this default, so an org
- * that sets nothing looks exactly as before.
+ * The name the browser tab carries once an org is known, and the iPhone
+ * app's name for itself. Null = this default. The web loading screen never
+ * shows the default: it shows the org's name instead (`loadingName`).
  */
 export const DEFAULT_APP_NAME = "Rotaly";
 export const APP_NAME_MAX = 24;
@@ -121,6 +121,18 @@ export function orgBranding(org: {
     appName: org.appName?.trim() || DEFAULT_APP_NAME,
     loadingMessage: org.loadingMessage?.trim() || DEFAULT_LOADING_MESSAGE,
   };
+}
+
+/**
+ * The name the loading screen shows for an org: the app name it chose in
+ * Customize, else the org's own name (Dylan 2026-12-21: never "Rotaly"
+ * there, the active org's name instead). Null when there is no org.
+ */
+export function loadingName(org: { name: string; appName?: string | null } | null): string | null {
+  if (!org) return null;
+  const chosen = org.appName?.trim();
+  if (chosen && chosen !== DEFAULT_APP_NAME) return chosen;
+  return org.name.trim() || null;
 }
 
 /** The defaults, as one look (what a device with nothing remembered shows). */

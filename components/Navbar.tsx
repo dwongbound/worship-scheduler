@@ -8,7 +8,7 @@ import Dropdown from "./common/Dropdown";
 import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
-import { DEFAULT_APP_ICON, DEFAULT_LOOK, lookOrg, navbarIcon } from "@/lib/orgBranding";
+import { DEFAULT_APP_ICON, DEFAULT_LOOK, loadingName, lookOrg, navbarIcon } from "@/lib/orgBranding";
 import { rememberLook } from "@/lib/brandCache";
 import { applyAccent } from "@/lib/webAccent";
 import OrgSwitcher from "./OrgSwitcher";
@@ -97,10 +97,12 @@ export default function Navbar() {
   const look = lookOrg(orgs, viewOrgId, adminOrgId);
   const appName = look?.appName ?? DEFAULT_LOOK.appName;
   const loadingMessage = look?.loadingMessage ?? DEFAULT_LOOK.loadingMessage;
+  // The loading screen names the active org, never "Rotaly" (loadingName).
+  const splashName = loadingName(look) ?? DEFAULT_LOOK.appName;
   useEffect(() => {
     if (!look || !logoIcon) return;
-    rememberLook({ appName, appIcon: logoIcon, loadingMessage });
-  }, [look, logoIcon, appName, loadingMessage]);
+    rememberLook({ appName: splashName, appIcon: logoIcon, loadingMessage });
+  }, [look, logoIcon, splashName, loadingMessage]);
   // The org's accent across the site (lib/webAccent.ts; none set = indigo).
   const brandColor = look?.brandColor ?? null;
   useEffect(() => {
