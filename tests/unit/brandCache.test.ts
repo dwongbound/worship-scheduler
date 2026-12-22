@@ -38,3 +38,16 @@ describe("the loading screen's name", () => {
     expect(rememberedName(null)).toBeNull();
   });
 });
+
+describe("forgetLook", () => {
+  it("clears the remembered org so the next splash names none", async () => {
+    const store = new Map<string, string>();
+    const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    (globalThis as unknown as { window: unknown }).window = { localStorage: ls };
+    const { rememberLook, forgetLook, readRememberedLookRaw } = await import("@/lib/brandCache");
+    rememberLook({ appName: "Sunday Church", appIcon: "ink", loadingMessage: "x" });
+    expect(readRememberedLookRaw()).toContain("Sunday Church");
+    forgetLook();
+    expect(readRememberedLookRaw()).toBeNull();
+  });
+});

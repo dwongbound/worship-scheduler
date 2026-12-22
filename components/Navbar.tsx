@@ -9,7 +9,7 @@ import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
 import { DEFAULT_APP_ICON, DEFAULT_LOOK, loadingName, lookOrg, navbarIcon } from "@/lib/orgBranding";
-import { rememberLook } from "@/lib/brandCache";
+import { rememberLook, forgetLook } from "@/lib/brandCache";
 import { applyAccent } from "@/lib/webAccent";
 import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
@@ -605,7 +605,7 @@ export default function Navbar() {
                 </Link>
               )}
               <button
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={() => { forgetLook(); signOut({ callbackUrl: "/login" }); }}
                 className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
               >
                 Log out

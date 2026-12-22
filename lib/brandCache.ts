@@ -63,3 +63,12 @@ export function rememberLook(look: RememberedLook): void {
     // Nothing remembered: the next splash shows the defaults.
   }
 }
+
+/** Signing out: the next splash names no org (it shows the defaults). */
+export function forgetLook(): void {
+  try {
+    window.localStorage.removeItem(LOOK_STORAGE_KEY);
+  } catch {
+    // Nothing to forget.
+  }
+}

@@ -2,6 +2,7 @@
 // Org-key gate: a signed-in account with no org memberships lands here
 // (AuthGate redirects) and can't reach any page until it redeems a key.
 // Keys are handed out by org admins (defined in the ORG_KEYS env var).
+import { forgetLook } from "@/lib/brandCache";
 import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -88,7 +89,7 @@ export default function JoinPage() {
 
         <button
           type="button"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => { forgetLook(); signOut({ callbackUrl: "/login" }); }}
           className="mt-4 w-full text-center text-sm text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400"
         >
           Log out
