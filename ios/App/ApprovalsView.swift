@@ -426,27 +426,6 @@ private struct AdminHeader: View {
         HStack(alignment: .center, spacing: 8) {
           orgTitle
           Spacer(minLength: 8)
-          // Search sits LEFT of the org menu (Dylan 2026-12-22), so the menu
-          // stays pinned at the right on every section. Always laid out,
-          // only faded off Team, so nothing shifts when the section changes.
-          let searchable = model.adminSection == .team && !model.teamSearchOpen
-          Button {
-            withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
-          } label: {
-            Image(systemName: "magnifyingglass")
-              .font(TW.footnote.weight(.semibold))
-              .frame(width: 34, height: 34)
-              .background(Circle().fill(Color.twFill))
-              // A 44pt touch area around the 34pt circle, without the extra
-              // width pushing the row about.
-              .padding(5).contentShape(Rectangle()).padding(-5)
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(Color.primary)
-          .accessibilityLabel("Search people")
-          .opacity(searchable ? 1 : 0)
-          .allowsHitTesting(searchable)
-          .accessibilityHidden(!searchable)
           // The org's own settings (look, Slack messages): org-wide, so
           // they live here beside the org menu, not in Account.
           Button {
@@ -455,11 +434,12 @@ private struct AdminHeader: View {
             Image(systemName: "gearshape")
               .font(TW.footnote.weight(.semibold))
               .frame(width: 34, height: 34)
-              .background(Circle().fill(Color.twFill))
+              // Admin amber, like the Admin tab: these are the org's settings.
+              .background(Circle().fill(Color.twAdmin.opacity(0.16)))
               .padding(5).contentShape(Rectangle()).padding(-5)
           }
           .buttonStyle(.plain)
-          .foregroundStyle(Color.primary)
+          .foregroundStyle(Color.twAdmin)
           .accessibilityLabel("Org settings")
           AdminOrgMenu()
         }

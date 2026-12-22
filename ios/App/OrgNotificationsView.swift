@@ -39,7 +39,8 @@ struct OrgNotificationsView: View {
       }
     }
     .listRowBackground(Color.twCard)
-    .tint(Color.twAccent)
+    // Admin amber: these are the org's settings, reached from Admin.
+    .tint(Color.twAdmin)
     .twList()
     .navigationTitle("Org notifications")
     .navigationBarTitleDisplayMode(.inline)

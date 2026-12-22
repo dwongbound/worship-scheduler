@@ -20,7 +20,9 @@ struct TeamView: View {
   /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
   /// narrows it to that team.
   private var rows: [ApiAdminUser] {
-    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
+    // Searching looks through EVERYONE in the org, whichever chip was on;
+    // closing the search goes back to that chip.
+    TeamList.members(TeamList.filter(users, query: query), teamID: model.teamSearchOpen ? nil : teamFilter)
   }
 
   @State private var inviting = false
@@ -54,11 +56,34 @@ struct TeamView: View {
                 }
                 .transition(.opacity)
               } else {
-                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
-                  .transition(.opacity)
+                HStack(spacing: 0) {
+                  // Search, pinned at the row's left so it stays put while
+                  // the chips scroll (Dylan 2026-12-22: "move the search
+                  // down to the left of teams so you can search for anyone").
+                  Button {
+                    withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
+                  } label: {
+                    Image(systemName: "magnifyingglass")
+                      .font(TW.subheadline.weight(.semibold))
+                      .frame(width: 34, height: 34)
+                      .background(Circle().fill(Color.twFill))
+                      .frame(width: 44, height: 44)
+                      .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                  .foregroundStyle(Color.primary)
+                  .accessibilityLabel("Search everyone")
+                  .padding(.leading, 10)
+                  TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                }
+                .transition(.opacity)
               }
             }
             .frame(minHeight: 52)
+            // A sideways drag on this row scrolls the chips (or does
+            // nothing), never Admin's sections or the tabs, whichever end
+            // the chips are at.
+            .ownsSideSwipe()
             // Opaque enough that rows passing under it don't read through.
             .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
@@ -247,7 +272,8 @@ private struct TeamFilterChips: View {
         chip("All \(total)", id: nil)
         ForEach(teams) { chip($0.name, id: $0.id) }
       }
-      .padding(.horizontal, 16)
+      .padding(.leading, 6)
+      .padding(.trailing, 16)
     }
     .padding(.vertical, 4)
     .sensoryFeedback(.selection, trigger: selection)

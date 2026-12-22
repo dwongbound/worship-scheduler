@@ -208,5 +208,9 @@ struct OrgSettingsSheet: View {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
     }
+    // Admin amber (Dylan 2026-12-22: "yellow to represent its admin
+    // settings"), the Admin tab's own colour. The org's accent picker inside
+    // still shows the org's real colours.
+    .tint(Color.twAdmin)
   }
 }
