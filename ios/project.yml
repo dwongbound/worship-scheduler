@@ -61,7 +61,7 @@ targets:
         DEVELOPMENT_TEAM: 7K9BY5Z7B7
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        CURRENT_PROJECT_VERSION: "3"
         # iPhone and iPad. The web app already treats a tablet as a phone
         # (lib/layout.ts BOTTOM_NAV_MAX_WIDTH covers both), so shipping both
         # costs nothing in design decisions.
