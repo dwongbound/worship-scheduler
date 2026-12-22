@@ -256,6 +256,10 @@ struct OrDivider: View {
 
 /// The logo, name and tagline, on the landing screen.
 struct BrandHeader: View {
+  /// The launch animation ends by gliding its word onto this one (see
+  /// RotalyLaunchView); nil in previews and anywhere it isn't running.
+  @Environment(LaunchHandoff.self) private var handoff: LaunchHandoff?
+
   var body: some View {
     VStack(spacing: 8) {
       Image("SignInMark")
@@ -268,6 +272,12 @@ struct BrandHeader: View {
         .scaledToFit()
         .frame(height: 30)
         .accessibilityLabel("Rotaly")
+        // Hidden while the launch animation's word is on its way here, and
+        // tells it where "here" is.
+        .opacity(handoff?.carrying == true ? 0 : 1)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+          handoff?.wordmarkFrame = frame
+        }
       Text("Your sets, your swaps, your team.")
         .font(TW.subheadline)
         .foregroundStyle(.secondary)
