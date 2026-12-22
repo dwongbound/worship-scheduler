@@ -126,7 +126,9 @@ struct AppLookSection: View {
       }
       .accessibilityElement(children: .combine)
       if isAdmin {
-        HStack(spacing: 10) {
+        // Two rows of four: eight 44pt targets don't fit across a phone,
+        // and in one row the outer swatches ran off the card.
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 4) {
           ForEach(Branding.colorPresets, id: \.self) { color in
             let on = Branding.parseHex(org?.brandColor) ?? Branding.defaultColor
             Button {
@@ -141,7 +143,8 @@ struct AppLookSection: View {
             }
             .buttonStyle(.plain)
             .disabled(saving)
-            .accessibilityLabel(Branding.hexString(color))
+            .accessibilityLabel(Branding.colorName(color))
+            .accessibilityAddTraits(on == color ? .isSelected : [])
           }
         }
         .frame(maxWidth: .infinity)

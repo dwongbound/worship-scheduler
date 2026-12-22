@@ -963,6 +963,8 @@ check("org DMs: unrecorded is on", OrgNotifications.isOn("COVER_TAKEN", in: nil)
 check("org DMs: an off is off", !OrgNotifications.isOn("COVER_TAKEN", in: ["COVER_TAKEN": false]))
 check("org DMs: all nine kinds", OrgNotifications.kinds.count == 9)
 
+check("every colour preset has a name", Branding.colorPresetNames.count == Branding.colorPresets.count)
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

@@ -64,6 +64,13 @@ public enum Branding {
     0x3E8A9E, 0x1E3A5F, 0x6B3FA0, 0xB3283C, 0x2F6B45, 0xE0762B, 0x4F46E5, 0xDB2777,
   ]
 
+  /// What VoiceOver calls each preset, in the same order.
+  public static let colorPresetNames = ["Teal", "Navy", "Purple", "Red", "Green", "Orange", "Indigo", "Pink"]
+
+  public static func colorName(_ color: UInt32) -> String {
+    colorPresets.firstIndex(of: color).map { colorPresetNames[$0] } ?? hexString(color)
+  }
+
   /// What `UIApplication.setAlternateIconName` takes for a key: nil for the
   /// primary icon, and for a key this build doesn't carry (a newer server's
   /// icon on an older app stays on the primary rather than failing).
