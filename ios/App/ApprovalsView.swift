@@ -405,6 +405,15 @@ struct AdminView: View {
     }
     .background(Color.twPage)
     .onChange(of: model.adminSection, initial: true) { _, section in mounted.insert(section) }
+    // A swipe builds both neighbours and keeps them: dropping the one it
+    // landed on for a frame, before the section change marked it mounted,
+    // flashed it blank at the end of a fast fling.
+    .onChange(of: pulling) { _, now in
+      guard now, let i = AdminSection.allCases.firstIndex(of: model.adminSection) else { return }
+      for j in [i - 1, i + 1] where AdminSection.allCases.indices.contains(j) {
+        mounted.insert(AdminSection.allCases[j])
+      }
+    }
     // A tucked header belongs to the Team list; any section change brings it
     // back at once, so it isn't still growing while the pages slide.
     .onChange(of: model.adminSection) {

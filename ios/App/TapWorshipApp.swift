@@ -158,7 +158,10 @@ struct MainTabView: View {
         }
       }
       .offset(x: -index * w + outerPull)
-      .disabled(swiping)
+      // Hit testing, not .disabled: .disabled is an environment value, and
+      // flipping it re-rendered every control on every page at the end of
+      // each swipe — the hitch as a fast fling settled (Dylan 2026-12-22).
+      .allowsHitTesting(!swiping)
     }
     // Pages off to the side stay hidden; the list still runs under the home
     // indicator area above the tab bar.
