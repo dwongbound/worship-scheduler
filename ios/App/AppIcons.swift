@@ -182,17 +182,35 @@ struct OrgLookSection: View {
 struct OrgSettingsSheet: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
+  @State private var inviting = false
 
   var body: some View {
     NavigationStack {
       List {
         if let org = model.adminOrg {
+          // First on the page (Dylan 2026-12-22): the same invite drawer as
+          // Admin › Team › +, QR code and tap-to-copy key, for this org.
+          Section {
+            Button { inviting = true } label: {
+              Label {
+                Text("Invite people").foregroundStyle(Color.primary)
+              } icon: {
+                Image(systemName: "qrcode").foregroundStyle(Color.twAdmin)
+              }
+            }
+          } footer: {
+            Text("The QR code and join key for \(org.orgName).")
+          }
           OrgLookSection(org: org)
           Section {
             NavigationLink {
               OrgNotificationsView(fixedOrgId: org.orgId)
             } label: {
-              Label("Notifications", systemImage: "bell.badge")
+              Label {
+                Text("Notifications")
+              } icon: {
+                Image(systemName: "bell.badge").foregroundStyle(Color.twAdmin)
+              }
             }
           } footer: {
             Text("Which Slack messages the app sends for \(org.orgName).")
@@ -212,5 +230,6 @@ struct OrgSettingsSheet: View {
     // settings"), the Admin tab's own colour. The org's accent picker inside
     // still shows the org's real colours.
     .tint(Color.twAdmin)
+    .sheet(isPresented: $inviting) { InviteSheet() }
   }
 }
