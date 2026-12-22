@@ -3,16 +3,18 @@
 // Wired into app/loading.tsx so Next.js shows it during route-level Suspense.
 //
 // One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
-// and red pulsing name were "too much going on"): the org's icon breathing
-// gently, its app name, and its loading message. All three are the org's own
-// from Org settings → Customize, as this device last saw them
+// and red pulsing name were "too much going on"): the Rotaly wheel turning
+// (RotalySpinner; Dylan 2026-12-21, in place of the org's icon breathing),
+// the org's app name, and its loading message. The name and the line are the
+// org's own from Org settings → Customize, as this device last saw them
 // (lib/brandCache.ts), because the splash shows before anything has loaded.
-// Nothing remembered (a first visit) or nothing set = the Classic tw icon,
-// "Rotaly" and the default line. The iPhone's SplashView matches.
+// Nothing remembered (a first visit) or nothing set = "Rotaly" and the
+// default line. The iPhone's SplashView matches.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { parseRememberedLook, readRememberedLookRaw } from "@/lib/brandCache";
 import { DEFAULT_LOOK } from "@/lib/orgBranding";
+import RotalySpinner from "./RotalySpinner";
 
 // The store never changes while a splash is up, so there's nothing to listen to.
 const noSubscribe = () => () => {};
@@ -33,14 +35,7 @@ export default function LoadingScreen() {
         bg-gray-50 px-6 dark:bg-gray-900"
     >
       {/* The one moving thing; still when the person asked for less motion. */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static preview */}
-      <img
-        src={`/app-icons/${look.appIcon}.png`}
-        alt=""
-        width={80}
-        height={80}
-        className="mb-2 h-20 w-20 rounded-[22%] shadow-lg motion-safe:animate-breathe"
-      />
+      <RotalySpinner look="brand" className="mb-2 h-16 w-16" />
       <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
         {look.appName}
       </h1>

@@ -243,6 +243,24 @@ struct RotalySpinner: View {
   }
 }
 
+/// A whole screen (or sheet) that is still loading: the wheel, big, in the
+/// logo's own colors, in the middle of the page.
+struct RotalyLoader: View {
+  /// How big the wheel is on a full-screen loader.
+  static let side: CGFloat = 64
+  /// What VoiceOver says is loading.
+  var label = "Loading"
+
+  var body: some View {
+    RotalySpinner(look: .brand)
+      .frame(width: Self.side, height: Self.side)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityElement()
+      .accessibilityLabel(label)
+      .accessibilityAddTraits(.updatesFrequently)
+  }
+}
+
 /// Makes every `ProgressView()` in the app the Rotaly spinner. Set once at
 /// the root (TapWorshipApp), so no screen has to ask for it. `.tint(.white)`
 /// and `.controlSize(.mini)` on a ProgressView still do what they did.
@@ -289,6 +307,10 @@ private struct RotalyProgressBody: View {
 #Preview("Launch") {
   RotalyLaunchView {}
     .environment(LaunchHandoff())
+}
+
+#Preview("Full-screen loader") {
+  RotalyLoader()
 }
 
 #Preview("Spinner") {

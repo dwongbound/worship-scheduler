@@ -1041,7 +1041,8 @@ which flashed the full-app splash. A surface with its own drag gesture
 opts out with `data-no-pull`),
 `StatusBadge`, `ExportIcsButton`, `LoadingProvider`.
 Primitives in `components/common/`: `Badge Banner Button Card Checkbox
-ColorPicker Dropdown Input Modal Select Stepper LoadingDots LoadingScreen`.
+ColorPicker Dropdown Input Modal Select Stepper LoadingDots LoadingScreen
+RotalySpinner`.
 (`Dropdown` portals its menu to `<body>` so a modal can't clip it, then places
 it with `lib/dropdownPosition.ts placeMenu` — it renders the panel hidden for
 one pass to MEASURE it, since the panel's own size is half of where it can go.)
