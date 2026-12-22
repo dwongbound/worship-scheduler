@@ -869,6 +869,11 @@ check("home badge: the tab badges added up, never below zero",
       && AppBadge.total(swaps: 0, availabilityOwed: 0, approvals: 0) == 0
       && AppBadge.total(swaps: -1, availabilityOwed: 1, approvals: 0) == 1)
 
+check("home badge: approvals count every admin org, or the shown one on an older site",
+      AppBadge.approvals(byOrg: ["a": 2, "b": 5], shownOrg: 2) == 7
+      && AppBadge.approvals(byOrg: [:], shownOrg: 0) == 0
+      && AppBadge.approvals(byOrg: nil, shownOrg: 3) == 3)
+
 section("month heatmap")
 check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
       MonthHeat.coverage([(360, 840), (840, 1320)]) == 1

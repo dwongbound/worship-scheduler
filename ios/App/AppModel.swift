@@ -117,6 +117,7 @@ final class AppModel {
     adminOrgs = nil
     adminOrgID = nil
     pendingApprovals = 0
+    approvalsByOrg = nil
     swapBadge = 0
     availabilityBadge = 0
     PushCenter.shared.setIconBadge(0)
@@ -198,8 +199,14 @@ final class AppModel {
   /// The home-screen icon's number: exactly the tab badges added up, so the
   /// icon and the tabs can't disagree (MainTabView sets it on the icon).
   var appBadge: Int {
-    AppBadge.total(swaps: swapBadge, availabilityOwed: availabilityBadge, approvals: pendingApprovals)
+    AppBadge.total(swaps: swapBadge, availabilityOwed: availabilityBadge, approvals: adminBadge)
   }
+  /// Pending approvals per org I administer (nil on a site without it).
+  var approvalsByOrg: [String: Int]?
+  /// The Admin tab's badge: approvals in EVERY org I administer, the rule
+  /// each push uses, so tab and icon agree. The section switch keeps the
+  /// shown org's own count (`pendingApprovals`).
+  var adminBadge: Int { AppBadge.approvals(byOrg: approvalsByOrg, shownOrg: pendingApprovals) }
   /// Which half of the Admin tab is showing.
   var adminSection = AdminSection.approvals
   /// How many people the Team list holds, for the Admin header's count.
@@ -233,6 +240,7 @@ final class AppModel {
     swapBadge = badges.swapCount
     availabilityBadge = badges.availabilityOwed
     if adminOrgID != nil { pendingApprovals = badges.approvalCount }
+    approvalsByOrg = badges.approvalsByOrg
     // Even when nothing changed: a push may have left the icon on another number.
     PushCenter.shared.setIconBadge(appBadge)
   }

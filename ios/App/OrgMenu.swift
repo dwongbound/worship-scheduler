@@ -46,7 +46,13 @@ struct AdminOrgMenu: View {
       Menu {
         Picker("Org", selection: Binding(get: { model.adminOrgID }, set: { model.adminOrgID = $0 })) {
           ForEach(orgs) { org in
-            Label { Text(org.orgName) } icon: { OrgIcon(key: org.appIcon) }.tag(Optional(org.orgId))
+            // Approvals waiting in that org, so ones elsewhere can be found.
+            let waiting = model.approvalsByOrg?[org.orgId] ?? 0
+            Label {
+              Text(waiting > 0 ? "\(org.orgName) (\(waiting))" : org.orgName)
+            } icon: { OrgIcon(key: org.appIcon) }
+              .tag(Optional(org.orgId))
+              .accessibilityLabel(waiting > 0 ? "\(org.orgName), \(waiting) waiting" : org.orgName)
           }
         }
       } label: {

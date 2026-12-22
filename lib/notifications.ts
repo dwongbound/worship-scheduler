@@ -135,16 +135,25 @@ export async function teamlessMembers(
   });
 }
 
+// Pending approvals in each org this person administers, keyed by org id
+// (orgs with none included as 0). One count per org; admins hold few orgs.
+export async function approvalsByAdminOrg(userId: string): Promise<Record<string, number>> {
+  const orgIds = await adminOrgIdsOf(userId);
+  const counts = await Promise.all(orgIds.map((id) => pendingApprovalCount(id)));
+  return Object.fromEntries(orgIds.map((id, i) => [id, counts[i]]));
+}
+
+async function adminOrgIdsOf(userId: string): Promise<string[]> {
+  return (
+    await prisma.orgMembership.findMany({ where: { userId, isAdmin: true }, select: { orgId: true } })
+  ).map((m) => m.orgId);
+}
+
 // The home-screen icon's number for one person — the shared rule in
 // lib/appBadge.ts, with every org they administer counted. Sent as aps.badge
 // on each push, so the icon is right while the app is closed.
 export async function appBadgeFor(userId: string): Promise<number> {
-  const adminOrgIds = (
-    await prisma.orgMembership.findMany({
-      where: { userId, isAdmin: true },
-      select: { orgId: true },
-    })
-  ).map((m) => m.orgId);
+  const adminOrgIds = await adminOrgIdsOf(userId);
   const [swapCount, availability, approvalCount] = await Promise.all([
     swapBadgeCount(userId),
     availabilityStatus(userId),

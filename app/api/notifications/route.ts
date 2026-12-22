@@ -13,6 +13,7 @@ import {
   pendingApprovalCount,
   swapBadgeCount,
   teamlessMembers,
+  approvalsByAdminOrg,
 } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
@@ -47,10 +48,11 @@ export async function GET(req: NextRequest) {
     return { teamless, approvalCount };
   })();
 
-  const [swapCount, availability, admin] = await Promise.all([
+  const [swapCount, availability, admin, approvalsByOrg] = await Promise.all([
     swapBadgeCount(user.id),
     availabilityStatus(user.id),
     adminScoped,
+    approvalsByAdminOrg(user.id),
   ]);
 
   return NextResponse.json({
@@ -59,5 +61,9 @@ export async function GET(req: NextRequest) {
     needsRoles: !hasAnyRole,
     teamless: admin.teamless,
     approvalCount: admin.approvalCount,
+    // Every org I administer → its pending approvals: the app's Admin badge
+    // and icon count them all (as each push's aps.badge does), and its org
+    // picker marks which org they're in.
+    approvalsByOrg,
   });
 }

@@ -150,6 +150,9 @@ public struct ApiNotifications: Decodable, Equatable, Sendable {
   public let needsRoles: Bool
   /// Admins only, for the named org.
   public let approvalCount: Int
+  /// Every org I administer → its pending approvals. Absent from a site
+  /// older than this (then only `approvalCount` is known).
+  public let approvalsByOrg: [String: Int]?
 
   /// The Availability tab's badge: requests I still owe an answer to.
   public var availabilityOwed: Int { availability.items.filter(\.needsResponse).count }
@@ -158,6 +161,13 @@ public struct ApiNotifications: Decodable, Equatable, Sendable {
 /// The home-screen icon's number: what the tab badges add up to. The server
 /// counts the same way for the badge on each push (lib/appBadge.ts).
 public enum AppBadge {
+  /// Approvals across every org I administer, the same rule as each push.
+  /// Without the per-org list (an older site), the shown org's count.
+  public static func approvals(byOrg: [String: Int]?, shownOrg: Int) -> Int {
+    guard let byOrg else { return max(shownOrg, 0) }
+    return byOrg.values.reduce(0) { $0 + max($1, 0) }
+  }
+
   public static func total(swaps: Int, availabilityOwed: Int, approvals: Int) -> Int {
     max(swaps, 0) + max(availabilityOwed, 0) + max(approvals, 0)
   }
