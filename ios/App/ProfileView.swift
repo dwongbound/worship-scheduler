@@ -350,18 +350,7 @@ struct ChangePasswordSheet: View {
 }.twList()
       .navigationTitle("Change password")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(working)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if working {
-            ProgressView()
-          } else {
-            Button("Save") { Task { await save() } }.disabled(problem != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() }, action: "Save", busy: working, actionDisabled: problem != nil) { Task { await save() } }
       .onAppear { focused = true }
       .interactiveDismissDisabled(working)
     }

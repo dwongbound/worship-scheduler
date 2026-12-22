@@ -621,25 +621,12 @@ struct SubmitAvailabilitySheet: View {
 }.twList()
       .navigationTitle("Availabilities")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(sending)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Submit") {
-              sending = true
-              Task {
-                // Always sent, even blank: a blank box clears an old note.
-                await submit(note.trimmingCharacters(in: .whitespacesAndNewlines))
-                dismiss()
-              }
-            }
-            .disabled(note.count > 500)
-          }
+      .sheetChrome(closeDisabled: sending, close: { dismiss() }, action: "Submit", busy: sending, actionDisabled: note.count > 500) {
+        sending = true
+        Task {
+          // Always sent, even blank: a blank box clears an old note.
+          await submit(note.trimmingCharacters(in: .whitespacesAndNewlines))
+          dismiss()
         }
       }
       .interactiveDismissDisabled(sending)
@@ -768,11 +755,7 @@ struct DayDrawer: View {
       .twList()
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-      }
+      .sheetChrome(close: { dismiss() })
     }
     .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
@@ -900,20 +883,7 @@ struct AddBlockSheet: View {
 }.twList()
       .navigationTitle("Add a block")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(sending)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Add") { add() }
-              .disabled(problem != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: sending, close: { dismiss() }, action: "Add", busy: sending, actionDisabled: problem != nil) { add() }
       .interactiveDismissDisabled(sending)
     }
     .presentationDetents([.medium, .large])

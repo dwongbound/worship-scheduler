@@ -163,18 +163,7 @@ struct JoinAnotherOrgSheet: View {
 }.twList()
       .navigationTitle("Join another org")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(working)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if working {
-            ProgressView()
-          } else {
-            Button("Join") { Task { await join() } }.disabled(trimmed.isEmpty)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() }, action: "Join", busy: working, actionDisabled: trimmed.isEmpty) { Task { await join() } }
       .sensoryFeedback(.error, trigger: errorTick)
       .onAppear { focused = true }
     }
@@ -279,12 +268,7 @@ struct DeleteAccountView: View {
 }.twList()
       .navigationTitle("Delete account")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(working)
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() })
       .animation(.default, value: errorMessage)
       .sensoryFeedback(.error, trigger: errorTick)
       .interactiveDismissDisabled(working)

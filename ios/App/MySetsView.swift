@@ -583,23 +583,12 @@ struct RequestCoverSheet: View {
 }.twList()
       .navigationTitle("Request cover")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Send") {
-              sending = true
-              Task {
-                let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                await submit(trimmed.isEmpty ? nil : trimmed)
-                dismiss()
-              }
-            }
-          }
+      .sheetChrome(close: { dismiss() }, action: "Send", busy: sending) {
+        sending = true
+        Task {
+          let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+          await submit(trimmed.isEmpty ? nil : trimmed)
+          dismiss()
         }
       }
       .interactiveDismissDisabled(sending)

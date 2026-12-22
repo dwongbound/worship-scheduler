@@ -216,11 +216,7 @@ struct PracticeFreeView: View {
       .animation(.smooth(duration: 0.35), value: people == nil)
       .navigationTitle(practice.startsAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()))
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-      }
+      .sheetChrome(close: { dismiss() })
       .task { await load() }
     }
     .presentationDetents([.medium, .large])
