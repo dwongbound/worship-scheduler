@@ -1,15 +1,13 @@
 import Foundation
 
 /// A small log, kept on this phone only, of the moments the app looked stuck:
-/// a page's load still running after `slowLoad`, or a tab swipe still
-/// blocking touches after `stuckSwipe` (Dylan 2026-12-22: "frozen on the
-/// admin / requests tab"; it couldn't be reproduced, so the next one leaves a
-/// trace). No names, no ids, no data — just which page, what happened, how
+/// a page's load still running after `slowLoad` (Dylan 2026-12-22: "frozen
+/// on the admin / requests tab"). A swipe can no longer hold touches off
+/// (TouchLock), so it isn't logged. No names, no ids, no data — just which page, what happened, how
 /// long and when. Nothing is ever sent anywhere; Settings › Preferences shows
 /// it, with Copy and Clear.
 public enum Hiccups {
   public static let slowLoad = 10.0
-  public static let stuckSwipe = 2.0
   /// Only the latest ones are kept.
   public static let limit = 20
   public static let storageKey = "diagnostics.hiccups"

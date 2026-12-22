@@ -1205,6 +1205,25 @@ check("timeouts: page loads give up at 15 s, writes and Google reads keep 60 s",
       && APIClient.timeout(method: "GET", path: "/api/google-calendar/import/preview?requestId=x") == 60
       && (try? APIClient(baseURL: URL(string: "https://example.com")!, token: { nil }).makeRequest("GET", "/api/me"))?.timeoutInterval == 15)
 
+do {
+  // The tab swipe's touch block lapses by the clock, whatever events go missing.
+  let t = Date(timeIntervalSince1970: 1_800_000_000)
+  var lock = TouchLock()
+  check("touch lock: off until a swipe moves", !lock.isLocked(at: t))
+  var drag = TouchLock()
+  for i in 0..<50 { drag.moved(at: t.addingTimeInterval(Double(i) * 0.016), pulled: true) }   // a 0.8 s drag at 60 fps
+  let last = t.addingTimeInterval(49 * 0.016)
+  check("touch lock: on through a drag, and while a finger rests mid-swipe",
+        drag.isLocked(at: last.addingTimeInterval(1.0)))
+  check("touch lock: returns by itself even if the swipe's end is never seen",
+        !drag.isLocked(at: last.addingTimeInterval(TouchLock.stillHold)) && !drag.isLocked(at: last.addingTimeInterval(3600)))
+  drag.moved(at: last.addingTimeInterval(0.3), pulled: false)   // let go
+  check("touch lock: held just past letting go, then off",
+        drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold - 0.01)) && !drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold)))
+  lock.moved(at: t, pulled: false)
+  check("touch lock: a stray change with nothing pulled lasts only the short hold", !lock.isLocked(at: t.addingTimeInterval(TouchLock.hold)))
+}
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90
