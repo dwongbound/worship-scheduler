@@ -122,7 +122,10 @@ struct TeamView: View {
         .animation(.smooth, value: query)
         // The chips sit right above the card, not a section's gap away.
         .contentMargins(.top, 4, for: .scrollContent)
-        .modifier(TucksAdminHeader())
+        // No more tucking the Admin header on scroll (Dylan 2026-12-22): the
+        // header and the list's top moved in two animations that didn't
+        // always agree, leaving an empty band above the chips, and could
+        // throw the list back to the top. The chips stay pinned under the switch.
       }
     }
   }
@@ -141,7 +144,6 @@ struct TeamView: View {
         teams = freshTeams
       }
       model.adminPeopleCount = freshUsers.count
-      model.adminHeaderCollapsed = false
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
@@ -228,43 +230,6 @@ private struct FoldingTags: View {
         }
         .fixedSize()
       }
-    }
-  }
-}
-
-/// Scrolling the list down tucks the Admin title and switch away; scrolling
-/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
-/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
-private struct TucksAdminHeader: ViewModifier {
-  @Environment(AppModel.self) private var model
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var anchor: CGFloat = 0
-
-  func body(content: Content) -> some View {
-    if #available(iOS 18.0, *) {
-      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-        if y <= 4 {
-          anchor = y
-          set(false)
-        } else if model.adminHeaderCollapsed {
-          anchor = max(anchor, y)
-          if y < anchor - 30 { anchor = y; set(false) }
-        } else {
-          anchor = min(anchor, y)
-          if y > anchor + 30 { anchor = y; set(true) }
-        }
-      }
-    } else {
-      content
-    }
-  }
-
-  private func set(_ collapsed: Bool) {
-    guard model.adminHeaderCollapsed != collapsed else { return }
-    if reduceMotion {
-      model.adminHeaderCollapsed = collapsed
-    } else {
-      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
     }
   }
 }

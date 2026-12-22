@@ -17,12 +17,8 @@ enum AvailabilityMode: String, CaseIterable, Identifiable {
 struct AvailabilityModeSwitch: View {
   @Binding var mode: AvailabilityMode
   var body: some View {
-    Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
-      ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
-    }
-    .pickerStyle(.segmented)
-    .controlSize(.small)
-    .fixedSize()
+    PillSegments(AvailabilityMode.allCases, selection: $mode.animation(.smooth(duration: 0.25)), compact: true) { $0.rawValue }
+      .fixedSize()
   }
 }
 

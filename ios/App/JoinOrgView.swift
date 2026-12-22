@@ -33,10 +33,7 @@ struct JoinOrgView: View {
         }
         if !model.readOnly {
           Section {
-            Picker("Join with", selection: $mode) {
-              ForEach(JoinMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PillSegments(JoinMode.allCases, selection: $mode) { $0.rawValue }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
           }

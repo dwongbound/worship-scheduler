@@ -825,10 +825,7 @@ struct AddBlockSheet: View {
     NavigationStack {
       Form { Group {
         Section {
-          Picker("Repeats", selection: $kind.animation(.smooth)) {
-            ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
-          }
-          .pickerStyle(.segmented)
+          PillSegments(Kind.allCases, selection: $kind.animation(.smooth)) { $0.rawValue }
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets())
         }

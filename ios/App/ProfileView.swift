@@ -106,10 +106,7 @@ struct ProfileView: View {
     Form { Group {
       if preferences {
         Section {
-          Picker("Appearance", selection: $theme) {
-            ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
-          }
-          .pickerStyle(.segmented)
+          PillSegments(AppTheme.allCases, selection: $theme) { $0.title }
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets())
         } header: {

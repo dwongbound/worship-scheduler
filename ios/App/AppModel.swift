@@ -195,8 +195,6 @@ final class AppModel {
   var adminSection = AdminSection.approvals
   /// How many people the Team list holds, for the Admin header's count.
   var adminPeopleCount: Int?
-  /// The Team list scrolled down: the Admin title and switch tuck away.
-  var adminHeaderCollapsed = false
   /// An approval opened full screen: the Admin header steps aside for it
   /// (Dylan 2026-12-21: the detail sat under the title, menu and switch).
   var approvalsPath: [String] = []

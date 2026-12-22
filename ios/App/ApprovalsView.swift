@@ -359,9 +359,6 @@ struct AdminView: View {
     if mounted.contains(section) || pulling {
       switch section {
       case .approvals: ApprovalsView()
-      // Team's list sits below the header as a plain frame, not an inset:
-      // its header tucks as the list scrolls, and an inset that changed
-      // with it moved the list, which re-tucked the header, in a loop.
       case .team: TeamView().padding(.top, headerHeight)
       case .chats: ChatsView()
       case .requests: RequestsView()
@@ -414,13 +411,6 @@ struct AdminView: View {
         mounted.insert(AdminSection.allCases[j])
       }
     }
-    // A tucked header belongs to the Team list; any section change brings it
-    // back at once, so it isn't still growing while the pages slide.
-    .onChange(of: model.adminSection) {
-      var plain = Transaction()
-      plain.disablesAnimations = true
-      withTransaction(plain) { model.adminHeaderCollapsed = false }
-    }
   }
 }
 
@@ -432,11 +422,7 @@ private struct AdminHeader: View {
   @State private var showSettings = false
 
   var body: some View {
-    // Scrolling the Team list down tucks the title and switch away, leaving
-    // the list's own chip row pinned (Dylan 2026-12-14: less vertical space).
-    let tucked = model.adminSection == .team && model.adminHeaderCollapsed
     VStack(alignment: .leading, spacing: 10) {
-      if !tucked {
         HStack(alignment: .center, spacing: 8) {
           orgTitle
           Spacer(minLength: 8)
@@ -479,12 +465,11 @@ private struct AdminHeader: View {
         }
         .frame(minHeight: 44)
         SectionSwitch()
-      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
-    .padding(.top, tucked ? 0 : 4)
-    .padding(.bottom, tucked ? 0 : 8)
+    .padding(.top, 4)
+    .padding(.bottom, 8)
     .clipped()
     .sheet(isPresented: $showSettings) { OrgSettingsSheet() }
   }
@@ -508,52 +493,25 @@ private struct AdminHeader: View {
 /// segmented Picker, which can't carry the amber count badge.
 private struct SectionSwitch: View {
   @Environment(AppModel.self) private var model
-  @Namespace private var pill
 
   var body: some View {
-    HStack(spacing: 0) {
-      ForEach(AdminSection.allCases) { section in
-        let on = model.adminSection == section
-        Button {
-          withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
-        } label: {
-          HStack(spacing: 6) {
-            Text(section.rawValue)
-              .font(TW.subheadline.weight(on ? .semibold : .regular))
-            if section == .approvals && model.pendingApprovals > 0 {
-              Text("\(model.pendingApprovals)")
-                .font(TW.caption.weight(.bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 20, minHeight: 20)
-                .background(Capsule().fill(Color.twAdmin))
-            }
-          }
-          .foregroundStyle(.primary)
-          .frame(maxWidth: .infinity, minHeight: 36)
-          .background {
-            if on {
-              Capsule().fill(Color.twCard)
-                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-                .matchedGeometryEffect(id: "pill", in: pill)
-            }
-          }
-          .contentShape(Capsule())
+    @Bindable var model = model
+    PillSegments(values: AdminSection.allCases, selection: $model.adminSection) { section, _ in
+      HStack(spacing: 6) {
+        Text(section.rawValue)
+        if section == .approvals && model.pendingApprovals > 0 {
+          Text("\(model.pendingApprovals)")
+            .font(TW.caption.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(Capsule().fill(Color.twAdmin))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(section == .approvals && model.pendingApprovals > 0
-          ? "Approvals, \(model.pendingApprovals) waiting" : section.rawValue)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Text(section.rawValue) }
       }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(section == .approvals && model.pendingApprovals > 0
+        ? "Approvals, \(model.pendingApprovals) waiting" : section.rawValue)
     }
-    // Four sections side by side: capped like the tab bar so the switch
-    // can't outgrow the screen at the largest text sizes.
-    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    .padding(4)
-    .frame(minHeight: 44)
-    .background(Capsule().fill(Color.twFill))
-    .sensoryFeedback(.selection, trigger: model.adminSection)
   }
 }
 
