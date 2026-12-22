@@ -86,7 +86,7 @@ struct HeaderMenuLabel<Icon: View>: View {
     .padding(.leading, 6)
     .padding(.trailing, 10)
     .frame(height: 34)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
+    .background(Capsule().fill(Color.twFill))
     .contentShape(Capsule())
   }
 }

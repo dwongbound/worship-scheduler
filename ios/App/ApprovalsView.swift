@@ -436,7 +436,7 @@ private struct AdminHeader: View {
             Image(systemName: "magnifyingglass")
               .font(TW.footnote.weight(.semibold))
               .frame(width: 34, height: 34)
-              .background(Circle().fill(Color(.tertiarySystemFill)))
+              .background(Circle().fill(Color.twFill))
               // A 44pt touch area around the 34pt circle, without the extra
               // width pushing the row about.
               .padding(5).contentShape(Rectangle()).padding(-5)
@@ -455,7 +455,7 @@ private struct AdminHeader: View {
             Image(systemName: "gearshape")
               .font(TW.footnote.weight(.semibold))
               .frame(width: 34, height: 34)
-              .background(Circle().fill(Color(.tertiarySystemFill)))
+              .background(Circle().fill(Color.twFill))
               .padding(5).contentShape(Rectangle()).padding(-5)
           }
           .buttonStyle(.plain)
@@ -538,7 +538,7 @@ private struct SectionSwitch: View {
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(4)
     .frame(minHeight: 44)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
+    .background(Capsule().fill(Color.twFill))
     .sensoryFeedback(.selection, trigger: model.adminSection)
   }
 }

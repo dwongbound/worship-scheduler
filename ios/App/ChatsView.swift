@@ -295,7 +295,7 @@ struct ChatPersonChip: View {
     .padding(.trailing, remove == nil ? 11 : 2)
     .frame(minHeight: 32)
     .foregroundStyle(inherited ? Color.secondary : Color.primary)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
+    .background(Capsule().fill(Color.twFill))
     .opacity(inherited ? 0.6 : 1)
     .accessibilityLabel(inherited ? "\(name), from every chat" : name)
   }

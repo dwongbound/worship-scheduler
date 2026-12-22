@@ -299,7 +299,7 @@ private struct TeamFilterChips: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
         .foregroundStyle(on ? Color.white : Color.primary)
-        .background(Capsule().fill(on ? Color.twAccent : Color(.tertiarySystemFill)))
+        .background(Capsule().fill(on ? Color.twAccent : Color.twFill))
         .contentShape(Capsule())
         .frame(minHeight: 44)
     }
@@ -624,7 +624,7 @@ private struct TeamSearchField: View {
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 40)
-      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      .background(Capsule().fill(Color.twFill))
       Button(action: close) {
         Image(systemName: "xmark")
           .font(TW.subheadline.weight(.semibold))

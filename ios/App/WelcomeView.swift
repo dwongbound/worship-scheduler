@@ -61,7 +61,7 @@ struct WelcomeView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
       }
-      .background(Color(.systemGroupedBackground))
+      .background(Color.twPage)
       .navigationDestination(for: Route.self) { route in
         switch route {
         case .signUp: SignUpView()

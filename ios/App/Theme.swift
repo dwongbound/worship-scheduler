@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import TapWorshipKit
 
 // The web app's colors, so the app looks like the same product. The web is
 // Tailwind: its `indigo-*` palette is remapped to the brand teal (favicon,
@@ -8,17 +9,29 @@ import UIKit
 // The accent itself is the AccentColor asset (teal 600 light, teal 400 dark).
 
 extension Color {
-  /// Page background. Dark is the web's gray-900. Light is deeper and a touch
-  /// teal next to the web's gray-50: on a phone, white cards on gray-50 read as
-  /// one sheet of white (Dylan 2026-12-11), so the page steps back and the
-  /// cards stand out.
-  static let twPage = Color(light: 0xE9EFF1, dark: 0x111827)
-  /// Card / list row: white / gray-800.
-  static let twCard = Color(light: 0xFFFFFF, dark: 0x1F2937)
-  /// Card border and dividers: a cool gray-200 / gray-700.
-  static let twBorder = Color(light: 0xD9E0E4, dark: 0x374151)
-  /// Raised control inside a card (chips, fields): a cool gray-100 / gray-700.
-  static let twFill = Color(light: 0xEDF1F3, dark: 0x374151)
+  // LIGHT MODE (Dylan 2026-12-22): white page, and nothing grey that isn't
+  // disabled — grey reads as "off". Cards and controls take a faint wash of
+  // the org's accent instead, so white-on-white still has edges. Dark mode
+  // is unchanged (the web's gray-900 / 800 / 700).
+
+  /// Page background: white / gray-900.
+  static let twPage = Color(light: 0xFFFFFF, dark: 0x111827)
+  /// Card / list row: the accent at ~5% on white / gray-800.
+  static var twCard: Color { tinted(0.95, dark: 0x1F2937) }
+  /// Card border and dividers: a cool hairline / gray-700.
+  static let twBorder = Color(light: 0xE6EAEE, dark: 0x374151)
+  /// Raised control (chips, pills, segmented tracks, round header buttons):
+  /// the accent at ~10% / gray-700. Selected = the accent with white text.
+  static var twFill: Color { tinted(0.90, dark: 0x374151) }
+
+  /// The org's accent mixed toward white (light), a fixed colour (dark).
+  private static func tinted(_ toWhite: Double, dark: UInt32) -> Color {
+    Color(uiColor: UIColor { traits in
+      traits.userInterfaceStyle == .dark
+        ? UIColor(hex: dark)
+        : UIColor(hex: Branding.mix(Brand.color, 0xFFFFFF, toWhite))
+    })
+  }
   /// The web's admin accent: amber-600 / amber-400 (components/Navbar.tsx).
   static let twAdmin = Color(light: 0xD97706, dark: 0xFBBF24)
   /// Teal tint behind a selected item: indigo-50 / indigo-900 at the web.

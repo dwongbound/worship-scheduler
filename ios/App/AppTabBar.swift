@@ -65,7 +65,7 @@ struct AppTabBar: View {
               // A rounded rectangle, not a capsule: a capsule's round ends
               // cut into the corners of a long label.
               RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous)
-                .fill(item.tab == .admin ? Color.twAdmin.opacity(0.16) : Color.primary.opacity(0.1))
+                .fill(item.tab == .admin ? Color.twAdmin.opacity(0.16) : Color.twFill)
                 .matchedGeometryEffect(id: "tab", in: highlight)
             }
           }
