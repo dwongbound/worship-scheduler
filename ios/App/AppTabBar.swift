@@ -42,7 +42,9 @@ struct AppTabBar: View {
               }
             if !compact {
               Text(item.title)
-                .font(TW.caption2.weight(on ? .semibold : .regular))
+                // 10pt, iOS's own tab-bar size: "Availabilities" at 11pt
+                // filled its highlight edge to edge (Dylan 2026-12-22).
+                .font(.system(size: 10, weight: on ? .semibold : .medium))
                 .lineLimit(1)
                 // Never narrower than its words: a long label
                 // ("Availabilities") takes the room it needs from the
@@ -55,12 +57,14 @@ struct AppTabBar: View {
           // Admin reads amber whether or not it's selected, like the web's
           // navbar marks its admin tabs; the rest are teal when selected.
           .foregroundStyle(item.tab == .admin ? Color.twAdmin : (on ? Color.twAccent : Color.primary))
-          .padding(.horizontal, compact ? 0 : 5)
+          .padding(.horizontal, compact ? 0 : 8)
           .frame(maxWidth: .infinity)
           .padding(.vertical, compact ? 6 : 7)
           .background {
             if on {
-              Capsule()
+              // A rounded rectangle, not a capsule: a capsule's round ends
+              // cut into the corners of a long label.
+              RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous)
                 .fill(item.tab == .admin ? Color.twAdmin.opacity(0.16) : Color.primary.opacity(0.1))
                 .matchedGeometryEffect(id: "tab", in: highlight)
             }
