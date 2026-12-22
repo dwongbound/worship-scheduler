@@ -323,10 +323,22 @@ extension EnvironmentValues {
   @Entry var tabBarHeight: CGFloat = 0
   /// The tab swipe's sideways pull, for a page that moves only part of itself.
   @Entry var tabPull: CGFloat = 0
+  /// How much of an Admin section's top the floating Admin header covers.
+  @Entry var adminTopInset: CGFloat = 0
+}
+
+/// Starts an Admin section's own screen below the floating Admin header. On
+/// the section's root only: a screen pushed over it takes the full height.
+private struct AdminHeaderInset: ViewModifier {
+  @Environment(\.adminTopInset) private var inset
+  func body(content: Content) -> some View {
+    content.safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: inset) }
+  }
 }
 
 extension View {
   func pausesTabSwipe() -> some View { modifier(PausesTabSwipe()) }
+  func adminHeaderInset() -> some View { modifier(AdminHeaderInset()) }
   /// `enabled: false` when the row has no swipe actions right now (read-only).
   func ownsSideSwipe(_ enabled: Bool = true) -> some View { modifier(OwnsSideSwipe(enabled: enabled)) }
 }

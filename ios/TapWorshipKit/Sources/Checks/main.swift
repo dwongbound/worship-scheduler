@@ -918,6 +918,17 @@ do {
   check("request menu: an org keeps all its requests", g.first?.requests.map(\.id) == ["1", "3"])
 }
 
+do {
+  var cal = Calendar(identifier: .gregorian)
+  cal.locale = Locale(identifier: "en_US")
+  cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let d = { (y: Int, m: Int, day: Int) in cal.date(from: DateComponents(year: y, month: m, day: day))! }
+  let r = ApiAvailabilityRequest(id: "r", startDate: d(2027, 1, 1), endDate: d(2027, 2, 28), orgId: "o", createdAt: d(2026, 12, 1))
+  check("short range: two months", Availability.shortRange(r, calendar: cal) == "Jan – Feb")
+  let one = ApiAvailabilityRequest(id: "r", startDate: d(2027, 3, 1), endDate: d(2027, 3, 31), orgId: "o", createdAt: d(2026, 12, 1))
+  check("short range: one month", Availability.shortRange(one, calendar: cal) == "Mar")
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

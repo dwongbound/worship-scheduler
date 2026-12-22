@@ -113,6 +113,7 @@ final class AppModel {
     swapBadge = 0
     availabilityBadge = 0
     adminSection = .approvals
+    approvalsPath = []
   }
 
   // MARK: Admin
@@ -182,6 +183,11 @@ final class AppModel {
   var adminPeopleCount: Int?
   /// The Team list scrolled down: the Admin title and switch tuck away.
   var adminHeaderCollapsed = false
+  /// An approval opened full screen: the Admin header steps aside for it
+  /// (Dylan 2026-12-21: the detail sat under the title, menu and switch).
+  var approvalsPath: [String] = []
+  /// An approval is open over Approvals, so the Admin header steps aside.
+  var adminPushed: Bool { adminSection == .approvals && !approvalsPath.isEmpty }
   /// The Team list's search field is open in place of its team chips.
   var teamSearchOpen = false
 

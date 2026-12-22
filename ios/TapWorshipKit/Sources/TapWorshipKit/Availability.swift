@@ -423,3 +423,19 @@ extension Availability {
     return order.map { ($0, groups[$0] ?? []) }
   }
 }
+
+extension Availability {
+  /// A request as the header's short label: its months ("Jan – Feb", or
+  /// "Jan" when it sits in one), short enough to never crowd the title.
+  public static func shortRange(_ r: ApiAvailabilityRequest, calendar: Calendar) -> String {
+    // A calendar with no locale names months "M1"…"M12": fall back to the
+    // phone's own language.
+    var calendar = calendar
+    if calendar.locale == nil { calendar.locale = .current }
+    let symbols = calendar.shortStandaloneMonthSymbols
+    let a = calendar.component(.month, from: r.startDate)
+    let b = calendar.component(.month, from: r.endDate)
+    let sameMonth = a == b && calendar.component(.year, from: r.startDate) == calendar.component(.year, from: r.endDate)
+    return sameMonth ? symbols[a - 1] : "\(symbols[a - 1]) – \(symbols[b - 1])"
+  }
+}

@@ -20,8 +20,10 @@ struct ApprovalsView: View {
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
   var body: some View {
-    NavigationStack {
+    @Bindable var model = model
+    NavigationStack(path: $model.approvalsPath) {
       content
+        .adminHeaderInset()
         .animation(.smooth(duration: 0.3), value: phase)
         .navigationTitle("Approvals")
         .navigationBarTitleDisplayMode(.inline)
@@ -139,7 +141,11 @@ struct ApprovalsView: View {
     defer { busy.remove(approval.id) }
     do {
       try await model.api.decide(approval, decision, orgId: orgId)
-      withAnimation(.smooth) { items.removeAll { $0.id == approval.id } }
+      withAnimation(.smooth) {
+        items.removeAll { $0.id == approval.id }
+        // Decided from its own screen: back to the list.
+        model.approvalsPath.removeAll { $0 == approval.id }
+      }
       model.pendingApprovals = items.count
       decided += 1
     } catch {
@@ -180,10 +186,12 @@ struct ApprovalRow: View {
   }
 }
 
-/// One handoff in full, with the two answers as real buttons for anyone who
-/// doesn't swipe.
+/// One handoff in full (Dylan 2026-12-21: "better UI"): one card that says
+/// it once — the set, who hands the seat to whom, the role, their reason —
+/// and the two answers pinned at the bottom, above the tab bar.
 struct ApprovalDetailView: View {
   @Environment(AppModel.self) private var model
+  @Environment(\.tabBarHeight) private var barHeight
   let approval: ApiApproval?
   let busy: Bool
   let decide: (ApiApproval, ApprovalDecision) async -> Void
@@ -191,65 +199,126 @@ struct ApprovalDetailView: View {
 
   var body: some View {
     if let approval {
-      List { Group {
-        Section {
-          Text(approval.summary).font(TW.headline)
-          LabeledContent("Role", value: RoleLabels.label(for: approval.role))
-          if let reason = approval.reason, !reason.isEmpty {
-            LabeledContent("Reason") { Text(reason) }
-          }
-        }
-        switch approval {
-        case .cover(_, _, _, let taker, let owner, let set):
-          Section("Set") { SetRefRow(set: set) }
-          Section {
-            LabeledContent("Was", value: owner?.name ?? "Unknown")
-            LabeledContent("Now", value: taker.name)
-          } footer: {
-            Text("The seat already shows \(taker.name). Approving makes it final.")
-          }
-        case .swap(_, _, _, let requester, let recipient, let receive, let giveUp):
-          Section("\(recipient.name) takes") { SetRefRow(set: receive) }
-          Section("\(requester.name) takes") { SetRefRow(set: giveUp) }
-        }
-        if model.readOnly {
-          Section {
-          } footer: {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          hero(approval)
+          if model.readOnly {
             Text("Read-only preview: approve or reject on tapworship.com.")
+              .font(TW.footnote)
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 4)
           }
-        } else {
-        Section {
-          // Side by side, one standard-height button each, rather than two
-          // full-width slabs stacked.
-          HStack(spacing: 12) {
-            Button("Reject", role: .destructive) { askReject(approval) }
-              .buttonStyle(ActionButtonStyle(kind: .outline))
-            Button {
-              Task { await decide(approval, .approve) }
-            } label: {
-              ZStack {
-                Text("Approve").opacity(busy ? 0 : 1)
-                if busy { ProgressView().tint(.white).accessibilityLabel("Saving") }
-              }
-            }
-            .buttonStyle(ActionButtonStyle(kind: .primary))
-          }
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
         }
-        .disabled(busy)
-        }
+        .padding(16)
       }
-.listRowBackground(Color.twCard)
-}
-      .listStyle(.insetGrouped)
-      .twList()
-      .navigationTitle(approval.kind == "swap" ? "Swap" : "Cover")
+      .background(Color.twPage)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if !model.readOnly { answers(approval) }
+      }
+      .navigationTitle(approval.kind == "swap" ? "Swap request" : "Cover request")
       .navigationBarTitleDisplayMode(.inline)
     } else {
       // Decided (here or on the web) while this screen was open.
       BrandedEmpty(title: "Already handled", systemImage: "checkmark.circle", message: "This one has been approved or rejected.")
     }
+  }
+
+  @ViewBuilder private func hero(_ approval: ApiApproval) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      switch approval {
+      case .cover(_, let role, let reason, let taker, let owner, let set):
+        setLine(set)
+        handoff(from: owner?.name ?? "Unknown", to: taker.name)
+        TeamPill(text: RoleLabels.label(for: role))
+        quote(reason)
+        Text("The seat already shows \(taker.name). Approving makes it final.")
+          .font(TW.footnote)
+          .foregroundStyle(.secondary)
+      case .swap(_, let role, let reason, let requester, let recipient, let receive, let giveUp):
+        TeamPill(text: RoleLabels.label(for: role))
+        VStack(alignment: .leading, spacing: 6) {
+          setLine(giveUp)
+          handoff(from: requester.name, to: recipient.name)
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 6) {
+          setLine(receive)
+          handoff(from: recipient.name, to: requester.name)
+        }
+        quote(reason)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(16)
+    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.twCard))
+  }
+
+  /// "Sunday Service · Sun, Dec 27, 8:15 AM".
+  private func setLine(_ set: ApprovalSetRef) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(set.label ?? "Set").font(TW.headline)
+      Text(set.startsAt, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        .font(TW.subheadline)
+        .foregroundStyle(.secondary)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// "SP Sung Park → JA Joon Ahn".
+  private func handoff(from: String, to: String) -> some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { person(from); arrow; person(to) }
+      VStack(alignment: .leading, spacing: 6) { person(from); HStack(spacing: 8) { arrow; person(to) } }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(from) to \(to)")
+  }
+
+  private var arrow: some View {
+    Image(systemName: "arrow.right").font(TW.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+  }
+
+  private func person(_ name: String) -> some View {
+    HStack(spacing: 6) {
+      Text(TeamList.initials(name))
+        .font(TW.caption.weight(.semibold))
+        .foregroundStyle(Color.twAccent)
+        .frame(width: 30, height: 30)
+        .background(Circle().fill(Color.twAccentSoft))
+      Text(name).font(TW.body.weight(.medium)).lineLimit(1)
+    }
+  }
+
+  @ViewBuilder private func quote(_ reason: String?) -> some View {
+    if let reason, !reason.isEmpty {
+      Text("“\(reason)”")
+        .font(TW.body.italic())
+        .foregroundStyle(.primary)
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) { Capsule().fill(Color.twBorder).frame(width: 3) }
+    }
+  }
+
+  /// Reject | Approve, pinned above the tab bar.
+  private func answers(_ approval: ApiApproval) -> some View {
+    HStack(spacing: 12) {
+      Button("Reject", role: .destructive) { askReject(approval) }
+        .buttonStyle(ActionButtonStyle(kind: .outline))
+      Button {
+        Task { await decide(approval, .approve) }
+      } label: {
+        ZStack {
+          Text("Approve").opacity(busy ? 0 : 1)
+          if busy { ProgressView().tint(.white).accessibilityLabel("Saving") }
+        }
+      }
+      .buttonStyle(ActionButtonStyle(kind: .primary))
+    }
+    .disabled(busy)
+    .padding(.horizontal, 16)
+    .padding(.top, 10)
+    .padding(.bottom, 10 + barHeight)
+    .background(.bar)
   }
 }
 
@@ -276,16 +345,41 @@ struct SetRefRow: View {
 struct AdminView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.tabPull) private var pull
+  /// Sections opened so far. One not yet visited isn't built at all (Dylan
+  /// 2026-12-21: Admin lagged after loading): opening Approvals used to lay
+  /// out Team and Sets too, both long lists. A swipe builds the neighbours
+  /// as soon as it starts, so the page being pulled in is never blank.
+  @State private var mounted: Set<AdminSection> = []
+
+  @ViewBuilder private func page(_ section: AdminSection) -> some View {
+    if mounted.contains(section) || pull != 0 {
+      switch section {
+      case .approvals: ApprovalsView()
+      // Team's list sits below the header as a plain frame, not an inset:
+      // its header tucks as the list scrolls, and an inset that changed
+      // with it moved the list, which re-tucked the header, in a loop.
+      case .team: TeamView().padding(.top, headerHeight)
+      case .chats: ChatsView()
+      }
+    } else {
+      Color.clear
+    }
+  }
+
+  /// How tall the header is right now: each section's list starts below it.
+  @State private var headerHeight: CGFloat = 0
 
   var body: some View {
-    VStack(spacing: 0) {
-      AdminHeader()
+    // The header floats over the pages rather than sitting above them, so
+    // opening something full screen hides it without resizing any list
+    // (resizing left a gap above the approvals when coming back).
+    ZStack(alignment: .top) {
       GeometryReader { proxy in
         let width = proxy.size.width
         HStack(spacing: 0) {
-          ApprovalsView().frame(width: width)
-          TeamView().frame(width: width)
-          ChatsView().frame(width: width)
+          ForEach(AdminSection.allCases) { section in
+            page(section).frame(width: width)
+          }
         }
         .frame(width: width, alignment: .leading)
         .offset(x: -width * CGFloat(AdminSection.allCases.firstIndex(of: model.adminSection) ?? 0) + pull)
@@ -293,8 +387,18 @@ struct AdminView: View {
       // Hide the other half off to the side, but let the list run under the
       // home indicator like any list (a plain clip stopped it short).
       .mask { Rectangle().ignoresSafeArea(edges: .bottom) }
+      .environment(\.adminTopInset, headerHeight)
+
+      AdminHeader()
+        .background(Color.twPage)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+        .opacity(model.adminPushed ? 0 : 1)
+        .allowsHitTesting(!model.adminPushed)
+        .accessibilityHidden(model.adminPushed)
+        .animation(.easeOut(duration: 0.2), value: model.adminPushed)
     }
     .background(Color.twPage)
+    .onChange(of: model.adminSection, initial: true) { _, section in mounted.insert(section) }
     // A tucked header belongs to the Team list; any section change brings it
     // back at once, so it isn't still growing while the pages slide.
     .onChange(of: model.adminSection) {

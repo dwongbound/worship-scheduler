@@ -48,6 +48,10 @@ struct AvailabilityView: View {
       content
         .animation(.smooth(duration: 0.3), value: phase)
         .pageHeader("Availabilities") {
+          // The request bar, sticky above the tab bar (Dylan 2026-12-21:
+          // "have the selected form and submit button sticky at the bottom"),
+          // with the + beside it.
+          if phase == .loaded { requestBar }
           if !model.readOnly {
             AddMenuButton(
               options: [
@@ -59,8 +63,6 @@ struct AvailabilityView: View {
             .disabled(phase != .loaded)
           }
         }
-        // The request on screen, top right (only once there is one).
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { if phase == .loaded { requestMenu } } }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
         .sheet(item: $importingFrom) { request in Group {
@@ -128,30 +130,20 @@ struct AvailabilityView: View {
     List { Group {
       Section {
         if mode == .week {
-          AvailabilityWeekGrid(entries: data.entries, weekStart: $weekStart, calendar: calendar) { day in
+          AvailabilityWeekGrid(entries: data.entries, weekStart: $weekStart, calendar: calendar,
+                               accessory: AnyView(AvailabilityModeSwitch(mode: $mode))) { day in
             guard !model.justSwiped else { return }
             taps += 1
             openDay = OpenDay(ymd: SetCalendar.ymd(day, calendar: calendar), date: day)
           }
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 12))
         } else {
-          MonthGrid(month: $month, calendar: calendar) { date in
+          MonthGrid(month: $month, calendar: calendar,
+                    accessory: AnyView(AvailabilityModeSwitch(mode: $mode))) { date in
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
         }
-      } header: {
-        // The requests and the Week | Month switch share one tight header
-        // (Dylan 2026-12-16: the Requested card wasted half a screen).
-        VStack(spacing: 8) {
-          requestStatusRow
-          Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
-            ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
-          }
-          .pickerStyle(.segmented)
-        }
-        .textCase(nil)
-        .padding(.bottom, 4)
       } footer: {
         if mode == .month { AvailabilityLegend() }
       }
@@ -185,86 +177,96 @@ struct AvailabilityView: View {
     Availability.isSubmitted(r, responses: data.responses)
   }
 
-  /// Top right of the header (Dylan 2026-12-21): the request ("form") on
-  /// screen, opening a menu of every open request grouped by org. One
-  /// request: just its name, nothing to pick.
-  @ViewBuilder private var requestMenu: some View {
+  /// The bar pinned above the tab bar: the request on screen as a menu
+  /// (grouped by org when there are several), where it stands under it, and
+  /// Submit or Edit at the right. Nothing when no request is open.
+  @ViewBuilder private var requestBar: some View {
     let requests = Availability.activeRequests(data.requests)
     if let request = currentRequest {
-      let label = HeaderMenuLabel(title: request.name ?? "Availability request") { statusMark(isDone(request)) }
-      Group {
-        if requests.count > 1 {
-          Menu {
-            ForEach(Availability.requestsByOrg(requests), id: \.org) { group in
-              Section(group.org) {
-                ForEach(group.requests) { r in
-                  Button {
-                    pickedRequest = r.id
-                  } label: {
-                    Label {
-                      Text(r.name ?? "Availability request")
-                      Text(requestDetail(r))
-                    } icon: {
-                      Image(systemName: r.id == request.id ? "checkmark" : (isDone(r) ? "checkmark.circle.fill" : "circle.fill"))
+      let done = isDone(request)
+      HStack(spacing: 10) {
+        Group {
+          if requests.count > 1 {
+            Menu {
+              ForEach(Availability.requestsByOrg(requests), id: \.org) { group in
+                Section(group.org) {
+                  ForEach(group.requests) { r in
+                    Button { pickedRequest = r.id } label: {
+                      Label {
+                        Text(r.name ?? "Availability request")
+                        Text(requestDetail(r))
+                      } icon: {
+                        Image(systemName: r.id == request.id ? "checkmark" : (isDone(r) ? "checkmark.circle.fill" : "circle.fill"))
+                      }
                     }
                   }
                 }
               }
+            } label: { requestLabel(request, done: done, pickable: true) }
+          } else {
+            requestLabel(request, done: done, pickable: false)
+          }
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: pickedRequest)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(request.name ?? "Availability request"), \(done ? "submitted" : "not submitted yet")")
+        .accessibilityHint(requests.count > 1 ? "Picks another request" : "")
+
+        Spacer(minLength: 0)
+        if !model.readOnly {
+          if done {
+            Button {
+              Task { await toggle(request, note: nil) }
+            } label: {
+              compactBusyLabel("Edit", busy: busyRequest == request.id).frame(minWidth: 44)
             }
-          } label: { label }
-        } else {
-          label
+            .buttonStyle(.bordered)
+          } else {
+            Button { submitting = request } label: {
+              Text("Submit").frame(minWidth: 56)
+            }
+            .buttonStyle(.borderedProminent)
+          }
         }
       }
-      .sensoryFeedback(.selection, trigger: pickedRequest)
-      .accessibilityElement(children: .combine)
-      .accessibilityLabel("\(request.name ?? "Availability request"), \(isDone(request) ? "submitted" : "not submitted yet")")
-      .accessibilityHint(requests.count > 1 ? "Picks another request" : "")
+      .buttonBorderShape(.capsule)
+      // The floating row asks for large glass buttons; these are the bar's own.
+      .controlSize(.regular)
+      .font(TW.subheadline.weight(.semibold))
+      .disabled(busyRequest != nil)
+      .padding(.leading, 16)
+      .padding(.trailing, 8)
+      .frame(minHeight: 60)
+      .background(.regularMaterial, in: Capsule())
+      .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.15)))
+      .padding(.leading, 16)
+      .animation(.smooth, value: done)
     }
   }
 
-  /// Under the menu, in the list: where the request stands, and its Submit
-  /// or Edit.
-  @ViewBuilder private var requestStatusRow: some View {
-    if let request = currentRequest {
-      let done = isDone(request)
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 8) {
-          statusMark(done)
-          Text(done ? "Submitted" : "Not submitted yet")
-            .font(TW.subheadline.weight(.semibold))
-            .foregroundStyle(Color.primary)
-          Text(requestDetail(request))
-            .font(TW.caption)
+  /// The bar's left half: the request's months with its org's icon, and
+  /// where it stands in small coloured text underneath.
+  private func requestLabel(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 1) {
+      HStack(spacing: 6) {
+        OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
+        Text(request.name ?? Availability.shortRange(request, calendar: calendar))
+          .font(TW.subheadline.weight(.semibold))
+          .foregroundStyle(Color.primary)
+          .lineLimit(1)
+        if pickable {
+          Image(systemName: "chevron.up.chevron.down")
+            .font(TW.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-            .lineLimit(1)
-          Spacer(minLength: 0)
-          if !model.readOnly {
-            if done {
-              Button {
-                Task { await toggle(request, note: nil) }
-              } label: {
-                compactBusyLabel("Edit", busy: busyRequest == request.id)
-                  .frame(minHeight: 30)
-              }
-              .buttonStyle(.bordered)
-              .buttonBorderShape(.capsule)
-            } else {
-              Button("Submit") { submitting = request }
-                .frame(minHeight: 30)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-            }
-          }
-        }
-        .font(TW.subheadline)
-        .disabled(busyRequest != nil)
-        .animation(.smooth, value: done)
-        if model.readOnly {
-          Text("Read-only preview").font(TW.caption2).foregroundStyle(.secondary)
         }
       }
+      Text(done ? "✓ Submitted" : "● Not submitted")
+        .font(TW.caption.weight(.medium))
+        .foregroundStyle(done ? Color.green : Color.orange)
     }
+    .frame(minHeight: 44)
+    .contentShape(Rectangle())
   }
 
   private func statusMark(_ done: Bool) -> some View {

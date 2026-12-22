@@ -12,6 +12,8 @@ struct MonthGrid<Cell: View>: View {
   /// A "Today" button beside the month's name; nil hides it (Calendar
   /// passes it only while today isn't already what's on screen).
   var onToday: (() -> Void)? = nil
+  /// Something small beside the month's name (Availabilities' Week | Month).
+  var accessory: AnyView? = nil
   @ViewBuilder let cell: (Date) -> Cell
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,6 +54,7 @@ struct MonthGrid<Cell: View>: View {
           Text(title)
             .font(TW.headline)
             .accessibilityAddTraits(.isHeader)
+          if let accessory { accessory }
           if let onToday {
             Button("Today", action: onToday)
               .font(TW.subheadline.weight(.semibold))

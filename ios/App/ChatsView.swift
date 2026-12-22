@@ -95,6 +95,7 @@ struct ChatsView: View {
         }
       }
     }
+    .adminHeaderInset()
     .background(Color.twPage)
     .task(id: model.adminOrgID) { await load() }
     .sensoryFeedback(.success, trigger: saved)

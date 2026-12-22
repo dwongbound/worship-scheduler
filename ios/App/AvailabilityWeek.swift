@@ -12,6 +12,20 @@ enum AvailabilityMode: String, CaseIterable, Identifiable {
   var id: String { rawValue }
 }
 
+/// Week | Month, small enough to ride in the grid's own header (Dylan
+/// 2026-12-21: the full-width bar crowded the top of Availabilities).
+struct AvailabilityModeSwitch: View {
+  @Binding var mode: AvailabilityMode
+  var body: some View {
+    Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
+      ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
+    }
+    .pickerStyle(.segmented)
+    .controlSize(.small)
+    .fixedSize()
+  }
+}
+
 extension WeekView.Kind {
   var color: Color {
     switch self {
@@ -33,6 +47,8 @@ struct AvailabilityWeekGrid: View {
   let entries: [ApiUnavailability]
   @Binding var weekStart: Date
   let calendar: Calendar
+  /// Something small beside the week's dates (the Week | Month switch).
+  var accessory: AnyView? = nil
   let onDay: (Date) -> Void
 
   private let hourHeight: CGFloat = 22
@@ -59,7 +75,10 @@ struct AvailabilityWeekGrid: View {
         Button { shift(-1) } label: { Image(systemName: "chevron.left") }
           .accessibilityLabel("Previous week")
         Spacer()
-        Text(title).font(TW.headline)
+        HStack(spacing: 10) {
+          Text(title).font(TW.headline)
+          if let accessory { accessory }
+        }
         Spacer()
         Button { shift(1) } label: { Image(systemName: "chevron.right") }
           .accessibilityLabel("Next week")
