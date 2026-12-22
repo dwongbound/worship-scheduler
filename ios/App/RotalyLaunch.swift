@@ -38,6 +38,10 @@ extension Color {
   static let rotalyInk = Color(light: 0x12181F, dark: 0xFFFFFF)
   /// The amber quarter, the same in both.
   static let rotalyAmber = Color(light: 0xF2A93B, dark: 0xF2A93B)
+  /// The wheel's coloured quarter: the org's accent once someone is signed
+  /// in ("their emphasis color", Dylan 2026-12-21; already lightened in dark
+  /// mode, Theme.swift), the logo's own amber while signed out.
+  static func wheelQuarter(orgAccent: Bool) -> Color { orgAccent ? .twAccent : .rotalyAmber }
 }
 
 // ── Launch ──────────────────────────────────────────────────────────────
@@ -62,16 +66,13 @@ final class LaunchHandoff {
 /// word simply fades in and out. `done` is called when it has fully left.
 struct RotalyLaunchView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.wheelOrgAccent) private var orgAccent
   @Environment(LaunchHandoff.self) private var handoff
   let done: () -> Void
 
   @State private var start = Date.now
   /// Flips when the word lands, for the haptic tap.
   @State private var landed = false
-  /// The org's own loading line shows only between landing and leaving.
-  @State private var lineShown = false
-  /// The org's loading line, if it set one (the default line isn't shown).
-  private let line = Brand.rememberedSplash.loadingMessage
 
   /// How long the animation holds before it starts to leave.
   private var hold: Double { reduceMotion ? LaunchMotion.stillDuration : LaunchMotion.duration }
@@ -89,17 +90,6 @@ struct RotalyLaunchView: View {
       }
     }
     .ignoresSafeArea()
-    .overlay {
-      if let line {
-        Text(line)
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .padding(.horizontal, 32)
-          .offset(y: 76)
-          .opacity(lineShown ? 1 : 0)
-      }
-    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Rotaly is loading")
     .sensoryFeedback(.impact(weight: .light), trigger: landed)
@@ -113,9 +103,7 @@ struct RotalyLaunchView: View {
     handoff.carrying = !reduceMotion
     try? await Task.sleep(for: .seconds(reduceMotion ? 0.3 : LaunchMotion.landed))
     landed = true
-    withAnimation(.easeOut(duration: 0.3)) { lineShown = true }
     try? await Task.sleep(for: .seconds(hold - (reduceMotion ? 0.3 : LaunchMotion.landed)))
-    withAnimation(.easeOut(duration: 0.2)) { lineShown = false }
     try? await Task.sleep(for: .seconds(max(LaunchMotion.glide, LaunchMotion.fade)))
     // By now the canvas is either empty or its word sits exactly on the
     // page's own, so both swap in the same frame with nothing to see.
@@ -184,7 +172,7 @@ struct RotalyLaunchView: View {
       var quarter = mark
       quarter.opacity *= piece.opacity
       quarter.translateBy(x: piece.dx, y: piece.dy)
-      let color: Color = i == RotalyArtwork.amberQuarter ? .rotalyAmber : .rotalyInk
+      let color: Color = i == RotalyArtwork.amberQuarter ? .wheelQuarter(orgAccent: orgAccent) : .rotalyInk
       quarter.fill(RotalyPaths.quarters[i], with: .color(color))
     }
   }
@@ -210,13 +198,14 @@ struct RotalyQuarter: Shape {
 
 /// The loading spinner: the "o" from the wordmark turning in quarter steps.
 /// `.tint` draws it in the tint around it (the org's color, or white on a
-/// filled button) with one quarter solid; `.brand` is the logo's own ink and
-/// amber. With Reduce Motion the wheel stays still and the highlight steps
+/// filled button) with one quarter solid; `.brand` is the logo's own ink
+/// with the coloured quarter in the org's accent (amber signed out). With Reduce Motion the wheel stays still and the highlight steps
 /// round instead. Give it a frame; it fills the smaller side.
 struct RotalySpinner: View {
   enum Look { case tint, brand }
   var look: Look = .tint
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.wheelOrgAccent) private var orgAccent
 
   var body: some View {
     TimelineView(.animation) { context in
@@ -237,7 +226,7 @@ struct RotalySpinner: View {
   /// A quarter's fill: the brand's two colors, or the tint around it.
   private func style(lit: Bool) -> AnyShapeStyle {
     if look == .brand {
-      return AnyShapeStyle(lit ? Color.rotalyAmber : Color.rotalyInk)
+      return AnyShapeStyle(lit ? Color.wheelQuarter(orgAccent: orgAccent) : Color.rotalyInk)
     }
     return AnyShapeStyle(TintShapeStyle())
   }
@@ -259,6 +248,12 @@ struct RotalyLoader: View {
       .accessibilityLabel(label)
       .accessibilityAddTraits(.updatesFrequently)
   }
+}
+
+extension EnvironmentValues {
+  /// Whether the wheel's coloured quarter wears the org's accent (someone is
+  /// signed in) or the logo's amber. Set once at the root (RootView).
+  @Entry var wheelOrgAccent = false
 }
 
 /// Makes every `ProgressView()` in the app the Rotaly spinner. Set once at

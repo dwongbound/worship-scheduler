@@ -921,11 +921,15 @@ check("brand: splash defaults = Rotaly mark and wordmark, no line",
       Branding.splashLook(org: nil, icon: "classic") == Branding.SplashLook()
       && Branding.SplashLook().customName == nil && Branding.SplashLook().customIcon == nil
       && Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
-            appName: "Rotaly", loadingMessage: Branding.defaultLoadingMessage), icon: "classic").loadingMessage == nil)
-check("brand: splash wears the org's own name, icon and line",
+            appName: "Rotaly", loadingMessage: "Hi"), icon: "classic") == Branding.SplashLook())
+check("brand: splash wears the org's own name and icon, and never its line",
       { let l = Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
             appName: "Grace", loadingMessage: "Hi"), icon: "teal")
-        return l.customName == "Grace" && l.customIcon == "teal" && l.loadingMessage == "Hi" }())
+        return l == Branding.SplashLook(appName: "Grace", appIcon: "teal") }())
+check("brand: a splash look remembered with a line still reads",
+      (try? JSONDecoder().decode(Branding.SplashLook.self,
+        from: Data(#"{"appName":"Grace","appIcon":"teal","loadingMessage":"Hi"}"#.utf8)))
+        == Branding.SplashLook(appName: "Grace", appIcon: "teal"))
 check("brand: uncustomised = primary icon, app accent",
       Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: nil)) == nil
       && Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: "classic")) == nil

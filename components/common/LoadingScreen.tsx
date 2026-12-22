@@ -6,12 +6,13 @@
 // and red pulsing name were "too much going on"): the org's own icon
 // breathing gently if it picked one, otherwise the Rotaly wheel turning
 // (RotalySpinner; its one coloured quarter is the org's accent, "their
-// emphasis color"), then the active org's name and its loading message. The
+// emphasis color"), then the active org's name, with no line under it
+// (Dylan 2026-12-22: "Dont add a subline anymore"). The
 // name is the app name the org chose in Org settings → Customize, else the
 // org's own name, never "Rotaly" (Dylan 2026-12-21); all are as this device
 // last saw them (lib/brandCache.ts), because the splash shows before anything
 // has loaded. Nothing remembered (a first visit) = the wheel in the logo's
-// amber, no name and the default line.
+// amber and no name.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { parseRememberedLook, readRememberedLookRaw, rememberedName } from "@/lib/brandCache";
@@ -65,9 +66,6 @@ export default function LoadingScreen() {
           {name}
         </h1>
       )}
-      <p className="max-w-sm text-center text-sm text-gray-500 dark:text-gray-400">
-        {look.loadingMessage}
-      </p>
       <span className="sr-only">Loading…</span>
     </div>
   );

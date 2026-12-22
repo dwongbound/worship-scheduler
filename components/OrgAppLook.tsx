@@ -23,12 +23,12 @@ import {
   DEFAULT_APP_ICON,
   DEFAULT_APP_NAME,
   DEFAULT_BRAND_COLOR,
-  DEFAULT_LOADING_MESSAGE,
-  LOADING_MESSAGE_MAX,
 } from "@/lib/orgBranding";
 import { normalizeHex } from "@/lib/colors";
 
-type Field = "appIcon" | "brandColor" | "appName" | "loadingMessage";
+// No loading message: the loading screen shows no line under the name any
+// more (Dylan 2026-12-22). Org.loadingMessage stays in the database, unread.
+type Field = "appIcon" | "brandColor" | "appName";
 
 const SAVED_FOR_MS = 2000;
 
@@ -37,14 +37,12 @@ export default function OrgAppLook({
   appIcon,
   brandColor,
   appName,
-  loadingMessage,
   onSaved,
 }: {
   orgId: string;
   appIcon: string | null | undefined;
   brandColor: string | null | undefined;
   appName: string | null | undefined;
-  loadingMessage: string | null | undefined;
   onSaved: () => void;
 }) {
   // Optimistic: a pick shows at once and rolls back if the save is refused.
@@ -54,9 +52,7 @@ export default function OrgAppLook({
   // The text fields show blank for the default, with the default as placeholder.
   const blankIfDefault = (v: string | null | undefined, def: string) => (!v || v === def ? "" : v);
   const [name, setName] = useState(blankIfDefault(appName, DEFAULT_APP_NAME));
-  const [message, setMessage] = useState(blankIfDefault(loadingMessage, DEFAULT_LOADING_MESSAGE));
   const savedName = useRef(name);
-  const savedMessage = useRef(message);
 
   const [saved, setSaved] = useState<Field | null>(null);
   const [error, setError] = useState<{ field: Field; text: string } | null>(null);
@@ -111,17 +107,15 @@ export default function OrgAppLook({
     });
   }
 
-  function saveText(field: "appName" | "loadingMessage") {
-    const ref = field === "appName" ? savedName : savedMessage;
-    const value = (field === "appName" ? name : message).trim();
-    const setValue = field === "appName" ? setName : setMessage;
-    setValue(value);
-    if (value === ref.current) return;
-    const before = ref.current;
-    ref.current = value;
-    save(field, value, () => {
-      ref.current = before;
-      setValue(before);
+  function saveName() {
+    const value = name.trim();
+    setName(value);
+    if (value === savedName.current) return;
+    const before = savedName.current;
+    savedName.current = value;
+    save("appName", value, () => {
+      savedName.current = before;
+      setName(before);
     });
   }
 
@@ -227,11 +221,9 @@ export default function OrgAppLook({
 
       <Section
         title="Loading screen"
-        hint="What the loading screen says while the app opens, on the website and the iPhone. Leave a field blank for the default. Members' devices remember it, so it shows even before they sign in again."
-        saved={saved === "appName" || saved === "loadingMessage"}
-        error={
-          error?.field === "appName" || error?.field === "loadingMessage" ? error.text : null
-        }
+        hint="The name the loading screen shows while the app opens, on the website and the iPhone. Leave it blank to show the org's own name. Members' devices remember it, so it shows even before they sign in again."
+        saved={saved === "appName"}
+        error={error?.field === "appName" ? error.text : null}
       >
         <div className="grid max-w-xl gap-4">
           <Input
@@ -240,20 +232,9 @@ export default function OrgAppLook({
             maxLength={APP_NAME_MAX}
             placeholder={DEFAULT_APP_NAME}
             onChange={(e) => setName(e.target.value)}
-            onBlur={() => saveText("appName")}
+            onBlur={saveName}
             onKeyDown={(e) => {
-              if (e.key === "Enter") saveText("appName");
-            }}
-          />
-          <Input
-            label="Loading message"
-            value={message}
-            maxLength={LOADING_MESSAGE_MAX}
-            placeholder={DEFAULT_LOADING_MESSAGE}
-            onChange={(e) => setMessage(e.target.value)}
-            onBlur={() => saveText("loadingMessage")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveText("loadingMessage");
+              if (e.key === "Enter") saveName();
             }}
           />
         </div>

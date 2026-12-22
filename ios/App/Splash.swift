@@ -3,8 +3,9 @@ import TapWorshipKit
 
 // The web's LoadingScreen, in the app, and one calm screen for everyone:
 // the org's own icon if it picked one (breathing gently), otherwise the Rotaly
-// wheel turning; then the org's app name and its loading message. All are the
-// org's own (Org settings → Customize), as this phone last saw them
+// wheel turning (its coloured quarter in the org's accent); then the org's
+// app name, with no line under it (Dylan 2026-12-22). Both are the org's own
+// (Org settings → Customize), as this phone last saw them
 // (`Brand.rememberedSplash`), since the splash shows before anything loads.
 // Shown once while the app opens, then fades away, for an org with its own
 // name or icon; everyone else gets RotalyLaunchView instead.
@@ -44,10 +45,6 @@ struct SplashView: View {
           .font(.system(size: 26, weight: .semibold))
           .lineLimit(1)
           .minimumScaleFactor(0.6)
-        Text(look.loadingMessage ?? Branding.defaultLoadingMessage)
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
       }
       .padding(.horizontal, 32)
       .opacity(shown ? 1 : 0)

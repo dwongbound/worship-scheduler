@@ -618,7 +618,6 @@ export default function OrgSettingsPage() {
                       appIcon={slack.appIcon}
                       brandColor={slack.brandColor}
                       appName={slack.appName}
-                      loadingMessage={slack.loadingMessage}
                       onSaved={refreshMe}
                     />
                   )}

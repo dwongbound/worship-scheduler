@@ -50,6 +50,8 @@ struct RootView: View {
         }
       }
       .environment(handoff)
+      // The wheel wears the org's accent once someone is signed in.
+      .environment(\.wheelOrgAccent, model.session != nil)
       .task {
         guard !rotalyLaunch else { return }
         try? await Task.sleep(for: .milliseconds(1100))

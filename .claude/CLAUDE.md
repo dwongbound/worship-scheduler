@@ -61,13 +61,18 @@ Playwright (e2e) · Docker.
   light/dark/**system** modes; the inline script in `app/layout.tsx` mirrors
   its resolve logic to avoid a flash. Keep them in sync.
 - **Loaders:** `RotalySpinner` (the wordmark's wheel turning in quarter
-  steps: `look="brand"` ink and amber for a full screen, `look="tint"` in the
+  steps: `look="brand"` ink with the coloured quarter in the org's accent
+  (`accent`, `wheelAccent`; amber when no org is known) for a full screen,
+  `look="tint"` in the
   text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
   (3 jumping dots for in-place refreshes — keep content mounted so data
   doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon
   breathing if it picked one, else the wheel turning, then the active org's
-  name (its chosen app name, else the org's own; never "Rotaly") and loading
-  message, remembered per device). Custom
+  name (its chosen app name, else the org's own; never "Rotaly"), with NO
+  line under it, remembered per device with the accent and cleared on sign
+  out. `Org.loadingMessage` is still a column and the API still reads and
+  writes it for older iPhone builds, but nothing shows it and Customize no
+  longer offers it). Custom
   keyframes (`jump`, `wheel`, …) live in `tailwind.config.ts`. The iPhone app
   has the same wheel: every `ProgressView()` is it (`RotalyProgressStyle`),
   and `RotalyLoader` is the full-screen one.

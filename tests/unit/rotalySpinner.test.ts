@@ -84,6 +84,8 @@ describe("RotalySpinner", () => {
     expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "teal" })).toBeNull();
     // The default look (the server render, a first visit) draws the wheel.
     expect(renderToStaticMarkup(createElement(LoadingScreen))).toContain("animate-wheel");
+    // No line under the name (Dylan 2026-12-22).
+    expect(renderToStaticMarkup(createElement(LoadingScreen))).not.toMatch(/<p[ >]/);
   });
 
   it("is what the full-screen loader and the pull-to-refresh mark show", () => {

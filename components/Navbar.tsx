@@ -96,7 +96,6 @@ export default function Navbar() {
   // next splash, and the browser tab's title while signed in.
   const look = lookOrg(orgs, viewOrgId, adminOrgId);
   const appName = look?.appName ?? DEFAULT_LOOK.appName;
-  const loadingMessage = look?.loadingMessage ?? DEFAULT_LOOK.loadingMessage;
   // The loading screen names the active org, never "Rotaly" (loadingName).
   const splashName = loadingName(look) ?? DEFAULT_LOOK.appName;
   useEffect(() => {
@@ -104,10 +103,9 @@ export default function Navbar() {
     rememberLook({
       appName: splashName,
       appIcon: logoIcon,
-      loadingMessage,
       brandColor: look.brandColor ?? DEFAULT_LOOK.brandColor,
     });
-  }, [look, logoIcon, splashName, loadingMessage]);
+  }, [look, logoIcon, splashName]);
   // The org's accent across the site (lib/webAccent.ts; none set = indigo).
   const brandColor = look?.brandColor ?? null;
   useEffect(() => {

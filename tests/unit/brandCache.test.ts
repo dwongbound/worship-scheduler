@@ -8,14 +8,15 @@ describe("parseRememberedLook", () => {
     expect(parseRememberedLook("not json")).toBeNull();
   });
   it("reads a remembered look", () => {
-    const look = { appName: "Grace", appIcon: "teal", loadingMessage: "Hi", brandColor: "#b3283c" };
+    const look = { appName: "Grace", appIcon: "teal", brandColor: "#b3283c" };
     expect(parseRememberedLook(JSON.stringify(look))).toEqual(look);
+    // A line remembered by an older version is ignored: there's no subline now.
+    expect(parseRememberedLook(JSON.stringify({ ...look, loadingMessage: "Hi" }))).toEqual(look);
   });
   it("falls back per field on anything odd", () => {
     expect(parseRememberedLook(JSON.stringify({ appName: " ", appIcon: "retired" }))).toEqual({
       appName: DEFAULT_LOOK.appName,
       appIcon: DEFAULT_LOOK.appIcon,
-      loadingMessage: DEFAULT_LOOK.loadingMessage,
       brandColor: DEFAULT_LOOK.brandColor,
     });
     // A look remembered before the colour was stored, or with a bad one.
@@ -37,7 +38,7 @@ describe("the loading screen's name", () => {
     expect(loadingName(null)).toBeNull();
   });
   it("shows what was remembered, and no name for nothing or for \"Rotaly\"", () => {
-    const look = (appName: string) => ({ appName, appIcon: "teal", loadingMessage: "Hi", brandColor: "#3e8a9e" });
+    const look = (appName: string) => ({ appName, appIcon: "teal", brandColor: "#3e8a9e" });
     expect(rememberedName(look("Grace Church"))).toBe("Grace Church");
     expect(rememberedName(look(DEFAULT_LOOK.appName))).toBeNull();
     expect(rememberedName(null)).toBeNull();
@@ -50,7 +51,7 @@ describe("forgetLook", () => {
     const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
     (globalThis as unknown as { window: unknown }).window = { localStorage: ls };
     const { rememberLook, forgetLook, readRememberedLookRaw } = await import("@/lib/brandCache");
-    rememberLook({ appName: "Sunday Church", appIcon: "ink", loadingMessage: "x" });
+    rememberLook({ appName: "Sunday Church", appIcon: "ink", brandColor: "#b3283c" });
     expect(readRememberedLookRaw()).toContain("Sunday Church");
     forgetLook();
     expect(readRememberedLookRaw()).toBeNull();
