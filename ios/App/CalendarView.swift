@@ -62,7 +62,7 @@ struct CalendarView: View {
         // All / one org (OrgMenu.swift), the only thing up here: with "Today"
         // beside it iOS folded both into a "•••" (Dylan 2026-12-21). Today
         // lives in the month's own header now.
-        ToolbarItem(placement: .topBarTrailing) { OrgMenu() }
+        OrgMenuToolbarItem()
       }
       .pageHeader("Calendar") {
         if model.isAdminAnywhere && !model.readOnly {

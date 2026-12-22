@@ -23,8 +23,8 @@ struct OrgMenu: View {
         }
       } label: {
         HeaderMenuLabel(title: current?.orgName ?? "All orgs") {
-          if let current { OrgIcon(key: current.appIcon) } else {
-            Image(systemName: "square.stack").font(TW.subheadline.weight(.semibold))
+          if let current { OrgIcon(key: current.appIcon, scale: 0.82) } else {
+            Image(systemName: "square.stack").font(TW.caption.weight(.semibold)).frame(width: 18, height: 18)
           }
         }
       }
@@ -50,7 +50,7 @@ struct AdminOrgMenu: View {
           }
         }
       } label: {
-        HeaderMenuLabel(title: current?.orgName ?? "Org", inBar: false) { OrgIcon(key: current?.appIcon) }
+        HeaderMenuLabel(title: current?.orgName ?? "Org") { OrgIcon(key: current?.appIcon, scale: 0.82) }
       }
       .sensoryFeedback(.selection, trigger: model.adminOrgID)
       .accessibilityLabel("Org: \(current?.orgName ?? "")")
@@ -59,44 +59,43 @@ struct AdminOrgMenu: View {
   }
 }
 
-/// A header menu's button: icon, the selection's name, a chevron, in a soft
-/// capsule 44pt tall. Long names truncate rather than push the title.
+/// A header menu's button, ONE look wherever it sits (Dylan 2026-12-21:
+/// compact, the same on Calendar, My Schedule and Admin): small icon, the
+/// selection's name, a chevron, in a soft 34pt capsule. Callers in a nav
+/// bar hide the bar's own glass so it isn't drawn bigger there.
 struct HeaderMenuLabel<Icon: View>: View {
   let title: String
-  /// In the navigation bar (which brings its own glass on iOS 26), or drawn
-  /// in a page's own header (Admin), which always needs the capsule.
-  var inBar = true
   @ViewBuilder let icon: () -> Icon
 
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 5) {
       icon()
       Text(title)
-        .font(TW.subheadline.weight(.semibold))
+        .font(TW.footnote.weight(.semibold))
         .lineLimit(1)
         .truncationMode(.tail)
-        .frame(maxWidth: 120, alignment: .leading)
+        .frame(maxWidth: 110, alignment: .leading)
       Image(systemName: "chevron.down")
-        .font(TW.caption.weight(.bold))
+        .font(.system(size: 10, weight: .bold))
         .foregroundStyle(.secondary)
     }
     .foregroundStyle(Color.primary)
-    .padding(.horizontal, 12)
-    .frame(minHeight: 44)
-    .modifier(MenuCapsule(inBar: inBar))
+    .padding(.leading, 6)
+    .padding(.trailing, 10)
+    .frame(height: 34)
+    .background(Capsule().fill(Color(.tertiarySystemFill)))
     .contentShape(Capsule())
   }
 }
 
-/// iOS 26 already wraps a bar item in glass; a capsule of our own inside it
-/// drew two. Before 26, the soft capsule is the button's only edge.
-private struct MenuCapsule: ViewModifier {
-  let inBar: Bool
-  func body(content: Content) -> some View {
-    if #available(iOS 26.0, *), inBar {
-      content
+/// The org menu as a nav-bar item, without the bar's glass around it.
+struct OrgMenuToolbarItem: ToolbarContent {
+  var body: some ToolbarContent {
+    if #available(iOS 26.0, *) {
+      ToolbarItem(placement: .topBarTrailing) { OrgMenu() }
+        .sharedBackgroundVisibility(.hidden)
     } else {
-      content.background(Capsule().fill(Color(.tertiarySystemFill)))
+      ToolbarItem(placement: .topBarTrailing) { OrgMenu() }
     }
   }
 }
@@ -104,11 +103,12 @@ private struct MenuCapsule: ViewModifier {
 /// An org's built-in icon, small.
 struct OrgIcon: View {
   let key: String?
+  var scale: CGFloat = 1
   var body: some View {
     Image("IconPreview-\(key ?? Branding.defaultIcon)")
       .resizable()
-      .frame(width: 22, height: 22)
-      .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+      .frame(width: 22 * scale, height: 22 * scale)
+      .clipShape(RoundedRectangle(cornerRadius: 5 * scale, style: .continuous))
       .accessibilityHidden(true)
   }
 }

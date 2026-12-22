@@ -42,7 +42,7 @@ struct MySetsView: View {
         .animation(.smooth(duration: 0.3), value: phase)
         .pageHeader("My Schedule") { EmptyView() }
         // All / one org (OrgMenu.swift); nothing when I'm in one org.
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { OrgMenu() } }
+        .toolbar { OrgMenuToolbarItem() }
         .navigationDestination(for: MySets.SetGroup.self) { group in
           SetSeatsView(
             groupID: group.id, groups: groups, act: act,
