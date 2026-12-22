@@ -929,6 +929,15 @@ do {
   check("short range: one month", Availability.shortRange(one, calendar: cal) == "Mar")
 }
 
+do {
+  let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+  let j = { (p: SetOptionsPatch) in String(decoding: try! enc.encode(p), as: UTF8.self) }
+  check("set options: only the field set is sent", j(SetOptionsPatch(isPrivate: true)) == #"{"isPrivate":true}"#)
+  check("set options: chat Off sends null", j(SetOptionsPatch(chatLeadDays: .some(nil))) == #"{"groupChatLeadDays":null}"#)
+  check("set options: chat days sent", j(SetOptionsPatch(chatLeadDays: 3)) == #"{"groupChatLeadDays":3}"#)
+  check("set options: lead label", SetOptions.leadLabel(nil) == "Off" && SetOptions.leadLabel(1) == "1 day before")
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

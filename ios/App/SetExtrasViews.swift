@@ -346,3 +346,182 @@ extension CalendarEventDraft {
     )
   }
 }
+
+// MARK: - Playlist, team chat, set options (the web's SetDetailModal)
+
+/// The set's playlist link and "Message team" (its Slack group chat), for
+/// anyone it's for. Draws nothing when neither applies.
+struct SetTeamSection: View {
+  @Environment(AppModel.self) private var model
+  let set: ApiSet
+  let isAdmin: Bool
+
+  @State private var slackOn = false
+  @State private var sending = false
+  @State private var result: String?
+  @State private var failed = false
+
+  private var canMessage: Bool {
+    !model.readOnly && slackOn && SetOptions.canMessageTeam(set, userId: model.session?.user.id, isOrgAdmin: isAdmin)
+  }
+
+  var body: some View {
+    let playlist = SetOptions.playlistURL(set)
+    Group {
+      if playlist != nil || canMessage {
+        Section {
+          if let playlist {
+            Link(destination: playlist) {
+              Label("Playlist", systemImage: "music.note.list")
+            }
+          }
+          if canMessage {
+            Button {
+              send()
+            } label: {
+              HStack {
+                Label("Message team", systemImage: "bubble.left.and.bubble.right")
+                Spacer()
+                if sending { ProgressView() }
+              }
+            }
+            .disabled(sending)
+          }
+        } footer: {
+          if let result {
+            Text(result).foregroundStyle(failed ? .red : .secondary)
+          }
+        }
+      }
+    }
+    .task(id: set.org?.id) {
+      guard let orgId = set.org?.id, !model.readOnly else { return }
+      slackOn = (try? await model.api.slackStatus(orgId: orgId).enabled) ?? false
+    }
+  }
+
+  private func send() {
+    sending = true
+    result = nil
+    Task {
+      do {
+        let r = try await model.api.messageTeam(setId: set.id)
+        failed = false
+        result = r.playlistNote.map { "Group chat is open in Slack. \($0)" } ?? "Group chat is open in Slack."
+      } catch {
+        failed = true
+        result = model.handle(error)
+      }
+      sending = false
+    }
+  }
+}
+
+/// An admin's switches for one set: private, needs an MD, and when its
+/// Slack group chat opens. Each saves as soon as it changes.
+struct SetOptionsSection: View {
+  @Environment(AppModel.self) private var model
+  let set: ApiSet
+  var saved: () async -> Void = {}
+
+  @State private var isPrivate = false
+  @State private var requiresMD = false
+  @State private var lead: Int?
+  @State private var loaded = false
+  @State private var error: String?
+
+  var body: some View {
+    Section {
+      Toggle("Private", isOn: $isPrivate)
+        .onChange(of: isPrivate) { _, v in save(SetOptionsPatch(isPrivate: v)) }
+      Toggle("Needs an MD", isOn: $requiresMD)
+        .onChange(of: requiresMD) { _, v in save(SetOptionsPatch(requiresMD: v)) }
+      Picker("Group chat", selection: $lead) {
+        ForEach(SetOptions.leadDayChoices, id: \.self) { days in
+          Text(SetOptions.leadLabel(days)).tag(days)
+        }
+      }
+      .onChange(of: lead) { _, v in save(SetOptionsPatch(chatLeadDays: .some(v))) }
+    } header: {
+      Text("Options")
+    } footer: {
+      if let error {
+        Text(error).foregroundStyle(.red)
+      } else {
+        Text("Private sets show only to the people on them and admins.")
+      }
+    }
+    .tint(Color.twAccent)
+    .onAppear {
+      guard !loaded else { return }
+      isPrivate = set.isPrivate
+      requiresMD = set.requiresMD
+      lead = set.groupChatLeadDays
+      // After the first values land, so setting them doesn't save.
+      DispatchQueue.main.async { loaded = true }
+    }
+  }
+
+  private func save(_ patch: SetOptionsPatch) {
+    guard loaded else { return }
+    error = nil
+    Task {
+      do {
+        try await model.api.updateSetOptions(setId: set.id, patch)
+        await saved()
+      } catch {
+        self.error = model.handle(error)
+      }
+    }
+  }
+}
+
+/// "You're on this set" with Confirm, on the calendar's set page, so a
+/// pending seat can be answered wherever the set is opened.
+struct MyPendingSeatsSection: View {
+  @Environment(AppModel.self) private var model
+  let set: ApiSet
+  var saved: () async -> Void = {}
+  @State private var working = false
+  @State private var error: String?
+
+  var body: some View {
+    let mine = model.readOnly ? [] : SetOptions.myPending(set, userId: model.session?.user.id)
+    if !mine.isEmpty {
+      Section {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("You're on this set").font(TW.headline)
+            Text(mine.map { RoleLabels.label(for: $0.role) }.joined(separator: ", "))
+              .font(TW.footnote)
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
+          Button {
+            confirm(mine)
+          } label: {
+            if working { ProgressView() } else { Text("Confirm") }
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(working)
+        }
+      } footer: {
+        if let error { Text(error).foregroundStyle(.red) }
+      }
+    }
+  }
+
+  private func confirm(_ seats: [ApiAssignment]) {
+    working = true
+    error = nil
+    Task {
+      do {
+        for seat in seats { try await model.api.act(on: seat.id, .confirm) }
+        await saved()
+      } catch {
+        self.error = model.handle(error)
+      }
+      working = false
+    }
+  }
+}

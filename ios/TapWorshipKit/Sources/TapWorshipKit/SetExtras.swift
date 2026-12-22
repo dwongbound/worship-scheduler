@@ -84,3 +84,85 @@ extension APIClient {
     return answer.confirmed
   }
 }
+
+// MARK: - Set options, team chat, playlist (parity with SetDetailModal)
+
+/// The set's admin switches, as PATCH /api/sets/:id takes them. Only the
+/// fields set are sent; `chatLeadDays` is sent even when nil, because nil
+/// there is an answer ("no chat"), not "leave it".
+public struct SetOptionsPatch: Encodable, Sendable {
+  public var isPrivate: Bool?
+  public var requiresMD: Bool?
+  public var chatLeadDays: Int??
+
+  public init(isPrivate: Bool? = nil, requiresMD: Bool? = nil, chatLeadDays: Int?? = nil) {
+    self.isPrivate = isPrivate
+    self.requiresMD = requiresMD
+    self.chatLeadDays = chatLeadDays
+  }
+
+  enum CodingKeys: String, CodingKey { case isPrivate, requiresMD, groupChatLeadDays }
+
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encodeIfPresent(isPrivate, forKey: .isPrivate)
+    try c.encodeIfPresent(requiresMD, forKey: .requiresMD)
+    if let lead = chatLeadDays {
+      if let days = lead { try c.encode(days, forKey: .groupChatLeadDays) } else { try c.encodeNil(forKey: .groupChatLeadDays) }
+    }
+  }
+}
+
+public enum SetOptions {
+  /// The choices offered for "Create group chat": off, or N days before.
+  public static let leadDayChoices: [Int?] = [nil, 1, 2, 3, 5, 7, 14]
+
+  public static func leadLabel(_ days: Int?) -> String {
+    guard let days else { return "Off" }
+    return days == 1 ? "1 day before" : "\(days) days before"
+  }
+
+  /// The web's rule for "Message team": an org admin, or someone playing.
+  public static func canMessageTeam(_ set: ApiSet, userId: String?, isOrgAdmin: Bool) -> Bool {
+    isOrgAdmin || set.assignments.contains { $0.user.id == userId }
+  }
+
+  /// My own seats on a set that still want a yes.
+  public static func myPending(_ set: ApiSet, userId: String?) -> [ApiAssignment] {
+    set.assignments.filter { $0.user.id == userId && $0.status == .pending }
+  }
+
+  /// A playlist link worth opening (http/https only).
+  public static func playlistURL(_ set: ApiSet) -> URL? {
+    guard let raw = set.spotifyPlaylistUrl?.trimmingCharacters(in: .whitespaces), !raw.isEmpty,
+          let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+          scheme == "https" || scheme == "http" else { return nil }
+    return url
+  }
+}
+
+public struct SlackStatus: Decodable, Sendable {
+  public let enabled: Bool
+}
+
+public struct MessageTeamResult: Decodable, Sendable {
+  public let ok: Bool?
+  /// Why no playlist link went with the intro, when there's a reason.
+  public let playlistNote: String?
+}
+
+extension APIClient {
+  public func updateSetOptions(setId: String, _ patch: SetOptionsPatch) async throws {
+    let _: Ignored = try await send("PATCH", "/api/sets/\(setId)", body: patch)
+  }
+
+  /// Can this org send Slack messages right now?
+  public func slackStatus(orgId: String) async throws -> SlackStatus {
+    try await send("GET", "/api/slack/status?orgId=\(orgId)")
+  }
+
+  /// Open (or reuse) the set's Slack group chat and post the intro.
+  public func messageTeam(setId: String) async throws -> MessageTeamResult {
+    try await send("POST", "/api/sets/\(setId)/slack-group")
+  }
+}

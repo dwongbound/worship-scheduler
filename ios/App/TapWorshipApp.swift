@@ -96,6 +96,11 @@ struct MainTabView: View {
     // + button still clear it.
     ZStack(alignment: .bottom) {
       pages
+        // Every list in the app: an inset-grouped list starts ~35pt below
+        // the bar by default, which read as a gap under every title, and
+        // its sections sat far apart. One small, even rhythm instead.
+        .contentMargins(.top, 8, for: .scrollContent)
+        .listSectionSpacing(20)
       AppTabBar(items: tabItems, selection: $selection, compact: model.tabBarCompact)
         // Redrawn in the new colour when the org's accent changes.
         .id(model.brandColor)

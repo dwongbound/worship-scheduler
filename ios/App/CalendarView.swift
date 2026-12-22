@@ -386,6 +386,8 @@ struct SetDetailView: View {
           }
         }
 
+        MyPendingSeatsSection(set: set, saved: reload)
+
         Section {
           let rows = SetCalendar.roster(set)
           if rows.isEmpty {
@@ -412,6 +414,8 @@ struct SetDetailView: View {
             SectionHeader(title: "Songs", action: canEditSongs ? ("Edit", { editingSetlist = true }) : nil)
           }
         }
+
+        SetTeamSection(set: set, isAdmin: isAdmin)
 
         let practices = (set.practices ?? []).sorted { $0.startsAt < $1.startsAt }
         if !practices.isEmpty || isAdmin {
@@ -445,6 +449,10 @@ struct SetDetailView: View {
           currentNotes: set.notes,
           canPost: !model.readOnly && SetNotes.canPost(on: set, userId: model.session?.user.id, isOrgAdmin: isAdmin)
         )
+
+        if isAdmin {
+          SetOptionsSection(set: set, saved: reload)
+        }
 
         if isAdmin {
           Section {

@@ -152,9 +152,9 @@ struct AppLookSection: View {
       if let errorMessage {
         Text(errorMessage).foregroundStyle(.red)
       } else if isAdmin {
-        Text("\(orgName)'s icon is changed on the website, in Org settings → Customize. The colour here is for everyone in \(orgName).")
+        Text("Colour applies to everyone in \(orgName). The icon is set on the website.")
       } else {
-        Text("\(orgName)'s admins choose the app icon on the website.")
+        Text("Set by \(orgName)'s admins.")
       }
     }
   }

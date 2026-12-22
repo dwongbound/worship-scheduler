@@ -472,6 +472,7 @@ struct SetSeatsView: View {
               }
             }
           }
+          SetTeamSection(set: full, isAdmin: model.isAdmin(of: full.org?.id))
           let practices = (full.practices ?? []).sorted { $0.startsAt < $1.startsAt }
           if !practices.isEmpty {
             Section("Practices") {
