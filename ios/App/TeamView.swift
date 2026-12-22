@@ -58,25 +58,11 @@ struct TeamView: View {
                 }
                 .transition(.opacity)
               } else {
-                HStack(spacing: 0) {
-                  // Search, pinned at the row's left so it stays put while
-                  // the chips scroll (Dylan 2026-12-22: "move the search
-                  // down to the left of teams so you can search for anyone").
-                  Button {
-                    withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
-                  } label: {
-                    Image(systemName: "magnifyingglass")
-                      .font(TW.subheadline.weight(.semibold))
-                      .frame(width: 34, height: 34)
-                      .background(Circle().fill(Color.twFill))
-                      .frame(width: 44, height: 44)
-                      .contentShape(Rectangle())
-                  }
-                  .buttonStyle(.plain)
-                  .foregroundStyle(Color.primary)
-                  .accessibilityLabel("Search everyone")
-                  .padding(.leading, 10)
-                  TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                // Search leads the chips and scrolls with them (Dylan
+                // 2026-12-22: "the search circle doesnt line up, it should
+                // also scroll and not be cut off").
+                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter) {
+                  withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
                 }
                 .transition(.opacity)
               }
@@ -267,22 +253,62 @@ private struct FoldingTags: View {
 
 /// All, then one chip per team: picks whose roster the list shows.
 private struct TeamFilterChips: View {
+  @Environment(AppModel.self) private var model
   let teams: [ApiOrgTeam]
   /// Everyone in the org: the "All" chip carries the count.
   let total: Int
   @Binding var selection: String?
+  /// Opens search across everyone. The circle is the row's first item.
+  let onSearch: () -> Void
+  /// A chip is 34pt until its text outgrows that; the circle follows the
+  /// same rule so the two stay level at every text size.
+  @ScaledMetric(relativeTo: .subheadline) private var textLine: CGFloat = 20
+  private var circle: CGFloat { max(34, textLine) }
 
   var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
-        chip("All \(total)", id: nil)
-        ForEach(teams) { chip($0.name, id: $0.id) }
+    // Edge to edge: chips slide off at the screen's edge, and the circle
+    // starts on the page's 16pt margin, centred on the chips.
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 0) {
+          // The row's very start, margin included: scrolling here shows the
+          // circle on the 16pt margin, not flush with the screen's edge.
+          Color.clear.frame(width: 0, height: 0).id(Self.start)
+          HStack(alignment: .center, spacing: 8) {
+            searchButton
+            chip("All \(total)", id: nil)
+            ForEach(teams) { chip($0.name, id: $0.id) }
+          }
+          .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 4)
       }
-      .padding(.leading, 6)
-      .padding(.trailing, 16)
+      // Back at the start whenever the row reappears (search closed, or
+      // Team shown again), so search is always where it's expected.
+      .onAppear { proxy.scrollTo(Self.start, anchor: .leading) }
+      .onChange(of: model.adminSection) { _, now in
+        if now == .team { proxy.scrollTo(Self.start, anchor: .leading) }
+      }
     }
-    .padding(.vertical, 4)
     .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private static let start = "search"
+
+  private var searchButton: some View {
+    Button(action: onSearch) {
+      Image(systemName: "magnifyingglass")
+        .font(TW.subheadline.weight(.semibold))
+        .frame(width: circle, height: circle)
+        .background(Circle().fill(Color.twFill))
+        // A 44pt touch area that doesn't widen the gap to the chips.
+        .frame(width: max(44, circle), height: max(44, circle))
+        .contentShape(Rectangle())
+        .padding(.horizontal, -max(0, (44 - circle) / 2))
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Color.primary)
+    .accessibilityLabel("Search everyone")
   }
 
   private func chip(_ title: String, id: String?) -> some View {
