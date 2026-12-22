@@ -77,6 +77,7 @@ struct RotalyLaunchView: View {
   @State private var start: Date?
   /// The scene is active (kept in @State: the clock's task reads it live).
   @State private var active = false
+  @State private var haptics = LaunchHaptics()
 
   /// How long the animation holds before it starts to leave.
   private var hold: Double { reduceMotion ? LaunchMotion.stillDuration : LaunchMotion.duration }
@@ -104,9 +105,12 @@ struct RotalyLaunchView: View {
   private func run() async {
     // The sign-in page keeps its own word hidden while ours is on its way.
     handoff.carrying = !reduceMotion
-    // Build the outlines now, not inside the first frames.
+    // Build the outlines and the haptic pattern now, not inside the first
+    // frames. No haptics with Reduce Motion: there's no motion to feel.
     _ = RotalyPaths.letters
     _ = RotalyPaths.quarters
+    if !reduceMotion { haptics.prepare() }
+    defer { haptics.stop() }
     // Start only once the app is active and a frame has gone up (the empty
     // page is all that shows until then, and for LaunchMotion.lead after).
     while !active && !Task.isCancelled {
@@ -114,6 +118,7 @@ struct RotalyLaunchView: View {
     }
     try? await Task.sleep(for: .milliseconds(50))
     start = .now
+    if !reduceMotion { haptics.play(glidesToSignIn: handoff.wordmarkFrame != nil) }
     try? await Task.sleep(for: .seconds(hold + max(LaunchMotion.glide, LaunchMotion.fade)))
     // By now the canvas is either empty or its word sits exactly on the
     // page's own, so both swap in the same frame with nothing to see.
