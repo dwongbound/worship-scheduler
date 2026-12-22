@@ -859,6 +859,31 @@ do {
         && entries[0].startMinute == 1020)
 }
 
+section("month heatmap")
+check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
+      MonthHeat.coverage([(360, 840), (840, 1320)]) == 1
+      && MonthHeat.coverage([(0, 360)]) == 0
+      && MonthHeat.coverage([(360, 680)]) == 320.0 / 960)
+check("heat: steps by thirds, any block at least 1",
+      MonthHeat.step(coverage: 0) == 1 && MonthHeat.step(coverage: 0.33) == 1
+      && MonthHeat.step(coverage: 0.5) == 2 && MonthHeat.step(coverage: 0.9) == 3)
+do {
+  var la = Calendar(identifier: .gregorian)
+  la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let day = SetCalendar.date(ymd: "2027-01-06", calendar: la)!
+  func at(_ s: Int, _ e: Int, _ id: String) -> ApiUnavailability {
+    ApiUnavailability(id: id, type: .specific, startMinute: s, endMinute: e, startDate: day)
+  }
+  // Two overlapping 9–5 blocks: 8 of 16 hours, not 16.
+  check("heat: overlapping blocks merge before counting",
+        MonthHeat.of([at(540, 1020, "a"), at(600, 1020, "b")], on: "2027-01-06", calendar: la) == .partial(step: 2))
+  check("heat: a late-night block still shows",
+        MonthHeat.of([at(1380, 1440, "a")], on: "2027-01-06", calendar: la) == .partial(step: 1))
+  check("heat: all day is full, nothing is free",
+        MonthHeat.of([at(0, 1440, "a")], on: "2027-01-06", calendar: la) == .full
+        && MonthHeat.of([], on: "2027-01-06", calendar: la) == .free)
+}
+
 section("org branding")
 check("brand: classic and unknown keys use the primary icon",
       Branding.alternateIconName(for: "classic") == nil && Branding.alternateIconName(for: nil) == nil

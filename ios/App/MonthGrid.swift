@@ -14,6 +14,8 @@ struct MonthGrid<Cell: View>: View {
   var onToday: (() -> Void)? = nil
   /// Something small beside the month's name (Availabilities' Week | Month).
   var accessory: AnyView? = nil
+  /// The gap between days (Availabilities' heatmap tiles want a little air).
+  var spacing: CGFloat = 2
   @ViewBuilder let cell: (Date) -> Cell
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,7 +78,7 @@ struct MonthGrid<Cell: View>: View {
       }
       .buttonStyle(.borderless)
 
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 7), spacing: spacing) {
         ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
           Text(day.short)
             .font(TW.caption.weight(.semibold))

@@ -145,15 +145,16 @@ struct AvailabilityView: View {
           // the default size every label truncated to "…".
           .dynamicTypeSize(...DynamicTypeSize.large)
         } else {
-          MonthGrid(month: $month, calendar: calendar,
-                    accessory: AnyView(AvailabilityModeSwitch(mode: $mode))) { date in
-            dayCell(date)
+          VStack(spacing: 10) {
+            MonthGrid(month: $month, calendar: calendar,
+                      accessory: AnyView(AvailabilityModeSwitch(mode: $mode)), spacing: 5) { date in
+              dayCell(date)
+            }
+            AvailabilityLegend()
           }
-          .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
-      } footer: {
-        if mode == .month { AvailabilityLegend() }
       }
 
       weeklySection
@@ -313,6 +314,7 @@ struct AvailabilityView: View {
   private func dayCell(_ date: Date) -> some View {
     let ymd = SetCalendar.ymd(date, calendar: calendar)
     let level = Availability.level(data.entries, on: ymd, calendar: calendar)
+    let heat = MonthHeat.of(data.entries, on: ymd, calendar: calendar)
     let repeating = Availability.isRepeating(data.entries, on: ymd, calendar: calendar)
     let past = ymd < today
     return Button {
@@ -321,31 +323,9 @@ struct AvailabilityView: View {
       taps += 1
       openDay = OpenDay(ymd: ymd, date: date)
     } label: {
-      VStack(spacing: 2) {
-        Text("\(calendar.component(.day, from: date))")
-          .font(TW.body.weight(ymd == today ? .bold : .regular))
-          .monospacedDigit()
-          .foregroundStyle(level == .full ? Color.white : Color.primary)
-          .frame(width: 32, height: 32)
-          .background {
-            switch level {
-            case .full: Circle().fill(Color.red)
-            case .partial: Circle().strokeBorder(Color.orange, lineWidth: 2)
-            case nil: if ymd == today { Circle().strokeBorder(Color.twAccent, lineWidth: 1) }
-            }
-          }
-        Image(systemName: "repeat")
-          // A text style, so it grows with the person's text size.
-          .font(.caption2.weight(.bold))
-          .imageScale(.small)
-          .foregroundStyle(.secondary)
-          .opacity(repeating ? 1 : 0)
-          .frame(height: 10)
-          .accessibilityHidden(true)
-      }
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .contentShape(Rectangle())
-      .opacity(past ? 0.4 : 1)
+      HeatTile(
+        day: calendar.component(.day, from: date), heat: heat,
+        repeating: repeating, isToday: ymd == today, past: past)
     }
     .buttonStyle(.plain)
     .disabled(past)
@@ -359,20 +339,25 @@ struct AvailabilityView: View {
         }
       }
     }
-    .accessibilityLabel(dayLabel(date, level: level, repeating: repeating))
+    .accessibilityLabel(dayLabel(date, ymd: ymd, level: level, repeating: repeating))
     .accessibilityHint(past ? "" : "Shows this day's details")
   }
 
-  private func dayLabel(_ date: Date, level: Availability.Level?, repeating: Bool) -> String {
+  /// "Wednesday, December 23, busy 6 AM to 10 PM, weekly": the state in
+  /// words, since the tile says it in colour.
+  private func dayLabel(_ date: Date, ymd: String, level: Availability.Level?, repeating: Bool) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     let state: String
     switch level {
-    case .full: state = "blocked all day"
-    case .partial: state = "partly blocked"
+    case .full: state = "busy all day"
+    case .partial:
+      let ranges = WeekView.busyRanges(WeekView.dayBlocks(data.entries, on: ymd, calendar: calendar))
+      state = "busy " + ranges.map { "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
+        .joined(separator: ", ")
     case nil: state = "free"
     }
-    return "\(date.formatted(style)), \(state)\(repeating ? ", repeats weekly" : "")"
+    return "\(date.formatted(style)), \(state)\(repeating ? ", weekly" : "")"
   }
 
   /// Shows the change at once, then lets the server have the last word.
@@ -516,25 +501,101 @@ struct AvailabilityView: View {
 struct AvailabilityLegend: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { items }
-      VStack(alignment: .leading, spacing: 4) { items }
+      HStack(spacing: 14) { scale; weekly }
+      VStack(alignment: .leading, spacing: 6) { scale; weekly }
     }
-    .accessibilityElement(children: .combine)
+    .font(TW.caption)
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, 4)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Key: pale is free, deeper orange is more of the day busy, red is busy all day, the repeat mark is weekly")
   }
 
-  @ViewBuilder private var items: some View {
-    HStack(spacing: 4) {
-      Circle().fill(Color.red).frame(width: 10, height: 10)
+  /// Free → three oranges → red, as one scale.
+  private var scale: some View {
+    HStack(spacing: 6) {
+      Text("Free")
+      HStack(spacing: 3) {
+        swatch(HeatTile.fill(.free))
+        ForEach(1...MonthHeat.steps, id: \.self) { swatch(HeatTile.fill(.partial(step: $0))) }
+        swatch(HeatTile.fill(.full))
+      }
       Text("All day")
     }
+  }
+
+  private var weekly: some View {
     HStack(spacing: 4) {
-      Circle().strokeBorder(Color.orange, lineWidth: 2).frame(width: 10, height: 10)
-      Text("Part of the day")
-    }
-    HStack(spacing: 4) {
-      Image(systemName: "repeat").font(TW.caption2)
+      Image(systemName: "repeat").font(TW.caption2.weight(.bold))
       Text("Weekly")
     }
+  }
+
+  private func swatch(_ color: Color) -> some View {
+    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color).frame(width: 14, height: 14)
+  }
+}
+
+/// One day on the month heatmap: a rounded tile filled by how busy the day
+/// is, its number on top, a small repeat mark in the corner for a weekly
+/// block. Fixed height, so the card never changes size between months.
+struct HeatTile: View {
+  let day: Int
+  let heat: MonthHeat
+  var repeating = false
+  var isToday = false
+  var past = false
+
+  static let height: CGFloat = 44
+
+  /// The tile colours. Red is the red the circles used; the oranges are the
+  /// same orange at rising strength, step 1 still plainly not free.
+  static func fill(_ heat: MonthHeat) -> Color {
+    switch heat {
+    case .free: return Color.secondary.opacity(0.12)
+    case .partial(let step): return Color.orange.opacity([0.32, 0.6, 0.95][min(max(step, 1), 3) - 1])
+    case .full: return Color.red
+    }
+  }
+
+  /// The number's colour: white on red, near-black on the deepest orange in
+  /// both modes (white on orange fails contrast), the page's text otherwise.
+  /// Past days lose their fill strength, so their numbers drop to secondary,
+  /// never white on a pale tile.
+  private var numberColor: Color {
+    if past { return .secondary }
+    switch heat {
+    case .full: return .white
+    case .partial(let step) where step >= 3: return Color.black.opacity(0.85)
+    default: return .primary
+    }
+  }
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    Text("\(day)")
+      .font(TW.body.weight(isToday ? .bold : .regular))
+      .monospacedDigit()
+      .foregroundStyle(numberColor)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+      .frame(maxWidth: .infinity)
+      .frame(height: Self.height)
+      .background(shape.fill(Self.fill(heat)).opacity(past ? 0.35 : 1))
+      .overlay {
+        if isToday { shape.strokeBorder(Color.twAccent, lineWidth: 2) }
+      }
+      .overlay(alignment: .topTrailing) {
+        if repeating {
+          Image(systemName: "repeat")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(numberColor.opacity(0.8))
+            .padding(4)
+            .accessibilityHidden(true)
+        }
+      }
+      .contentShape(shape)
   }
 }
 
