@@ -270,7 +270,9 @@ private struct RotalyProgressBody: View {
   var body: some View {
     if configuration.fractionCompleted != nil {
       // A bar with a known amount stays the system's own.
-      ProgressView(configuration)
+      // .linear explicitly: inside this style, a bare ProgressView would
+      // ask this style again.
+      ProgressView(configuration).progressViewStyle(.linear)
     } else {
       VStack(spacing: 8) {
         RotalySpinner()
