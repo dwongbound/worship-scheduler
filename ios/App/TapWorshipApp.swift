@@ -18,6 +18,8 @@ struct TapWorshipApp: App {
         // UIKit's appearance proxies at launch (TW.install) stops the
         // asset-catalog accent from reaching the window on its own.
         .tint(model.accent)
+        // Every ProgressView() is the Rotaly "o" turning (RotalyLaunch.swift).
+        .progressViewStyle(RotalyProgressStyle())
         .modifier(ThemedWindow())
     }
   }
@@ -28,15 +30,27 @@ struct RootView: View {
   @Environment(AppModel.self) private var model
   /// The brand splash, once per launch, while the first screen loads under it.
   @State private var splash = true
+  /// How the launch animation hands its word to the sign-in page.
+  @State private var handoff = LaunchHandoff()
+  /// The Rotaly launch animation, unless this phone's org goes by its own
+  /// name: then its calm splash (icon, name, line) shows instead.
+  private let rotalyLaunch = Brand.rememberedSplash.customName == nil
 
   var body: some View {
     content
       .overlay {
         if splash {
-          SplashView().transition(.opacity)
+          if rotalyLaunch {
+            // Leaves by itself, then says so.
+            RotalyLaunchView { splash = false }
+          } else {
+            SplashView().transition(.opacity)
+          }
         }
       }
+      .environment(handoff)
       .task {
+        guard !rotalyLaunch else { return }
         try? await Task.sleep(for: .milliseconds(1100))
         withAnimation(.smooth(duration: 0.4)) { splash = false }
       }

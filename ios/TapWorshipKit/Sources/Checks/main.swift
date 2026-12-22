@@ -1009,6 +1009,81 @@ do {
   check("look: an older site has none", !old.serverHasLook && new.serverHasLook)
 }
 
+// ── Rotaly wordmark in motion ───────────────────────────────────────────
+section("rotaly artwork and motion")
+
+check("artwork: reads numbers that run together, and shifts them",
+      RotalyArtwork.parse("M224 0L62-528Q1 2 3-4C1,2 3,4 5,6Z", scale: 2, dx: 1, dy: -1)
+      == [.move(449, -1), .line(125, -1057), .quad(3, 3, 7, -9), .cubic(3, 3, 7, 7, 11, 11), .close])
+check("artwork: five letters and four quarters",
+      RotalyArtwork.letters.count == 5 && RotalyArtwork.quarters.count == 4
+      && RotalyArtwork.letters.allSatisfy { $0.count > 2 } && RotalyArtwork.quarters.allSatisfy { $0.count > 2 })
+
+do {
+  // Every point of every piece, to see they all sit where the box says.
+  func points(_ steps: [PathStep]) -> [(Double, Double)] {
+    steps.flatMap { step -> [(Double, Double)] in
+      switch step {
+      case let .move(x, y), let .line(x, y): return [(x, y)]
+      case let .quad(_, _, x, y): return [(x, y)]
+      case let .cubic(_, _, _, _, x, y): return [(x, y)]
+      case .close: return []
+      }
+    }
+  }
+  let box = RotalyArtwork.box
+  let all = (RotalyArtwork.letters + RotalyArtwork.quarters).flatMap(points)
+  check("artwork: every piece sits inside the wordmark's box",
+        all.allSatisfy { $0.0 >= box.x && $0.0 <= box.x + box.width && $0.1 >= box.y && $0.1 <= box.y + box.height })
+  let center = RotalyArtwork.markCenter
+  let reach = RotalyArtwork.quarters.flatMap(points).map { max(abs($0.0 - center.x), abs($0.1 - center.y)) }.max() ?? 0
+  check("artwork: the wheel fits its square, and nearly fills it",
+        reach <= RotalyArtwork.markSide / 2 && reach > RotalyArtwork.markSide / 2 - 20)
+  // Top left, top right, bottom left, bottom right: the spinner and the
+  // amber quarter depend on that order.
+  let sides = RotalyArtwork.quarters.map { quarter -> (Bool, Bool) in
+    let p = points(quarter)
+    let x = p.map(\.0).reduce(0, +) / Double(p.count)
+    let y = p.map(\.1).reduce(0, +) / Double(p.count)
+    return (x > center.x, y > center.y)
+  }
+  check("artwork: the quarters are in reading order",
+        sides.map { "\($0.0)\($0.1)" } == ["falsefalse", "truefalse", "falsetrue", "truetrue"])
+}
+
+do {
+  let first = LaunchMotion.frame(at: 0)
+  check("launch: starts with nothing showing",
+        first.quarters.allSatisfy { $0.opacity == 0 } && first.letters.allSatisfy { $0.opacity == 0 })
+  check("launch: the ring forms big, in the middle of the word",
+        first.markScale > 2 && abs(RotalyArtwork.markCenter.x + first.markDX - (RotalyArtwork.box.x + RotalyArtwork.box.width / 2)) < 1)
+  let ring = LaunchMotion.frame(at: 0.7)
+  check("launch: the amber quarter arrives last",
+        LaunchMotion.frame(at: 0.2).quarters[RotalyArtwork.amberQuarter].opacity == 0
+        && LaunchMotion.frame(at: 0.2).quarters[0].opacity > 0
+        && ring.quarters.allSatisfy { $0.opacity == 1 && abs($0.dx) < 0.001 && abs($0.dy) < 0.001 })
+  check("launch: no letter shows before the ring starts to roll aside",
+        ring.letters.allSatisfy { $0.opacity == 0 })
+  let end = LaunchMotion.settled
+  check("launch: ends as the plain wordmark",
+        end.quarters.allSatisfy { $0 == LaunchMotion.Piece(dx: 0, dy: 0, opacity: 1) }
+        && end.letters.allSatisfy { $0 == LaunchMotion.Piece(dx: 0, dy: 0, opacity: 1) }
+        && end.markDX == 0 && end.markDY == 0 && end.markScale == 1
+        && end.markDegrees.truncatingRemainder(dividingBy: 360) == 0)
+  check("launch: it has settled a little before it leaves", LaunchMotion.frame(at: LaunchMotion.duration - 0.2) == end)
+  check("launch: leaving runs 0 to 1 and stops there",
+        LaunchMotion.leaving(0, over: 0.5) == 0 && LaunchMotion.leaving(0.5, over: 0.5) == 1
+        && LaunchMotion.leaving(9, over: 0.5) == 1 && LaunchMotion.leaving(-1, over: 0.5) == 0)
+}
+
+check("spinner: a quarter turn a beat, resting at the end of each",
+      SpinnerMotion.degrees(at: 0) == 0
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 3) == 270
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.3) > 0 && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.3) < 90)
+check("spinner: with Reduce Motion the highlight goes round clockwise from the amber quarter",
+      (0..<5).map { SpinnerMotion.litQuarter(at: Double($0) * SpinnerMotion.beat + 0.01) } == [1, 3, 2, 0, 1])
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 
