@@ -169,9 +169,7 @@ struct ChatsView: View {
       }
       .navigationTitle("Every chat")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { everyChatOpen = false } }
-      }
+      .sheetChrome(close: { everyChatOpen = false })
       .sheet(item: $adding) { target in
         AddChatPeopleSheet(people: users, excluded: excluded(for: target)) { person in
           add(person, to: target)

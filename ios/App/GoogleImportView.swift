@@ -65,21 +65,10 @@ struct GoogleImportView: View {
       .animation(.easeInOut(duration: 0.3), value: step)
       .navigationTitle("Import from Google")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(importing)
-        }
-        if step == .pick {
-          ToolbarItem(placement: .confirmationAction) {
-            if importing {
-              ProgressView()
-            } else {
-              Button("Import") { Task { await runImport() } }
-                .disabled(chosen.isEmpty)
-            }
-          }
-        }
-      }
+      .sheetChrome(
+        closeDisabled: importing, close: { dismiss() },
+        action: step == .pick ? "Import" : nil, busy: importing, actionDisabled: chosen.isEmpty
+      ) { Task { await runImport() } }
       .interactiveDismissDisabled(importing)
       .sensoryFeedback(.success, trigger: done)
       .task { await loadCalendars() }

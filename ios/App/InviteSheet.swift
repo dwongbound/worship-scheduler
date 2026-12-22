@@ -58,12 +58,7 @@ struct InviteSheet: View {
       .twList()
       .navigationTitle("Invite")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button { dismiss() } label: { Image(systemName: "xmark") }
-            .accessibilityLabel("Close")
-        }
-      }
+      .sheetChrome(close: { dismiss() })
       .confirmationDialog("Replace the join key?", isPresented: $confirmRotate, titleVisibility: .visible) {
         Button("New key", role: .destructive) { rotate() }
       } message: {

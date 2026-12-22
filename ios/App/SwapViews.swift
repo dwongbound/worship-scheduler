@@ -131,11 +131,7 @@ struct SwapPickerSheet: View {
         .animation(.smooth(duration: 0.3), value: phase)
         .navigationTitle("Swap \(RoleLabels.label(for: seat.role))")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close") { dismiss() }
-          }
-        }
+        .sheetChrome(close: { dismiss() })
         .navigationDestination(for: ApiSwapCandidate.self) { candidate in
           SwapConfirmView(seat: seat, candidate: candidate) {
             await sent()

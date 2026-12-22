@@ -190,26 +190,11 @@ private struct RequestDetailSheet: View {
       .twList()
       .navigationTitle(AvailabilityRequests.title(request))
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button { dismiss() } label: { Image(systemName: "xmark") }
-            .accessibilityLabel("Close")
-        }
-      }
-      .safeAreaInset(edge: .bottom) {
-        if !model.readOnly && !waiting.isEmpty {
-          Button { remind() } label: {
-            Group {
-              if working { ProgressView() } else { Text(reminded ? "Reminded" : "Remind") }
-            }
-            .frame(maxWidth: .infinity, minHeight: 34)
-          }
-          .buttonStyle(.borderedProminent)
-          .disabled(working || reminded)
-          .padding(.horizontal, 16)
-          .padding(.bottom, 8)
-        }
-      }
+      .sheetChrome(
+        close: { dismiss() },
+        action: model.readOnly || waiting.isEmpty ? nil : (reminded ? "Reminded" : "Remind"),
+        busy: working, actionDisabled: reminded
+      ) { remind() }
       .confirmationDialog("Delete this request?", isPresented: $confirmDelete, titleVisibility: .visible) {
         Button("Delete", role: .destructive) { delete() }
       } message: {
@@ -308,22 +293,10 @@ private struct NewRequestSheet: View {
       .twList()
       .navigationTitle("New Request")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button { dismiss() } label: { Image(systemName: "xmark") }
-            .accessibilityLabel("Close")
-        }
-      }
-      .safeAreaInset(edge: .bottom) {
-        Button { send() } label: {
-          Group { if sending { ProgressView() } else { Text("Send") } }
-            .frame(maxWidth: .infinity, minHeight: 34)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(sending || (teams.count > 1 && picked.isEmpty))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-      }
+      .sheetChrome(
+        closeDisabled: sending, close: { dismiss() },
+        action: "Send", busy: sending, actionDisabled: teams.count > 1 && picked.isEmpty
+      ) { send() }
       .onChange(of: start) { _, s in if end < s { end = s } }
       .onAppear { if picked.isEmpty { picked = Set(teams.map(\.id)) } }
     }
