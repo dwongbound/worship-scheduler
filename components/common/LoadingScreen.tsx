@@ -4,7 +4,8 @@
 //
 // One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
 // and red pulsing name were "too much going on"): the Rotaly wheel turning
-// (RotalySpinner; Dylan 2026-12-21, in place of the org's icon breathing),
+// (RotalySpinner; Dylan 2026-12-21, in place of the org's icon breathing;
+// its one coloured quarter is the org's accent, "their emphasis color"),
 // the active org's name, and its loading message. The name is the app name
 // the org chose in Org settings → Customize, else the org's own name, never
 // "Rotaly" (Dylan 2026-12-21); both are as this device last saw them
@@ -37,7 +38,8 @@ export default function LoadingScreen() {
         bg-gray-50 px-6 dark:bg-gray-900"
     >
       {/* The one moving thing; still when the person asked for less motion. */}
-      <RotalySpinner look="brand" className="mb-2 h-16 w-16" />
+      {/* Its coloured quarter is the org's accent; amber when no org is known. */}
+      <RotalySpinner look="brand" className="mb-2 h-16 w-16" accent={remembered?.brandColor} />
       {name && (
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
           {name}

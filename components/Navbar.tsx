@@ -101,7 +101,12 @@ export default function Navbar() {
   const splashName = loadingName(look) ?? DEFAULT_LOOK.appName;
   useEffect(() => {
     if (!look || !logoIcon) return;
-    rememberLook({ appName: splashName, appIcon: logoIcon, loadingMessage });
+    rememberLook({
+      appName: splashName,
+      appIcon: logoIcon,
+      loadingMessage,
+      brandColor: look.brandColor ?? DEFAULT_LOOK.brandColor,
+    });
   }, [look, logoIcon, splashName, loadingMessage]);
   // The org's accent across the site (lib/webAccent.ts; none set = indigo).
   const brandColor = look?.brandColor ?? null;

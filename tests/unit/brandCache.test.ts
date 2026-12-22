@@ -8,15 +8,20 @@ describe("parseRememberedLook", () => {
     expect(parseRememberedLook("not json")).toBeNull();
   });
   it("reads a remembered look", () => {
-    const raw = JSON.stringify({ appName: "Grace", appIcon: "teal", loadingMessage: "Hi" });
-    expect(parseRememberedLook(raw)).toEqual({ appName: "Grace", appIcon: "teal", loadingMessage: "Hi" });
+    const look = { appName: "Grace", appIcon: "teal", loadingMessage: "Hi", brandColor: "#b3283c" };
+    expect(parseRememberedLook(JSON.stringify(look))).toEqual(look);
   });
   it("falls back per field on anything odd", () => {
     expect(parseRememberedLook(JSON.stringify({ appName: " ", appIcon: "retired" }))).toEqual({
       appName: DEFAULT_LOOK.appName,
       appIcon: DEFAULT_LOOK.appIcon,
       loadingMessage: DEFAULT_LOOK.loadingMessage,
+      brandColor: DEFAULT_LOOK.brandColor,
     });
+    // A look remembered before the colour was stored, or with a bad one.
+    expect(parseRememberedLook(JSON.stringify({ appName: "Grace", brandColor: "red" }))?.brandColor).toBe(
+      DEFAULT_LOOK.brandColor
+    );
   });
 });
 
@@ -32,7 +37,7 @@ describe("the loading screen's name", () => {
     expect(loadingName(null)).toBeNull();
   });
   it("shows what was remembered, and no name for nothing or for \"Rotaly\"", () => {
-    const look = (appName: string) => ({ appName, appIcon: "teal", loadingMessage: "Hi" });
+    const look = (appName: string) => ({ appName, appIcon: "teal", loadingMessage: "Hi", brandColor: "#3e8a9e" });
     expect(rememberedName(look("Grace Church"))).toBe("Grace Church");
     expect(rememberedName(look(DEFAULT_LOOK.appName))).toBeNull();
     expect(rememberedName(null)).toBeNull();

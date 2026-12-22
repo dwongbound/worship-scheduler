@@ -48,6 +48,20 @@ export function accentVariables(color: string | null | undefined): Record<string
   );
 }
 
+/**
+ * The loading wheel's coloured quarter in an org's accent (RotalySpinner;
+ * Dylan 2026-12-21: "their emphasis color"): the colour itself on a light
+ * page and the lighter 400 shade on a dark one, the same pair the site's
+ * accent uses, so a navy or plum still shows on a dark page. Unlike
+ * `accentVariables` the default teal counts: it IS the accent of an org
+ * that picked nothing. Null = not a colour (the wheel keeps the logo's amber).
+ */
+export function wheelAccent(color: string | null | undefined): { light: string; dark: string } | null {
+  const hex = normalizeHex(color);
+  if (!hex) return null;
+  return { light: hex, dark: `color-mix(in oklab, ${hex} 72%, white)` };
+}
+
 /** Put the accent on the page, or take it off again (null). */
 export function applyAccent(color: string | null | undefined): void {
   const root = document.documentElement.style;
