@@ -32,9 +32,10 @@ struct RootView: View {
   @State private var splash = true
   /// How the launch animation hands its word to the sign-in page.
   @State private var handoff = LaunchHandoff()
-  /// The Rotaly launch animation, unless this phone's org goes by its own
-  /// name: then its calm splash (icon, name, line) shows instead.
+  /// The Rotaly launch animation, unless this phone's org has its own name or
+  /// icon: then its calm splash (its icon, name, line) shows instead.
   private let rotalyLaunch = Brand.rememberedSplash.customName == nil
+    && Brand.rememberedSplash.customIcon == nil
 
   var body: some View {
     content

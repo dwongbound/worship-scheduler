@@ -5,6 +5,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import RotalySpinner, { AMBER_QUARTER, WHEEL_QUARTERS } from "@/components/common/RotalySpinner";
 import config from "@/tailwind.config";
+import LoadingScreen, { splashIcon } from "@/components/common/LoadingScreen";
+import { DEFAULT_LOOK } from "@/lib/orgBranding";
 
 // The loading spinner is the wordmark's wheel, drawn from a copy of the
 // artwork's path data. These pin the copy to the artwork, the two looks, and
@@ -55,6 +57,13 @@ describe("RotalySpinner", () => {
     const turns = Object.values(theme.keyframes.wheel).map((step) => step.transform);
     expect(turns).toEqual([0, 90, 180, 270, 360].map((d) => `rotate(${d}deg)`));
     expect(theme.animation.wheel).toBe("wheel 2.4s infinite");
+  });
+
+  it("the splash keeps an org's own icon, and shows the wheel only for the default look", () => {
+    expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "sunrise" })).toBe("sunrise");
+    expect(splashIcon(DEFAULT_LOOK)).toBeNull();
+    // The default look (the server render, a first visit) draws the wheel.
+    expect(renderToStaticMarkup(createElement(LoadingScreen))).toContain("animate-wheel");
   });
 
   it("is what the full-screen loader and the pull-to-refresh mark show", () => {

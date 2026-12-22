@@ -56,6 +56,12 @@ const config: Config = {
           "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.5" },
           "40%": { transform: "translateY(-60%)", opacity: "1" },
         },
+        // An org's own splash icon breathing gently (LoadingScreen, when the
+        // org picked an icon; the default look gets the wheel below).
+        breathe: {
+          "0%, 100%": { opacity: "0.8", transform: "scale(0.98)" },
+          "50%": { opacity: "1", transform: "scale(1.02)" },
+        },
         // The Rotaly wheel turning in quarter steps with a short rest after
         // each (RotalySpinner): four steps make the full turn, so the loop
         // never jumps back. Each step eases in and out by itself.
@@ -90,6 +96,7 @@ const config: Config = {
       },
       animation: {
         jump: "jump 1.2s ease-in-out infinite",
+        breathe: "breathe 2.4s ease-in-out infinite",
         wheel: "wheel 2.4s infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
         "toast-in": "toast-in 0.2s ease-out",

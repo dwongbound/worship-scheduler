@@ -2,28 +2,44 @@ import SwiftUI
 import TapWorshipKit
 
 // The web's LoadingScreen, in the app, and one calm screen for everyone:
-// the Rotaly wheel turning (Dylan 2026-12-21, in place of the org's icon
-// breathing), the org's app name, and its loading message. The name and the
-// line are the org's own (Org settings → Customize), as this phone last saw
-// them (`Brand.rememberedSplash`), since the splash shows before anything
-// loads. Shown once while the app opens, then fades away, for an org that
-// goes by its own name; everyone else gets RotalyLaunchView instead.
+// the org's own icon if it picked one (breathing gently), otherwise the Rotaly
+// wheel turning; then the org's app name and its loading message. All are the
+// org's own (Org settings → Customize), as this phone last saw them
+// (`Brand.rememberedSplash`), since the splash shows before anything loads.
+// Shown once while the app opens, then fades away, for an org with its own
+// name or icon; everyone else gets RotalyLaunchView instead.
 
 struct SplashView: View {
   /// Everything fades up over the launch screen's plain color, rather than
   /// appearing in one frame.
   @State private var shown = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var on = false
   private let look = Brand.rememberedSplash
 
   var body: some View {
     ZStack {
       Color.twPage.ignoresSafeArea()
       VStack(spacing: 14) {
-        // The one moving thing; RotalySpinner keeps it calm for Reduce Motion.
-        RotalySpinner(look: .brand)
-          .frame(width: RotalyLoader.side, height: RotalyLoader.side)
-          .padding(.bottom, 6)
-          .accessibilityHidden(true)
+        // The one moving thing, still for Reduce Motion: the org's own icon
+        // when it set one (per-org branding stays the org's), else the wheel.
+        Group {
+          if let icon = look.customIcon {
+            Image("IconPreview-\(icon)")
+              .resizable()
+              .scaledToFit()
+              .frame(width: 80, height: 80)
+              .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+              .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+              .scaleEffect(on ? 1.02 : 0.98)
+              .opacity(on || reduceMotion ? 1 : 0.8)
+          } else {
+            RotalySpinner(look: .brand)
+              .frame(width: RotalyLoader.side, height: RotalyLoader.side)
+          }
+        }
+        .padding(.bottom, 6)
+        .accessibilityHidden(true)
         Text(look.appName)
           .font(.system(size: 26, weight: .semibold))
           .lineLimit(1)
@@ -40,6 +56,8 @@ struct SplashView: View {
     .accessibilityLabel("\(look.appName) is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
+      guard look.customIcon != nil, !reduceMotion else { return }
+      withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { on = true }
     }
   }
 }
