@@ -1198,6 +1198,13 @@ do {
   check("hiccups: durations read plainly", Hiccups.seconds(10) == "10 s" && Hiccups.seconds(65.4) == "1 min 5 s")
 }
 
+check("timeouts: page loads give up at 15 s, writes and Google reads keep 60 s",
+      APIClient.timeout(method: "GET", path: "/api/admin/availability-request") == 15
+      && APIClient.timeout(method: "POST", path: "/api/admin/availability-request") == 60
+      && APIClient.timeout(method: "PATCH", path: "/api/me") == 60
+      && APIClient.timeout(method: "GET", path: "/api/google-calendar/import/preview?requestId=x") == 60
+      && (try? APIClient(baseURL: URL(string: "https://example.com")!, token: { nil }).makeRequest("GET", "/api/me"))?.timeoutInterval == 15)
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90
