@@ -112,7 +112,7 @@ struct AvailabilityWeekGrid: View {
       HStack(alignment: .top, spacing: 0) {
         VStack(alignment: .trailing, spacing: 0) {
           ForEach(0..<hours, id: \.self) { h in
-            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60).replacingOccurrences(of: ":00", with: "") : "")
+            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60) : "")
               // A text style, so it grows with the person's text size.
               .font(TW.caption2)
               .lineLimit(1)
