@@ -864,6 +864,11 @@ check("import: a preview that ignored the asked-for hours is caught",
       && !GoogleImport.Preview(windows: [], hours: .init(fromMinute: 1020, toMinute: 1320)).ignoredHours(.init(fromMinute: 1020, toMinute: 1320))
       && !GoogleImport.Preview(windows: [], hours: nil).ignoredHours(nil))
 
+check("home badge: the tab badges added up, never below zero",
+      AppBadge.total(swaps: 2, availabilityOwed: 1, approvals: 3) == 6
+      && AppBadge.total(swaps: 0, availabilityOwed: 0, approvals: 0) == 0
+      && AppBadge.total(swaps: -1, availabilityOwed: 1, approvals: 0) == 1)
+
 section("month heatmap")
 check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
       MonthHeat.coverage([(360, 840), (840, 1320)]) == 1

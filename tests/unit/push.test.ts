@@ -162,3 +162,20 @@ describe("dmSender", () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("home-screen badge", () => {
+  it("adds the three tab badges, ignoring junk", async () => {
+    const { appBadgeCount } = await import("@/lib/appBadge");
+    expect(appBadgeCount({ swapCount: 2, availabilityOwed: 1, approvalCount: 3 })).toBe(6);
+    expect(appBadgeCount({ swapCount: 0, availabilityOwed: 0, approvalCount: 0 })).toBe(0);
+    expect(appBadgeCount({ swapCount: -1, availabilityOwed: NaN, approvalCount: 1.7 })).toBe(1);
+  });
+
+  it("rides on the push as aps.badge, and only when given", async () => {
+    const { apnsBody } = await import("@/lib/push/apns");
+    expect(JSON.parse(apnsBody({ title: "t", body: "b", badge: 4 })).aps.badge).toBe(4);
+    expect(JSON.parse(apnsBody({ title: "t", body: "b", badge: 0 })).aps.badge).toBe(0);
+    expect("badge" in JSON.parse(apnsBody({ title: "t", body: "b" })).aps).toBe(false);
+    expect("badge" in JSON.parse(apnsBody({ title: "t", body: "b", badge: null })).aps).toBe(false);
+  });
+});

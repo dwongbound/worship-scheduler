@@ -30,16 +30,11 @@ struct AppTabBar: View {
             Image(systemName: item.systemImage)
               .font(.system(size: compact ? 17 : 18, weight: .medium))
               .frame(height: 22)
-              .overlay(alignment: .topTrailing) {
-                if item.badge > 0 {
-                  Text("\(item.badge)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 16, minHeight: 16)
-                    .background(Capsule().fill(.red))
-                    .offset(x: 10, y: -6)
-                }
+              // Where the badge goes. It's DRAWN above the glass (below):
+              // inside it, Liquid Glass tints it see-through and the icon
+              // showed through the red (Dylan 2026-12-22).
+              .anchorPreference(key: BadgeAnchors.self, value: .bounds) {
+                item.badge > 0 ? [item.tab: $0] : [:]
               }
             if !compact {
               Text(item.title)
@@ -90,10 +85,44 @@ struct AppTabBar: View {
     .padding(4)
     // The same floating glass capsule as iOS's own tab bar, just at the top.
     .modifier(GlassCapsule())
+    .overlayPreferenceValue(BadgeAnchors.self) { anchors in
+      GeometryReader { proxy in
+        ForEach(items.filter { anchors[$0.tab] != nil }) { item in
+          let icon = proxy[anchors[item.tab]!]
+          TabBadge(count: item.badge)
+            .position(x: icon.maxX + 2, y: icon.minY + 2)
+        }
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+    }
     .padding(.horizontal, compact ? 28 : 12)
     .padding(.top, 6)
     .animation(TabBarMotion.animation(reduceMotion), value: compact)
     .sensoryFeedback(.selection, trigger: selection)
+  }
+}
+
+/// Each badged tab's icon frame, so the badges can sit on top of the glass.
+private struct BadgeAnchors: PreferenceKey {
+  static let defaultValue: [AppTab: Anchor<CGRect>] = [:]
+  static func reduce(value: inout [AppTab: Anchor<CGRect>], nextValue: () -> [AppTab: Anchor<CGRect>]) {
+    value.merge(nextValue()) { $1 }
+  }
+}
+
+/// A tab's count: solid red, white number, never see-through.
+private struct TabBadge: View {
+  let count: Int
+  var body: some View {
+    Text("\(count)")
+      .font(.caption2.weight(.bold))
+      .monospacedDigit()
+      .foregroundStyle(.white)
+      .padding(.horizontal, 5)
+      .frame(minWidth: 16, minHeight: 16)
+      .background(Capsule().fill(Color(red: 1, green: 0.23, blue: 0.19)))
+      .dynamicTypeSize(...DynamicTypeSize.large)
   }
 }
 

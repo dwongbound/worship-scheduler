@@ -286,6 +286,13 @@ struct MainTabView: View {
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await model.refreshBadges() } }
+      // Leaving the app: the icon shows what the tabs showed.
+      if phase == .background { PushCenter.shared.setIconBadge(model.appBadge) }
+    }
+    // The home-screen icon follows the tab badges as they load and change
+    // (things done on the website correct it the next time the app opens).
+    .onChange(of: model.appBadge) { _, count in
+      PushCenter.shared.setIconBadge(count)
     }
   }
 

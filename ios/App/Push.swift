@@ -59,6 +59,17 @@ final class PushCenter: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// The number on the home-screen icon. Quiet if badges are off.
+  func setIconBadge(_ count: Int) {
+    UNUserNotificationCenter.current().setBadgeCount(max(count, 0)) { _ in }
+  }
+
+  /// Notifications allowed, but the icon's number switched off in iOS Settings.
+  func badgesOff() async -> Bool {
+    let settings = await UNUserNotificationCenter.current().notificationSettings()
+    return settings.authorizationStatus == .authorized && settings.badgeSetting == .disabled
+  }
+
   /// The system's question. True if they said yes.
   @discardableResult
   func requestPermission() async -> Bool {
@@ -180,6 +191,7 @@ struct PushSettingsView: View {
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
   @State private var status: UNAuthorizationStatus?
+  @State private var badgesOff = false
   @State private var prefs: [String: Bool]?
   @State private var error: String?
 
@@ -200,12 +212,20 @@ struct PushSettingsView: View {
         default:
           Label("On for this iPhone", systemImage: "checkmark.circle.fill")
             .foregroundStyle(Color.primary)
+          if badgesOff {
+            Button("Open Settings") {
+              if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+          }
         }
       } footer: {
         switch status {
         case .denied?: Text("Notifications are off for Rotaly in iOS Settings.")
         case .notDetermined?: Text("Get a notification when something needs you.")
-        default: EmptyView()
+        default:
+          if badgesOff {
+            Text("The number on the Rotaly icon is off. Turn on Badges in iOS Settings to see what needs you at a glance.")
+          }
         }
       }
 
@@ -232,12 +252,19 @@ struct PushSettingsView: View {
     .task { await load() }
     // Back from iOS Settings: show what they chose there.
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { status = await PushCenter.shared.status(); await PushCenter.shared.refresh() } }
+      if phase == .active {
+        Task {
+          status = await PushCenter.shared.status()
+          badgesOff = await PushCenter.shared.badgesOff()
+          await PushCenter.shared.refresh()
+        }
+      }
     }
   }
 
   private func load() async {
     status = await PushCenter.shared.status()
+    badgesOff = await PushCenter.shared.badgesOff()
     do {
       prefs = try await model.api.pushPrefs().prefs
     } catch {

@@ -8,6 +8,7 @@ import { prisma } from "../prisma";
 import { notificationEnabled, parseNotificationPrefs, type NotificationType } from "../notificationPrefs";
 import { apnsConfig, sendApns } from "./apns";
 import { pushFromChatText } from "./message";
+import { appBadgeFor } from "../notifications";
 
 /** Is push configured at all? Without it nothing is read or sent. */
 export function pushConfigured(): boolean {
@@ -34,7 +35,10 @@ export async function pushToUser(
     if (!user || user.pushDevices.length === 0) return 0;
     if (!notificationEnabled(parseNotificationPrefs(user.pushPrefs), type)) return 0;
 
-    const message = pushFromChatText(text);
+    // The icon's number rides on every push, so it's right while the app is
+    // closed. A count that fails to load just leaves the icon as it was.
+    const badge = await appBadgeFor(userId).catch(() => null);
+    const message = { ...pushFromChatText(text), badge };
     let reached = 0;
     for (const device of user.pushDevices) {
       const result = await sendApns(device, message, { config });

@@ -155,6 +155,14 @@ public struct ApiNotifications: Decodable, Equatable, Sendable {
   public var availabilityOwed: Int { availability.items.filter(\.needsResponse).count }
 }
 
+/// The home-screen icon's number: what the tab badges add up to. The server
+/// counts the same way for the badge on each push (lib/appBadge.ts).
+public enum AppBadge {
+  public static func total(swaps: Int, availabilityOwed: Int, approvals: Int) -> Int {
+    max(swaps, 0) + max(availabilityOwed, 0) + max(approvals, 0)
+  }
+}
+
 extension APIClient {
   public func notifications(orgId: String?) async throws -> ApiNotifications {
     let query = orgId.map { "?orgId=\($0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0)" } ?? ""

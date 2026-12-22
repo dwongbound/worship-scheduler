@@ -3,6 +3,7 @@
 // can compute every badge in ONE round trip instead of the client firing four
 // parallel requests (and re-firing them on a 60s poll). The individual routes
 // still exist for their other callers and now share this same logic.
+import { appBadgeCount } from "./appBadge";
 import { prisma } from "./prisma";
 import { targetsUser } from "./availabilityTargets";
 import { getMyOrgIds, resolveOrgScope } from "./org";
@@ -91,18 +92,25 @@ export async function availabilityStatus(userId: string) {
 // approval — the Approvals tab's reminder dot (admins only; the caller checks
 // admin rights). Mirrors the two lists GET /api/admin/approvals returns.
 export async function pendingApprovalCount(orgId: string): Promise<number> {
+  return pendingApprovalCountIn([orgId]);
+}
+
+// The same count across several orgs at once (the home-screen badge counts
+// every org the person administers).
+async function pendingApprovalCountIn(orgIds: string[]): Promise<number> {
+  if (orgIds.length === 0) return 0;
   const [swaps, covers] = await Promise.all([
     prisma.swapProposal.count({
       where: {
         status: "PENDING_APPROVAL",
-        toAssignment: { set: { orgId } },
+        toAssignment: { set: { orgId: { in: orgIds } } },
       },
     }),
     prisma.assignment.count({
       where: {
         status: "PENDING_APPROVAL",
         pendingCoverFromUserId: { not: null },
-        set: { orgId },
+        set: { orgId: { in: orgIds } },
       },
     }),
   ]);
@@ -124,5 +132,27 @@ export async function teamlessMembers(
     },
     select: { id: true, name: true, username: true },
     orderBy: { name: "asc" },
+  });
+}
+
+// The home-screen icon's number for one person — the shared rule in
+// lib/appBadge.ts, with every org they administer counted. Sent as aps.badge
+// on each push, so the icon is right while the app is closed.
+export async function appBadgeFor(userId: string): Promise<number> {
+  const adminOrgIds = (
+    await prisma.orgMembership.findMany({
+      where: { userId, isAdmin: true },
+      select: { orgId: true },
+    })
+  ).map((m) => m.orgId);
+  const [swapCount, availability, approvalCount] = await Promise.all([
+    swapBadgeCount(userId),
+    availabilityStatus(userId),
+    pendingApprovalCountIn(adminOrgIds),
+  ]);
+  return appBadgeCount({
+    swapCount,
+    availabilityOwed: availability.items.filter((i) => i.needsResponse).length,
+    approvalCount,
   });
 }

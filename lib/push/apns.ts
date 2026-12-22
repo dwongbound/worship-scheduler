@@ -26,6 +26,8 @@ export type ApnsPayload = {
   body: string;
   /** Rides along for the app: which screen a tap opens. */
   path?: string | null;
+  /** The home-screen icon's number (lib/appBadge.ts); absent = leave it. */
+  badge?: number | null;
 };
 
 const HOSTS: Record<ApnsEnvironment, string> = {
@@ -59,7 +61,11 @@ export function providerToken(config: ApnsConfig, now: number, key?: KeyObject):
 /** The JSON Apple delivers: a banner with sound, plus the tap's destination. */
 export function apnsBody(payload: ApnsPayload): string {
   return JSON.stringify({
-    aps: { alert: { title: payload.title, body: payload.body }, sound: "default" },
+    aps: {
+      alert: { title: payload.title, body: payload.body },
+      sound: "default",
+      ...(typeof payload.badge === "number" ? { badge: Math.max(0, Math.floor(payload.badge)) } : {}),
+    },
     ...(payload.path ? { path: payload.path } : {}),
   });
 }
