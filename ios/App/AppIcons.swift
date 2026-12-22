@@ -94,8 +94,12 @@ struct AppLookSection: View {
   @Environment(AppModel.self) private var model
   @State private var saving = false
   @State private var errorMessage: String?
+  /// The site refused the colour as a field it doesn't know (an older site).
+  @State private var siteTooOld = false
 
   private var org: ApiMyOrg? { model.brandOrg }
+  /// Colours can be picked only on a site that stores them.
+  private var lookSupported: Bool { (org?.serverHasLook ?? false) && !siteTooOld }
   private var isAdmin: Bool { (org?.isAdmin ?? false) && !model.readOnly }
   private var orgName: String { org?.orgName ?? "your org" }
   private var iconLabel: String {
@@ -142,7 +146,8 @@ struct AppLookSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(saving)
+            .disabled(saving || !lookSupported)
+            .opacity(lookSupported ? 1 : 0.4)
             .accessibilityLabel(Branding.colorName(color))
             .accessibilityAddTraits(on == color ? .isSelected : [])
           }
@@ -154,6 +159,8 @@ struct AppLookSection: View {
     } footer: {
       if let errorMessage {
         Text(errorMessage).foregroundStyle(.red)
+      } else if isAdmin && !lookSupported {
+        Text("Colours arrive with the next site update.")
       } else if isAdmin {
         Text("Colour applies to everyone in \(orgName). The icon is set on the website.")
       } else {
@@ -171,6 +178,9 @@ struct AppLookSection: View {
       do {
         try await model.api.updateOrgLook(orgId: orgId, brandColor: brandColor)
         await model.refreshAdminOrgs()
+      } catch APIError.server(status: 400, _) {
+        // An older site that has no colour field: say so quietly, not in red.
+        siteTooOld = true
       } catch {
         errorMessage = model.handle(error)
       }

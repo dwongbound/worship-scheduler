@@ -23,6 +23,10 @@ public struct ApiMyOrg: Codable, Hashable, Identifiable, Sendable {
   public let appName: String?
   public let loadingMessage: String?
   public var id: String { orgId }
+  /// Does the server know about org looks at all? A current one always fills
+  /// `appIcon` (defaults included); a site from before branding sends none,
+  /// and refuses a colour change with "Nothing to update."
+  public var serverHasLook: Bool { appIcon != nil }
 
   public init(
     orgId: String, orgName: String, isAdmin: Bool, appIcon: String? = nil, brandColor: String? = nil,

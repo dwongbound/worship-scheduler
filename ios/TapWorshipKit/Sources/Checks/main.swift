@@ -1003,6 +1003,12 @@ do {
         && !PushPrefs.kinds(isAdmin: false).map(\.key).contains("APPROVAL_PENDING"))
 }
 
+do {
+  let old = try JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"A","isAdmin":true}"#.utf8))
+  let new = try JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"A","isAdmin":true,"appIcon":"classic","brandColor":null}"#.utf8))
+  check("look: an older site has none", !old.serverHasLook && new.serverHasLook)
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 
