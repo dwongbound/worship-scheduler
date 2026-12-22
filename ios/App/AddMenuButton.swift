@@ -26,19 +26,24 @@ struct AddMenuButton: View {
   }
 }
 
-/// The teal + disc; turned 45° it's the ×.
+/// The accent + disc every page uses for its add button; turned 45° it's
+/// the ×. One size everywhere: 48pt, a little over the 44pt touch minimum
+/// (it was 56, which loomed over the bar beside it — Dylan 2026-12-22).
 struct PlusDisc: View {
-  let rotated: Bool
+  var rotated = false
+  var systemImage = "plus"
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  static let size: CGFloat = 48
+
   var body: some View {
-    Image(systemName: "plus")
-      .font(.title2.weight(.semibold))
+    Image(systemName: systemImage)
+      .font(.system(size: 20, weight: .semibold))
       .rotationEffect(.degrees(rotated && !reduceMotion ? 45 : 0))
       .foregroundStyle(.white)
-      .frame(width: 56, height: 56)
+      .frame(width: Self.size, height: Self.size)
       .background(Circle().fill(Color.twAccent))
-      .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+      .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
       .contentShape(Circle())
   }
 }

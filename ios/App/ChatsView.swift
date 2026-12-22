@@ -69,14 +69,7 @@ struct ChatsView: View {
         .refreshable { await load() }
         .overlay(alignment: .bottomTrailing) {
           if !model.readOnly {
-            Button { editing = .new } label: {
-              Image(systemName: "plus")
-                .font(TW.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(Color.twAccent))
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-            }
+            Button { editing = .new } label: { PlusDisc() }
             .buttonStyle(.plain)
             .accessibilityLabel("New weekly set time")
             .padding(.trailing, 20)

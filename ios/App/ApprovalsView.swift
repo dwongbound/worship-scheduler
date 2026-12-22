@@ -425,27 +425,28 @@ private struct AdminHeader: View {
         HStack(alignment: .center, spacing: 8) {
           orgTitle
           Spacer(minLength: 8)
-          AdminOrgMenu()
-          // Always laid out, only faded: appearing on Team alone, the 44pt
-          // button made the row taller there, so the switch below jumped
-          // every time a section changed.
+          // Search sits LEFT of the org menu (Dylan 2026-12-22), so the menu
+          // stays pinned at the right on every section. Always laid out,
+          // only faded off Team, so nothing shifts when the section changes.
           let searchable = model.adminSection == .team && !model.teamSearchOpen
-          Group {
-            Button {
-              withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
-            } label: {
-              Image(systemName: "magnifyingglass")
-                .font(TW.headline)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search people")
-            .opacity(searchable ? 1 : 0)
-            .allowsHitTesting(searchable)
-            .accessibilityHidden(!searchable)
+          Button {
+            withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
+          } label: {
+            Image(systemName: "magnifyingglass")
+              .font(TW.footnote.weight(.semibold))
+              .frame(width: 34, height: 34)
+              .background(Circle().fill(Color(.tertiarySystemFill)))
+              // A 44pt touch area around the 34pt circle, without the extra
+              // width pushing the row about.
+              .padding(5).contentShape(Rectangle()).padding(-5)
           }
+          .buttonStyle(.plain)
+          .foregroundStyle(Color.primary)
+          .accessibilityLabel("Search people")
+          .opacity(searchable ? 1 : 0)
+          .allowsHitTesting(searchable)
+          .accessibilityHidden(!searchable)
+          AdminOrgMenu()
         }
         .frame(minHeight: 44)
         SectionSwitch()

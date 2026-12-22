@@ -5,13 +5,17 @@ import SwiftUI
 // bar, where a thumb reaches them.
 
 extension View {
-  func pageHeader<Actions: View>(_ title: String, @ViewBuilder actions: @escaping () -> Actions) -> some View {
-    modifier(PageHeader(title: title, actions: actions))
+  /// `backdrop`: a frosted band behind the floating row, down to the tab
+  /// bar, for a page whose row is a whole bar (Availabilities): list text
+  /// no longer shows through the gaps around it.
+  func pageHeader<Actions: View>(_ title: String, backdrop: Bool = false, @ViewBuilder actions: @escaping () -> Actions) -> some View {
+    modifier(PageHeader(title: title, backdrop: backdrop, actions: actions))
   }
 }
 
 struct PageHeader<Actions: View>: ViewModifier {
   let title: String
+  var backdrop = false
   let actions: () -> Actions
   @Environment(\.tabBarHeight) private var barHeight
 
@@ -27,7 +31,15 @@ struct PageHeader<Actions: View>: ViewModifier {
         HStack(spacing: 10) { actions() }
           .modifier(FloatingButtonStyle())
           .padding(.trailing, 16)
+          .padding(.top, backdrop ? 10 : 0)
           .padding(.bottom, 12 + barHeight)
+          .background(alignment: .bottom) {
+            if backdrop {
+              Rectangle().fill(.bar)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .bottom)
+            }
+          }
       }
   }
 }
@@ -51,13 +63,10 @@ struct HeaderIconButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
-      Image(systemName: systemImage)
-        .font(TW.title2.weight(.semibold))
-        .frame(width: 32, height: 32)
-    }
-    .modifier(ProminentRoundButton())
-    .accessibilityLabel(label)
+    // The same disc as every other add button (AddMenuButton.swift).
+    Button(action: action) { PlusDisc(systemImage: systemImage) }
+      .buttonStyle(.plain)
+      .accessibilityLabel(label)
   }
 }
 

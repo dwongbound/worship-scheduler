@@ -47,7 +47,7 @@ struct AvailabilityView: View {
     NavigationStack {
       content
         .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("Availabilities") {
+        .pageHeader("Availabilities", backdrop: phase == .loaded && currentRequest != nil) {
           // The request bar, sticky above the tab bar (Dylan 2026-12-21:
           // "have the selected form and submit button sticky at the bottom"),
           // with the + beside it.
@@ -241,7 +241,8 @@ struct AvailabilityView: View {
       .disabled(busyRequest != nil)
       .padding(.leading, 16)
       .padding(.trailing, 8)
-      .frame(minHeight: 60)
+      // The +'s height, so the two sit level as one row.
+      .frame(minHeight: PlusDisc.size)
       .background(.regularMaterial, in: Capsule())
       .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.15)))
       .padding(.leading, 16)
@@ -255,7 +256,9 @@ struct AvailabilityView: View {
     VStack(alignment: .leading, spacing: 1) {
       HStack(spacing: 6) {
         OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
-        Text(request.name ?? Availability.shortRange(request, calendar: calendar))
+        // Short ("Jan – Feb 2027"): the request's own name is often long and
+        // was cut off here. The full name is in the picker's menu.
+        Text(Availability.shortRange(request, calendar: calendar))
           .font(TW.subheadline.weight(.semibold))
           .foregroundStyle(Color.primary)
           .lineLimit(1)

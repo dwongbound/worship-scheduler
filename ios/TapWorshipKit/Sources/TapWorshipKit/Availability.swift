@@ -431,11 +431,15 @@ extension Availability {
     // A calendar with no locale names months "M1"…"M12": fall back to the
     // phone's own language.
     var calendar = calendar
-    if calendar.locale == nil { calendar.locale = .current }
+    // (A bare Calendar(identifier:) reports an empty root locale, not nil.)
+    if (calendar.locale?.identifier ?? "").isEmpty { calendar.locale = .current }
     let symbols = calendar.shortStandaloneMonthSymbols
     let a = calendar.component(.month, from: r.startDate)
     let b = calendar.component(.month, from: r.endDate)
-    let sameMonth = a == b && calendar.component(.year, from: r.startDate) == calendar.component(.year, from: r.endDate)
-    return sameMonth ? symbols[a - 1] : "\(symbols[a - 1]) – \(symbols[b - 1])"
+    let y1 = calendar.component(.year, from: r.startDate)
+    let y2 = calendar.component(.year, from: r.endDate)
+    // The year once, at the end; both when the range crosses New Year.
+    if y1 != y2 { return "\(symbols[a - 1]) \(y1) – \(symbols[b - 1]) \(y2)" }
+    return a == b ? "\(symbols[a - 1]) \(y2)" : "\(symbols[a - 1]) – \(symbols[b - 1]) \(y2)"
   }
 }
