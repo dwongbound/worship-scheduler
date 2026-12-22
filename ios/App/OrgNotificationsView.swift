@@ -6,6 +6,8 @@ import TapWorshipKit
 /// server refuses, like Profile. Mirrors Org settings › Notifications.
 struct OrgNotificationsView: View {
   @Environment(AppModel.self) private var model
+  /// Opened for one org (Admin's gear): no picker, that org only.
+  var fixedOrgId: String? = nil
   @State private var orgId: String?
   @State private var prefs: [String: Bool]?
   @State private var error: String?
@@ -14,7 +16,7 @@ struct OrgNotificationsView: View {
 
   var body: some View {
     List {
-      if orgs.count > 1 {
+      if orgs.count > 1 && fixedOrgId == nil {
         Section {
           Picker("Organization", selection: $orgId) {
             ForEach(orgs) { Text($0.orgName).tag(Optional($0.orgId)) }
@@ -42,7 +44,7 @@ struct OrgNotificationsView: View {
     .navigationTitle("Org notifications")
     .navigationBarTitleDisplayMode(.inline)
     .task(id: orgId) {
-      if orgId == nil { orgId = model.adminOrgID ?? orgs.first?.orgId; return }
+      if orgId == nil { orgId = fixedOrgId ?? model.adminOrgID ?? orgs.first?.orgId; return }
       await load()
     }
   }

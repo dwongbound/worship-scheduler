@@ -415,6 +415,7 @@ struct AdminView: View {
 /// Approvals | Team across the full width with an amber count.
 private struct AdminHeader: View {
   @Environment(AppModel.self) private var model
+  @State private var showSettings = false
 
   var body: some View {
     // Scrolling the Team list down tucks the title and switch away, leaving
@@ -446,6 +447,20 @@ private struct AdminHeader: View {
           .opacity(searchable ? 1 : 0)
           .allowsHitTesting(searchable)
           .accessibilityHidden(!searchable)
+          // The org's own settings (look, Slack messages): org-wide, so
+          // they live here beside the org menu, not in Account.
+          Button {
+            showSettings = true
+          } label: {
+            Image(systemName: "gearshape")
+              .font(TW.footnote.weight(.semibold))
+              .frame(width: 34, height: 34)
+              .background(Circle().fill(Color(.tertiarySystemFill)))
+              .padding(5).contentShape(Rectangle()).padding(-5)
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(Color.primary)
+          .accessibilityLabel("Org settings")
           AdminOrgMenu()
         }
         .frame(minHeight: 44)
@@ -457,6 +472,7 @@ private struct AdminHeader: View {
     .padding(.top, tucked ? 0 : 4)
     .padding(.bottom, tucked ? 0 : 8)
     .clipped()
+    .sheet(isPresented: $showSettings) { OrgSettingsSheet() }
   }
 
   /// "Admin" as the page title, the org menu at the top right like every

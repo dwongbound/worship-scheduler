@@ -86,38 +86,30 @@ extension UIColor {
   }
 }
 
-/// Account → "Customize". The home-screen icon is the org's, set only on the
+/// Admin → org settings (gear): the org's look. The icon is chosen on the
 /// web (Org settings → Customize; Dylan 2026-12-20: "only through the web
-/// app"), so here it's shown, not picked. An admin can still pick the accent
-/// colour. Both reach every member's app the next time it loads (GET /api/me).
-struct AppLookSection: View {
+/// app"), so here it's shown, not picked; the accent colour can be picked.
+/// Both reach every member's app the next time it loads (GET /api/me). It
+/// lives under Admin, not Account (Dylan 2026-12-22: Account is per user).
+struct OrgLookSection: View {
   @Environment(AppModel.self) private var model
+  let org: ApiMyOrg
   @State private var saving = false
   @State private var errorMessage: String?
   /// The site refused the colour as a field it doesn't know (an older site).
   @State private var siteTooOld = false
 
-  private var org: ApiMyOrg? { model.brandOrg }
   /// Colours can be picked only on a site that stores them.
-  private var lookSupported: Bool { (org?.serverHasLook ?? false) && !siteTooOld }
-  private var isAdmin: Bool { (org?.isAdmin ?? false) && !model.readOnly }
-  private var orgName: String { org?.orgName ?? "your org" }
+  private var lookSupported: Bool { org.serverHasLook && !siteTooOld }
+  private var icon: String { org.appIcon ?? Branding.defaultIcon }
   private var iconLabel: String {
-    Branding.icons.first { $0.key == model.iconShown }?.label ?? "Classic tw"
+    Branding.icons.first { $0.key == icon }?.label ?? "Classic tw"
   }
 
   var body: some View {
     Section {
-      if model.myOrgs.count > 1 {
-        Picker("Organization", selection: Binding(
-          get: { org?.orgId ?? "" },
-          set: { model.chooseBrandOrg($0) }
-        )) {
-          ForEach(model.myOrgs) { Text($0.orgName).tag($0.orgId) }
-        }
-      }
       HStack(spacing: 12) {
-        Image("IconPreview-\(model.iconShown)")
+        Image("IconPreview-\(icon)")
           .resizable()
           .scaledToFit()
           .frame(width: 44, height: 44)
@@ -129,12 +121,12 @@ struct AppLookSection: View {
         }
       }
       .accessibilityElement(children: .combine)
-      if isAdmin {
+      if !model.readOnly {
         // Two rows of four: eight 44pt targets don't fit across a phone,
         // and in one row the outer swatches ran off the card.
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 4) {
           ForEach(Branding.colorPresets, id: \.self) { color in
-            let on = Branding.parseHex(org?.brandColor) ?? Branding.defaultColor
+            let on = Branding.parseHex(org.brandColor) ?? Branding.defaultColor
             Button {
               save(brandColor: Branding.hexString(color))
             } label: {
@@ -155,28 +147,25 @@ struct AppLookSection: View {
         .frame(maxWidth: .infinity)
       }
     } header: {
-      Text("Customize")
+      Text("Look")
     } footer: {
       if let errorMessage {
         Text(errorMessage).foregroundStyle(.red)
-      } else if isAdmin && !lookSupported {
+      } else if !lookSupported {
         Text("Colours arrive with the next site update.")
-      } else if isAdmin {
-        Text("Colour applies to everyone in \(orgName). The icon is set on the website.")
       } else {
-        Text("Set by \(orgName)'s admins.")
+        Text("Colour applies to everyone in \(org.orgName). The icon is set on the website.")
       }
     }
   }
 
   /// Save the org's accent colour.
   private func save(brandColor: String) {
-    guard let orgId = org?.orgId else { return }
     saving = true
     errorMessage = nil
     Task {
       do {
-        try await model.api.updateOrgLook(orgId: orgId, brandColor: brandColor)
+        try await model.api.updateOrgLook(orgId: org.orgId, brandColor: brandColor)
         await model.refreshAdminOrgs()
       } catch APIError.server(status: 400, _) {
         // An older site that has no colour field: say so quietly, not in red.
@@ -185,6 +174,39 @@ struct AppLookSection: View {
         errorMessage = model.handle(error)
       }
       saving = false
+    }
+  }
+}
+
+/// Admin's gear: the settings of the org picked in the Admin header.
+struct OrgSettingsSheet: View {
+  @Environment(AppModel.self) private var model
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let org = model.adminOrg {
+          OrgLookSection(org: org)
+          Section {
+            NavigationLink {
+              OrgNotificationsView(fixedOrgId: org.orgId)
+            } label: {
+              Label("Notifications", systemImage: "bell.badge")
+            }
+          } footer: {
+            Text("Which Slack messages the app sends for \(org.orgName).")
+          }
+        }
+      }
+      .listRowBackground(Color.twCard)
+      .listStyle(.insetGrouped)
+      .twList()
+      .navigationTitle(model.adminOrg.map { "\($0.orgName) settings" } ?? "Org settings")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
     }
   }
 }

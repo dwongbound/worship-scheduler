@@ -68,21 +68,11 @@ struct AccountView: View {
             Text("Development build.")
           }
         }
-        if !model.myOrgs.isEmpty {
-          AppLookSection()
-        }
         Section {
           NavigationLink {
             PushSettingsView().pausesTabSwipe()
           } label: {
             Label("Notifications", systemImage: "bell")
-          }
-          if model.myOrgs.contains(where: \.isAdmin) && !model.readOnly {
-            NavigationLink {
-              OrgNotificationsView().pausesTabSwipe()
-            } label: {
-              Label("Org notifications", systemImage: "bell.badge")
-            }
           }
         }
         Section {
