@@ -166,3 +166,61 @@ extension APIClient {
     try await send("POST", "/api/sets/\(setId)/slack-group")
   }
 }
+
+// MARK: - One set's team shape
+
+/// How many seats a set wants in each of its team's roles — the web's
+/// SlotCapacityEditor. A set with no override follows its team's defaults.
+public enum SetShape {
+  /// lib/constants.ts MAX_SLOTS_PER_ROLE.
+  public static let maxPerRole = 20
+
+  public struct Row: Identifiable, Hashable, Sendable {
+    public let key: RoleKey
+    public let label: String
+    public let defaultCount: Int
+    public var id: RoleKey { key }
+  }
+
+  /// The team's seat roles, in its order.
+  public static func rows(_ set: ApiSet) -> [Row] {
+    SetCalendar.slotted(set.team?.roles ?? SetCalendar.defaultCatalog)
+      .map { Row(key: $0.key, label: $0.label, defaultCount: $0.defaultCount) }
+  }
+
+  /// Every role's count right now: the set's override, else the default.
+  public static func counts(_ set: ApiSet) -> SlotCapacityMap {
+    Dictionary(uniqueKeysWithValues: rows(set).map { ($0.key, set.slotCapacities?[$0.key] ?? $0.defaultCount) })
+  }
+
+  /// What to store: nil when every count is the team's default, so the set
+  /// keeps following the team if its defaults change later.
+  public static func stored(_ counts: SlotCapacityMap, rows: [Row]) -> SlotCapacityMap? {
+    rows.allSatisfy { (counts[$0.key] ?? $0.defaultCount) == $0.defaultCount } ? nil : counts
+  }
+
+  /// "8 seats" / "8 seats · custom".
+  public static func summary(_ set: ApiSet) -> String {
+    let total = counts(set).values.reduce(0, +)
+    let seats = total == 1 ? "1 seat" : "\(total) seats"
+    return set.slotCapacities == nil ? seats : "\(seats) · custom"
+  }
+}
+
+/// PATCH /api/sets/[id] { slotCapacities } — null goes back to the default.
+public struct SetShapePatch: Encodable {
+  public let slotCapacities: SlotCapacityMap?
+  public init(slotCapacities: SlotCapacityMap?) { self.slotCapacities = slotCapacities }
+  enum CodingKeys: String, CodingKey { case slotCapacities }
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    if let slotCapacities { try c.encode(slotCapacities, forKey: .slotCapacities) }
+    else { try c.encodeNil(forKey: .slotCapacities) }
+  }
+}
+
+extension APIClient {
+  public func updateSetShape(setId: String, _ shape: SlotCapacityMap?) async throws {
+    let _: Ignored = try await send("PATCH", "/api/sets/\(setId)", body: SetShapePatch(slotCapacities: shape))
+  }
+}

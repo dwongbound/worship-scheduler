@@ -425,9 +425,20 @@ struct SetOptionsSection: View {
   @State private var lead: Int?
   @State private var loaded = false
   @State private var error: String?
+  @State private var editingShape = false
 
   var body: some View {
     Section {
+      // How many seats each role wants on this set (the web's team shape).
+      Button { editingShape = true } label: {
+        LabeledContent("Team shape", value: SetShape.summary(set))
+          .foregroundStyle(Color.primary)
+      }
+      .accessibilityHint("Changes how many people each role needs on this set")
+      // On the row itself: a sheet hung on a List section never opened.
+      .sheet(isPresented: $editingShape) {
+        SetShapeSheet(set: set) { await saved() }
+      }
       Toggle("Private", isOn: $isPrivate)
         .onChange(of: isPrivate) { _, v in save(SetOptionsPatch(isPrivate: v)) }
       Toggle("Needs an MD", isOn: $requiresMD)
@@ -518,6 +529,82 @@ struct MyPendingSeatsSection: View {
         self.error = model.handle(error)
       }
       working = false
+    }
+  }
+}
+
+/// One set's team shape: a stepper per role. Saving the team's own defaults
+/// clears the override, so the set follows the team again.
+struct SetShapeSheet: View {
+  @Environment(AppModel.self) private var model
+  @Environment(\.dismiss) private var dismiss
+  let set: ApiSet
+  var saved: () async -> Void = {}
+
+  @State private var counts: SlotCapacityMap = [:]
+  @State private var saving = false
+  @State private var error: String?
+
+  private var rows: [SetShape.Row] { SetShape.rows(set) }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          ForEach(rows) { row in
+            Stepper(value: binding(row), in: 0...SetShape.maxPerRole) {
+              HStack {
+                Text(row.label)
+                Spacer()
+                Text("\(counts[row.key] ?? row.defaultCount)")
+                  .monospacedDigit()
+                  .foregroundStyle(.secondary)
+              }
+            }
+            .accessibilityValue("\(counts[row.key] ?? row.defaultCount)")
+          }
+        } footer: {
+          if let error {
+            Text(error).foregroundStyle(.red)
+          } else {
+            Text("Only this set. People already on it stay if you lower a number.")
+          }
+        }
+        if SetShape.stored(counts, rows: rows) != nil {
+          Section {
+            Button("Use team defaults") {
+              withAnimation(.smooth) {
+                counts = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0.defaultCount) })
+              }
+            }
+          }
+        }
+      }
+      .listStyle(.insetGrouped)
+      .navigationTitle("Team shape")
+      .navigationBarTitleDisplayMode(.inline)
+      .sheetChrome(closeDisabled: saving, close: { dismiss() },
+                   action: "Save", busy: saving,
+                   actionDisabled: counts == SetShape.counts(set)) { Task { await save() } }
+    }
+    .presentationDetents([.medium, .large])
+    .onAppear { counts = SetShape.counts(set) }
+  }
+
+  private func binding(_ row: SetShape.Row) -> Binding<Int> {
+    Binding(get: { counts[row.key] ?? row.defaultCount }, set: { counts[row.key] = $0 })
+  }
+
+  private func save() async {
+    saving = true
+    defer { saving = false }
+    error = nil
+    do {
+      try await model.api.updateSetShape(setId: set.id, SetShape.stored(counts, rows: rows))
+      await saved()
+      dismiss()
+    } catch {
+      self.error = model.handle(error)
     }
   }
 }

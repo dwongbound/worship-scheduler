@@ -974,6 +974,19 @@ do {
         renamed.name == "B" && renamed.slackConnected == true && renamed.inEveryChat && renamed.availabilityResponses?.count == 1)
 }
 
+do {
+  let rows = SetShape.rows(rosterSet)
+  check("shape: team's seat roles in order, no MD", rows.map(\.key) == ["KEYS", "VOCALS", "DRUMS", "ACOUSTIC_GUITAR"])
+  let counts = SetShape.counts(rosterSet)
+  check("shape: override over default", counts["VOCALS"] == 2 && counts["KEYS"] == 1)
+  check("shape: summary counts seats and says custom", SetShape.summary(rosterSet) == "5 seats · custom")
+  var back = counts; back["VOCALS"] = 3
+  check("shape: all defaults stores nothing", SetShape.stored(back, rows: rows) == nil)
+  check("shape: a change is stored whole", SetShape.stored(counts, rows: rows) == counts)
+  let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+  check("shape: default sends null", String(decoding: try! enc.encode(SetShapePatch(slotCapacities: nil)), as: UTF8.self) == #"{"slotCapacities":null}"#)
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 
