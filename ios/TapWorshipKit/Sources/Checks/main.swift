@@ -1127,10 +1127,10 @@ do {
         first.quarters.allSatisfy { $0.opacity == 0 } && first.letters.allSatisfy { $0.opacity == 0 })
   check("launch: the ring forms big, in the middle of the word",
         first.markScale > 2 && abs(RotalyArtwork.markCenter.x + first.markDX - (RotalyArtwork.box.x + RotalyArtwork.box.width / 2)) < 1)
-  let ring = LaunchMotion.frame(at: 0.7)
+  let ring = LaunchMotion.frame(at: LaunchMotion.at(0.7))
   check("launch: the amber quarter arrives last",
-        LaunchMotion.frame(at: 0.2).quarters[RotalyArtwork.amberQuarter].opacity == 0
-        && LaunchMotion.frame(at: 0.2).quarters[0].opacity > 0
+        LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[RotalyArtwork.amberQuarter].opacity == 0
+        && LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[0].opacity > 0
         && ring.quarters.allSatisfy { $0.opacity == 1 && abs($0.dx) < 0.001 && abs($0.dy) < 0.001 })
   check("launch: no letter shows before the ring starts to roll aside",
         ring.letters.allSatisfy { $0.opacity == 0 })
@@ -1141,6 +1141,24 @@ do {
         && end.markDX == 0 && end.markDY == 0 && end.markScale == 1
         && end.markDegrees.truncatingRemainder(dividingBy: 360) == 0)
   check("launch: it has settled a little before it leaves", LaunchMotion.frame(at: LaunchMotion.duration - 0.2) == end)
+  check("launch: an empty page for the lead, then the pieces",
+        LaunchMotion.frame(at: LaunchMotion.lead - 0.01).quarters.allSatisfy { $0.opacity == 0 }
+        && LaunchMotion.frame(at: LaunchMotion.lead + 0.2).quarters[0].opacity > 0)
+  check("launch: 0.3 s lead, then 2.3 s of motion; the glide slowed to match",
+        abs(LaunchMotion.lead - 0.3) < 1e-9 && abs(LaunchMotion.duration - 2.6) < 1e-9
+        && abs(LaunchMotion.glide - 0.5 * 2.3 / 1.7) < 1e-9)
+  let beats = LaunchMotion.haptics(glidesToSignIn: false)
+  let taps = beats.filter { $0.duration == 0 }
+  check("launch haptics: four landing taps, amber last and firmest, then the settle",
+        taps.count == 5 && taps[3].intensity > taps[0].intensity
+        && abs(taps[3].time - LaunchMotion.at(0.05 + 0.24 + 0.38)) < 1e-9
+        && abs(taps[4].time - LaunchMotion.at(1.07)) < 1e-9)
+  check("launch haptics: one soft rumble over the roll, all inside the animation",
+        beats.filter { $0.duration > 0 }.count == 1
+        && beats.allSatisfy { $0.time > LaunchMotion.lead && $0.time + $0.duration <= LaunchMotion.duration && $0.intensity <= 0.6 })
+  check("launch haptics: a light tap as the word lands on sign-in, only when it glides there",
+        LaunchMotion.haptics(glidesToSignIn: true).count == beats.count + 1
+        && LaunchMotion.haptics(glidesToSignIn: true).last!.time == LaunchMotion.duration + LaunchMotion.glide)
   check("launch: leaving runs 0 to 1 and stops there",
         LaunchMotion.leaving(0, over: 0.5) == 0 && LaunchMotion.leaving(0.5, over: 0.5) == 1
         && LaunchMotion.leaving(9, over: 0.5) == 1 && LaunchMotion.leaving(-1, over: 0.5) == 0)
