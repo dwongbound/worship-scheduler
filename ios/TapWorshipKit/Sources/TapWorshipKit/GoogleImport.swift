@@ -24,6 +24,31 @@ public enum GoogleImport {
     }
   }
 
+  /// The hours of the day an import reads. nil = all day (Dylan 2026-12-22:
+  /// "select hours"). The server cuts every busy window to these, so an
+  /// all-day event becomes exactly this window.
+  public struct Hours: Codable, Hashable, Sendable {
+    public var fromMinute: Int
+    public var toMinute: Int
+    public init(fromMinute: Int, toMinute: Int) {
+      self.fromMinute = fromMinute; self.toMinute = toMinute
+    }
+    /// A window the server will take: inside the day and not empty.
+    public var isValid: Bool { fromMinute >= 0 && toMinute <= Availability.fullDay && fromMinute < toMinute }
+  }
+
+  /// A preview's windows as the week grid's own entries, so the preview draws
+  /// in the page's Google colour. Dates are midnight on `calendar`, the way
+  /// the API's rows arrive.
+  public static func previewEntries(_ windows: [Window], calendar: Foundation.Calendar) -> [ApiUnavailability] {
+    windows.enumerated().compactMap { i, w in
+      guard let day = SetCalendar.date(ymd: w.ymd, calendar: calendar) else { return nil }
+      return ApiUnavailability(
+        id: "preview-\(i)", type: .specific, startMinute: w.startMinute, endMinute: w.endMinute,
+        startDate: day, fromGoogle: true)
+    }
+  }
+
   /// What a read answers: the data, or "send them to Google first".
   public enum Answer<T: Sendable>: Sendable {
     case ok(T)
@@ -67,20 +92,31 @@ extension APIClient {
     return .ok(body.calendars ?? [])
   }
 
-  public func importPreview(requestId: String, calendarIds: [String]) async throws -> GoogleImport.Answer<[GoogleImport.Window]> {
+  public func importPreview(
+    requestId: String, calendarIds: [String], hours: GoogleImport.Hours? = nil
+  ) async throws -> GoogleImport.Answer<[GoogleImport.Window]> {
+    var items = ["requestId": requestId, "calendarIds": calendarIds.joined(separator: ",")]
+    if let hours {
+      items["fromMinute"] = String(hours.fromMinute)
+      items["toMinute"] = String(hours.toMinute)
+    }
     let body: PreviewBody = try await send(
-      "GET", "/api/google-calendar/import/preview?" + GoogleImport.query([
-        "requestId": requestId, "calendarIds": calendarIds.joined(separator: ","),
-      ]))
+      "GET", "/api/google-calendar/import/preview?" + GoogleImport.query(items))
     if body.needsConsent == true { return .needsConsent }
     return .ok(body.windows ?? [])
   }
 
   /// Writes the blocks; answers how many.
-  public func runImport(requestId: String, calendarIds: [String]) async throws -> GoogleImport.Answer<Int> {
-    struct Body: Encodable { let requestId: String; let calendarIds: [String] }
+  public func runImport(
+    requestId: String, calendarIds: [String], hours: GoogleImport.Hours? = nil
+  ) async throws -> GoogleImport.Answer<Int> {
+    struct Body: Encodable {
+      let requestId: String; let calendarIds: [String]; let fromMinute: Int?; let toMinute: Int?
+    }
     let body: ImportBody = try await send(
-      "POST", "/api/google-calendar/import", body: Body(requestId: requestId, calendarIds: calendarIds))
+      "POST", "/api/google-calendar/import",
+      body: Body(requestId: requestId, calendarIds: calendarIds,
+                 fromMinute: hours?.fromMinute, toMinute: hours?.toMinute))
     if body.needsConsent == true { return .needsConsent }
     return .ok(body.blocks ?? 0)
   }

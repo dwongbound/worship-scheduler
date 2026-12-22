@@ -6,6 +6,7 @@
 // what the preview shows is what the import writes, not an estimate of it.
 import { NextRequest, NextResponse } from "next/server";
 import { previewImport } from "@/lib/googleAvailability";
+import { parseImportHours } from "@/lib/googleBusy";
 import { guardImport, parseCalendarIds } from "../guard";
 
 export async function GET(req: NextRequest) {
@@ -16,7 +17,9 @@ export async function GET(req: NextRequest) {
   const result = await previewImport(
     guard.userId,
     guard.requestId,
-    parseCalendarIds(params.get("calendarIds"))
+    parseCalendarIds(params.get("calendarIds")),
+    // Optional hours of the day (the app's import sheet); absent = all day.
+    parseImportHours(params.get("fromMinute"), params.get("toMinute"))
   );
   if (result.ok) return NextResponse.json({ windows: result.windows });
   if (result.needsConsent) return NextResponse.json({ needsConsent: true });

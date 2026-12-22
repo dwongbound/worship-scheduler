@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { importAuthorizeUrl, runImportFor } from "@/lib/googleAvailability";
+import { parseImportHours } from "@/lib/googleBusy";
 import { guardImport } from "./guard";
 
 export async function GET(req: NextRequest) {
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     requestId?: string;
     calendarIds?: unknown;
+    fromMinute?: unknown;
+    toMinute?: unknown;
   };
   const guard = await guardImport(body.requestId ?? null);
   if (!guard.ok) return guard.response;
@@ -38,7 +41,9 @@ export async function POST(req: NextRequest) {
   const calendarIds = Array.isArray(body.calendarIds)
     ? body.calendarIds.filter((id): id is string => typeof id === "string" && !!id)
     : [];
-  const result = await runImportFor(guard.userId, guard.requestId, calendarIds);
+  // Optional hours of the day, the same parse the preview uses; absent = all day.
+  const hours = parseImportHours(body.fromMinute, body.toMinute);
+  const result = await runImportFor(guard.userId, guard.requestId, calendarIds, hours);
   if (result.ok) return NextResponse.json({ blocks: result.blocks });
   if (result.needsConsent) return NextResponse.json({ needsConsent: true });
   console.error(`[gimport] import — ${result.error}`);

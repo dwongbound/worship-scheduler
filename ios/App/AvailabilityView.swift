@@ -37,10 +37,9 @@ struct AvailabilityView: View {
 
   private var calendar: Calendar { AppConfig.appCalendar }
   /// An import writes its blocks against a request, so it needs one open.
-  /// The newest active one; none = no Google option in the menu.
-  private var importRequest: ApiAvailabilityRequest? {
-    Availability.activeRequests(data.requests).first
-  }
+  /// The form the import starts on: the one on screen. None = no Google
+  /// option in the menu.
+  private var importRequest: ApiAvailabilityRequest? { currentRequest }
   private var today: String { SetCalendar.ymd(Date(), calendar: calendar) }
 
   var body: some View {
@@ -66,7 +65,9 @@ struct AvailabilityView: View {
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
         .sheet(item: $importingFrom) { request in Group {
-          GoogleImportView(request: request) { await load() }
+          GoogleImportView(
+            requests: Availability.activeRequests(data.requests), initial: request
+          ) { await load() }
         }.backdropFocus() }
         .sheet(isPresented: $adding) { Group {
           AddBlockSheet { await write($0) }

@@ -2,29 +2,63 @@ import AuthenticationServices
 import SwiftUI
 import TapWorshipKit
 
-/// Import from Google Calendar, like the web's: pick calendars (nothing
-/// ticked to start; reading someone's diary is a choice), preview what would
-/// be blocked, import. The first time it sends you to Google once to allow
-/// reading; after that it never asks again.
+/// Import from Google Calendar (Dylan 2026-12-22: "import from a fixed range
+/// based on availability form, then select hours then see preview, then
+/// import"). One sheet: which form (its dates are the range, never typed),
+/// which hours of the day, which calendars; then a preview step that shows
+/// ONLY what Google would add, merged busy times with no event names; then
+/// import. The first time it sends you to Google once to allow reading, and
+/// comes back into this sheet.
 struct GoogleImportView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @Environment(\.webAuthenticationSession) private var webAuth
 
-  let request: ApiAvailabilityRequest
+  /// The forms that can be imported into; the picker offers these.
+  let requests: [ApiAvailabilityRequest]
   /// Called after an import, so the page reloads its blocks.
   let imported: () async -> Void
 
   enum Step: Equatable { case loading, consent, pick, failed(String) }
 
+  enum HoursMode: String, CaseIterable, Hashable {
+    case allDay, custom
+    var title: String { self == .allDay ? "All day" : "Custom" }
+  }
+
+  @State private var requestId: String
   @State private var step: Step = .loading
   @State private var calendars: [GoogleImport.Calendar] = []
   @State private var chosen: Set<String> = []
-  @State private var preview: [GoogleImport.Window]?
+  @State private var hoursMode: HoursMode = .allDay
+  // The custom window, as times of day. Default: the week grid's own hours.
+  @State private var from = GoogleImportView.time(WeekView.viewStart)
+  @State private var to = GoogleImportView.time(WeekView.viewEnd)
   @State private var previewing = false
-  @State private var importing = false
+  @State private var preview: [GoogleImport.Window] = []
+  @State private var previewWeek = Date()
+  /// What the blocking overlay says while a Google call runs; nil = none.
+  @State private var working: String?
   @State private var connecting = false
   @State private var done = 0
+
+  init(requests: [ApiAvailabilityRequest], initial: ApiAvailabilityRequest, imported: @escaping () async -> Void) {
+    self.requests = requests
+    self.imported = imported
+    _requestId = State(initialValue: initial.id)
+  }
+
+  private var calendar: Calendar { AppConfig.appCalendar }
+  private var request: ApiAvailabilityRequest {
+    requests.first { $0.id == requestId } ?? requests[0]
+  }
+
+  /// nil = all day, which is what the server does with no hours at all.
+  private var hours: GoogleImport.Hours? {
+    guard hoursMode == .custom else { return nil }
+    return GoogleImport.Hours(fromMinute: minutes(from), toMinute: minutes(to))
+  }
+  private var hoursValid: Bool { hours?.isValid ?? true }
 
   var body: some View {
     NavigationStack {
@@ -59,24 +93,58 @@ struct GoogleImportView: View {
               .buttonStyle(.borderedProminent)
           }
         case .pick:
-          pickList
+          form
         }
       }
       .animation(.easeInOut(duration: 0.3), value: step)
       .navigationTitle("Import from Google")
       .navigationBarTitleDisplayMode(.inline)
       .sheetChrome(
-        closeDisabled: importing, close: { dismiss() },
-        action: step == .pick ? "Import" : nil, busy: importing, actionDisabled: chosen.isEmpty
-      ) { Task { await runImport() } }
-      .interactiveDismissDisabled(importing)
+        closeDisabled: working != nil, close: { dismiss() },
+        action: step == .pick ? "See preview" : nil,
+        actionDisabled: chosen.isEmpty || !hoursValid
+      ) { Task { await loadPreview() } }
+      .navigationDestination(isPresented: $previewing) { previewPage }
+      .working(working)
+      .interactiveDismissDisabled(working != nil)
       .sensoryFeedback(.success, trigger: done)
       .task { await loadCalendars() }
     }
   }
 
-  private var pickList: some View {
+  // MARK: Step 1 — form, hours, calendars
+
+  private var form: some View {
     List { Group {
+      Section("Form") {
+        if requests.count > 1 {
+          Picker("Form", selection: $requestId) {
+            ForEach(requests) { r in Text(r.name ?? "Availability request").tag(r.id) }
+          }
+          .pickerStyle(.menu)
+        } else {
+          Text(request.name ?? "Availability request")
+        }
+        LabeledContent("Dates", value: rangeText(request))
+      }
+
+      Section {
+        PillSegments(HoursMode.allCases, selection: $hoursMode.animation(.easeInOut(duration: 0.25))) { $0.title }
+          .frame(maxWidth: .infinity)
+        if hoursMode == .custom {
+          DatePicker("From", selection: $from, displayedComponents: .hourAndMinute)
+          DatePicker("To", selection: $to, displayedComponents: .hourAndMinute)
+        }
+      } header: {
+        Text("Hours")
+      } footer: {
+        if !hoursValid {
+          Text("The end has to be after the start.").foregroundStyle(.red)
+        } else if hoursMode == .custom {
+          Text("Only busy time inside these hours is imported. An all-day event blocks just these hours.")
+        }
+      }
+
       Section {
         ForEach(calendars) { cal in
           Button {
@@ -108,40 +176,61 @@ struct GoogleImportView: View {
           .textCase(nil)
         }
       }
-
-      if !chosen.isEmpty {
-        Section {
-          if previewing && preview == nil {
-            ForEach(0..<3, id: \.self) { _ in
-              LabeledContent("Tue, Nov 24", value: "9 AM – 5 PM")
-            }
-            .skeleton("Previewing")
-          } else if let preview {
-            if preview.isEmpty {
-              Text("Nothing to block in \(request.name ?? "this window").").foregroundStyle(.secondary)
-            }
-            ForEach(GoogleImport.byDay(preview), id: \.ymd) { day in
-              LabeledContent(dayText(day.ymd), value: day.windows.map(windowText).joined(separator: ", "))
-            }
-          }
-        } header: {
-          Text("Will block")
-        }
-      }
     }
     .listRowBackground(Color.twCard)
     }
     .listStyle(.insetGrouped)
     .twList()
-    .task(id: chosen) { await loadPreview() }
   }
 
-  // MARK: Steps
+  // MARK: Step 2 — preview, then import
+
+  private var previewPage: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 12) {
+        Text(countText)
+          .font(TW.headline)
+        AvailabilityWeekGrid(
+          entries: GoogleImport.previewEntries(preview, calendar: calendar),
+          weekStart: clampedWeek, calendar: calendar, legend: [.google], onDay: { _ in })
+        Text("Only what Google would add is shown: busy times, never what the events are. Importing again for this form replaces its last Google import; blocks you made yourself stay.")
+          .font(TW.footnote)
+          .foregroundStyle(.secondary)
+      }
+      .padding(16)
+    }
+    .background(Color.twPage)
+    .navigationTitle("Preview")
+    .navigationBarTitleDisplayMode(.inline)
+    .sheetChrome(
+      closeDisabled: working != nil, close: { dismiss() },
+      action: "Import", actionDisabled: working != nil
+    ) { Task { await runImport() } }
+  }
+
+  private var countText: String {
+    let n = preview.count
+    if n == 0 { return "Nothing to block in \(rangeText(request))" }
+    return "\(n) busy \(n == 1 ? "time" : "times") in \(rangeText(request))"
+  }
+
+  /// The preview's week, kept inside the form's own dates.
+  private var clampedWeek: Binding<Date> {
+    Binding(
+      get: { previewWeek },
+      set: { new in
+        let first = WeekView.weekStart(request.startDate, calendar: calendar)
+        let last = WeekView.weekStart(request.endDate, calendar: calendar)
+        previewWeek = min(max(new, first), last)
+      })
+  }
+
+  // MARK: Calls
 
   private func loadCalendars() async {
     step = .loading
     do {
-      switch try await model.api.importCalendars(requestId: request.id) {
+      switch try await model.api.importCalendars(requestId: requestId) {
       case .needsConsent: withAnimation { step = .consent }
       case .ok(let list):
         calendars = list.sorted { ($0.primary ? 0 : 1, $0.name) < ($1.primary ? 0 : 1, $1.name) }
@@ -153,17 +242,17 @@ struct GoogleImportView: View {
   }
 
   private func loadPreview() async {
-    guard !chosen.isEmpty else { preview = nil; return }
-    previewing = true
-    defer { previewing = false }
-    // A short pause so ticking three calendars is one read, not three.
-    try? await Task.sleep(for: .milliseconds(350))
-    guard !Task.isCancelled else { return }
+    working = "Reading your calendars…"
+    defer { working = nil }
     do {
-      if case .ok(let windows) = try await model.api.importPreview(requestId: request.id, calendarIds: Array(chosen)) {
-        withAnimation(.easeInOut(duration: 0.3)) { preview = windows }
-      } else {
-        step = .consent
+      switch try await model.api.importPreview(requestId: requestId, calendarIds: Array(chosen), hours: hours) {
+      case .needsConsent: step = .consent
+      case .ok(let windows):
+        preview = windows
+        // Open on the first week with something in it, else the form's first.
+        let start = windows.first.flatMap { SetCalendar.date(ymd: $0.ymd, calendar: calendar) } ?? request.startDate
+        previewWeek = WeekView.weekStart(start, calendar: calendar)
+        previewing = true
       }
     } catch {
       _ = model.handle(error)
@@ -174,7 +263,7 @@ struct GoogleImportView: View {
     connecting = true
     defer { connecting = false }
     do {
-      let url = try await model.api.importAuthorizeURL(requestId: request.id)
+      let url = try await model.api.importAuthorizeURL(requestId: requestId)
       let back = try await webAuth.authenticate(using: url, callbackURLScheme: GoogleImport.returnScheme)
       switch GoogleImport.returnStatus(back) {
       case "connected": await loadCalendars()
@@ -189,30 +278,62 @@ struct GoogleImportView: View {
   }
 
   private func runImport() async {
-    importing = true
-    defer { importing = false }
+    working = "Importing…"
+    defer { working = nil }
     do {
-      switch try await model.api.runImport(requestId: request.id, calendarIds: Array(chosen)) {
-      case .needsConsent: step = .consent
+      switch try await model.api.runImport(requestId: requestId, calendarIds: Array(chosen), hours: hours) {
+      case .needsConsent:
+        previewing = false
+        step = .consent
       case .ok:
         done += 1
         await imported()
         dismiss()
       }
     } catch {
-      if let message = model.handle(error) { step = .failed(message) }
+      _ = model.handle(error)
     }
   }
 
-  private func dayText(_ ymd: String) -> String {
-    guard let date = SetCalendar.date(ymd: ymd, calendar: AppConfig.appCalendar) else { return ymd }
-    var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+  // MARK: Formatting
+
+  private func rangeText(_ r: ApiAvailabilityRequest) -> String {
+    var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
     style.timeZone = AppConfig.appTimeZone
-    return date.formatted(style)
+    return "\(r.startDate.formatted(style)) – \(r.endDate.formatted(style))"
   }
 
-  private func windowText(_ w: GoogleImport.Window) -> String {
-    if w.startMinute == 0 && w.endMinute >= Availability.fullDay { return "All day" }
-    return "\(Availability.timeLabel(w.startMinute)) – \(Availability.timeLabel(w.endMinute))"
+  private func minutes(_ date: Date) -> Int {
+    let c = calendar.dateComponents([.hour, .minute], from: date)
+    return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+  }
+
+  /// Today at `minute` on the app's clock, for the time pickers.
+  private static func time(_ minute: Int) -> Date {
+    let cal = AppConfig.appCalendar
+    return cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+  }
+}
+
+private extension View {
+  /// Blocks the sheet with a worded spinner while a Google call runs.
+  func working(_ text: String?) -> some View {
+    overlay {
+      if let text {
+        ZStack {
+          Color.black.opacity(0.12).ignoresSafeArea()
+          VStack(spacing: 10) {
+            ProgressView()
+            Text(text).font(TW.subheadline)
+          }
+          .padding(.horizontal, 24)
+          .padding(.vertical, 18)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
+      }
+    }
+    .animation(.easeInOut(duration: 0.2), value: text)
   }
 }

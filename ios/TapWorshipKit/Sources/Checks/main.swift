@@ -845,6 +845,20 @@ check("import: preview grouped by day in order", GoogleImport.byDay([
   .init(ymd: "2026-11-24", startMinute: 540, endMinute: 600),
 ]).map { "\($0.ymd):\($0.windows.map(\.startMinute))" } == ["2026-11-24:[540, 900]", "2026-11-25:[600]"])
 
+check("import: hours must be a non-empty window inside the day",
+      GoogleImport.Hours(fromMinute: 1020, toMinute: 1320).isValid
+      && !GoogleImport.Hours(fromMinute: 600, toMinute: 600).isValid
+      && !GoogleImport.Hours(fromMinute: 0, toMinute: 1500).isValid)
+do {
+  var la = Calendar(identifier: .gregorian)
+  la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let entries = GoogleImport.previewEntries([.init(ymd: "2027-01-04", startMinute: 1020, endMinute: 1080)], calendar: la)
+  check("import: preview entries draw as Google blocks on their own day",
+        entries.count == 1 && entries[0].fromGoogle == true
+        && SetCalendar.ymd(entries[0].startDate!, calendar: la) == "2027-01-04"
+        && entries[0].startMinute == 1020)
+}
+
 section("org branding")
 check("brand: classic and unknown keys use the primary icon",
       Branding.alternateIconName(for: "classic") == nil && Branding.alternateIconName(for: nil) == nil

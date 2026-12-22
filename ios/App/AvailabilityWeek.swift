@@ -45,6 +45,8 @@ struct AvailabilityWeekGrid: View {
   let calendar: Calendar
   /// Something small beside the week's dates (the Week | Month switch).
   var accessory: AnyView? = nil
+  /// The key under the grid; nil = worked out from what can appear on it.
+  var legend: [WeekView.Kind]? = nil
   let onDay: (Date) -> Void
 
   private let hourHeight: CGFloat = 22
@@ -135,6 +137,7 @@ struct AvailabilityWeekGrid: View {
   }
 
   private var legendKinds: [WeekView.Kind] {
+    if let legend { return legend }
     let hasGoogle = entries.contains { $0.fromGoogle == true }
     // In the order they win where they overlap.
     return hasGoogle ? WeekView.priority : [.specific, .recurring]
