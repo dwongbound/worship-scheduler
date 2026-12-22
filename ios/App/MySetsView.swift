@@ -109,7 +109,7 @@ struct MySetsView: View {
     default:
       if groups.isEmpty && covers.isEmpty && proposals.isEmpty {
         BrandedEmpty(title: "No upcoming sets", systemImage: "calendar", message: model.session?.user.hasNoOrg == true
-               ? "You're not in an org yet. Join one with its key on tapworship.com."
+               ? "You're not in an org yet. Join one with its key in Account."
                : "When you're scheduled on a set, it shows up here.")
       } else {
         list.loadedContent()

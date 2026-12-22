@@ -1,8 +1,8 @@
 import SwiftUI
 import TapWorshipKit
 
-/// Who's signed in, and the way out. Everything else about an account still
-/// lives on the web's /profile for now — linked rather than half-copied.
+/// Who's signed in (opening Profile), joining another org, the app's look,
+/// and the way out.
 struct AccountView: View {
   @Environment(AppModel.self) private var model
   @State private var confirmSignOut = false

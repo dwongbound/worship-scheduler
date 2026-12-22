@@ -23,6 +23,8 @@ struct TeamView: View {
     TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
   }
 
+  @State private var inviting = false
+
   var body: some View {
     NavigationStack {
       content
@@ -63,6 +65,16 @@ struct TeamView: View {
         }
         .refreshable { await load() }
         .task(id: model.adminOrgID) { await load() }
+        .overlay(alignment: .bottomTrailing) {
+          if phase == .loaded && !model.readOnly {
+            Button { inviting = true } label: { PlusDisc(rotated: false) }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Invite")
+              .padding(.trailing, 20)
+              .padding(.bottom, 104)
+          }
+        }
+        .sheet(isPresented: $inviting) { InviteSheet() }
     }
   }
 

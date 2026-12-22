@@ -63,7 +63,7 @@ struct ChatsView: View {
           VStack(spacing: 12) {
             everyChatCard
             if templates.isEmpty {
-              Text("Weekly set times are made on the web.")
+              Text("No weekly set times yet. Tap + to add one.")
                 .font(TW.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

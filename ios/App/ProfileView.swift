@@ -7,7 +7,6 @@ import TapWorshipKit
 /// text fields save with the Save button.
 struct ProfileView: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.openURL) private var openURL
 
   @State private var profile: ApiProfile?
   @State private var loadError: String?
@@ -19,6 +18,9 @@ struct ProfileView: View {
   @State private var savedTick = 0
 
   @State private var changingPassword = false
+  @State private var slackEditing: ApiProfile.Membership?
+  @State private var slackDraft = ""
+  @State private var slackError: String?
   @State private var askWithdraw = false
 
   private var nameChanged: Bool {
@@ -58,6 +60,41 @@ struct ProfileView: View {
     .task { if profile == nil { await load() } }
     .refreshable { await load() }
     .sensoryFeedback(.success, trigger: savedTick)
+    .alert("Slack member ID", isPresented: Binding(
+      get: { slackEditing != nil },
+      set: { if !$0 { slackEditing = nil } }
+    ), presenting: slackEditing) { org in
+      TextField("U0123ABCDEF", text: $slackDraft)
+        .textInputAutocapitalization(.characters)
+        .autocorrectionDisabled()
+      Button("Save") {
+        let typed = slackDraft.trimmingCharacters(in: .whitespaces)
+        if typed.isEmpty {
+          Task { await saveSlack(org, nil) }
+        } else if let id = SlackLink.cleanId(typed) {
+          Task { await saveSlack(org, id) }
+        } else {
+          slackError = "That doesn't look like a Slack member ID (it starts with U)."
+        }
+      }
+      if org.slackUserId != nil {
+        Button("Unlink", role: .destructive) { Task { await saveSlack(org, nil) } }
+      }
+      Button("Close", role: .cancel) {}
+    } message: { org in
+      Text("Your member ID in \(org.slackTeamName ?? org.orgName)'s Slack.")
+    }
+  }
+
+  private func saveSlack(_ org: ApiProfile.Membership, _ id: String?) async {
+    slackError = nil
+    do {
+      _ = try await model.api.setSlackId(orgId: org.orgId, id)
+      savedTick += 1
+      await load()
+    } catch {
+      slackError = model.handle(error)
+    }
   }
 
   private func form(_ me: ApiProfile) -> some View {
@@ -162,14 +199,30 @@ struct ProfileView: View {
         EmptyView()
       }
 
-      Section {
-        Button {
-          openURL(AppConfig.baseURL.appending(path: "profile"))
-        } label: {
-          Label("Slack and more on the web", systemImage: "safari")
+      let slackOrgs = SlackLink.orgs(me)
+      if !slackOrgs.isEmpty {
+        Section {
+          ForEach(slackOrgs, id: \.orgId) { org in
+            Button {
+              slackEditing = org
+              slackDraft = org.slackUserId ?? ""
+            } label: {
+              HStack {
+                Text(slackOrgs.count > 1 ? org.orgName : (org.slackTeamName ?? org.orgName))
+                  .foregroundStyle(.primary)
+                Spacer()
+                Text(org.slackUserId == nil ? "Not linked" : "Linked")
+                  .foregroundStyle(org.slackUserId == nil ? Color.secondary : Color.green)
+              }
+            }
+            .disabled(model.readOnly)
+          }
+        } header: {
+          Text("Slack")
+        } footer: {
+          Text(slackError ?? "Links you to the team's DMs and group chats. In Slack: your profile › ⋯ › Copy member ID.")
+            .foregroundStyle(slackError == nil ? Color.secondary : Color.red)
         }
-      } footer: {
-        EmptyView()
       }
     }
 .listRowBackground(Color.twCard)

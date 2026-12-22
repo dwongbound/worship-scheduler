@@ -8,6 +8,11 @@ public struct ApiProfile: Codable, Hashable, Sendable {
     public let orgId: String
     public let orgName: String
     public let isAdmin: Bool
+    /// My Slack member id in this org; nil = not linked.
+    public var slackUserId: String?
+    /// The org has installed the Slack bot. Absent from an older server.
+    public let orgSlackConnected: Bool?
+    public let slackTeamName: String?
   }
   public struct Team: Codable, Hashable, Identifiable, Sendable {
     public let id: String
@@ -160,5 +165,33 @@ extension APIClient {
   public func renameMember(_ userId: String, name: String, orgId: String) async throws {
     struct Body: Encodable { let name: String }
     let _: Ignored = try await send("PATCH", "/api/admin/users/\(userId)", body: Body(name: name), orgId: orgId)
+  }
+}
+
+public struct SlackLinkResult: Decodable, Sendable {
+  public let slackUserId: String?
+}
+
+public enum SlackLink {
+  /// The orgs where linking Slack means anything: the bot is installed.
+  public static func orgs(_ profile: ApiProfile) -> [ApiProfile.Membership] {
+    profile.memberships.filter { $0.orgSlackConnected == true }
+  }
+
+  /// A member id as Slack shows it ("U0123ABCDEF"): trimmed, upper-cased;
+  /// nil for anything that can't be one.
+  public static func cleanId(_ raw: String) -> String? {
+    let id = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    guard id.count >= 8, id.count <= 20, let first = id.first, "UW".contains(first),
+          id.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+    return id
+  }
+}
+
+extension APIClient {
+  /// Link (or with nil, unlink) my Slack member id in one org.
+  public func setSlackId(orgId: String, _ slackUserId: String?) async throws -> SlackLinkResult {
+    struct Body: Encodable { let slackUserId: String? }
+    return try await send("PUT", "/api/memberships/\(orgId)/slack", body: Body(slackUserId: slackUserId))
   }
 }

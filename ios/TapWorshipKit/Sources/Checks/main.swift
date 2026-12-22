@@ -954,6 +954,11 @@ do {
   check("requests: progress counts completed only", AvailabilityRequests.progress(all, users: [a, b, c]) == (1, 2))
 }
 
+check("slack id: cleaned", SlackLink.cleanId(" u0123abcdef ") == "U0123ABCDEF")
+check("slack id: junk refused", SlackLink.cleanId("@dylan") == nil && SlackLink.cleanId("U12") == nil)
+
+check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly at tapworship.com with the key abc")
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

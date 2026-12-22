@@ -149,3 +149,30 @@ public enum OrgFilter {
     return remembered
   }
 }
+
+// MARK: - Join key (Org settings › General on the web)
+
+public struct ApiOrgKey: Decodable, Sendable {
+  public let name: String
+  public let joinKey: String
+}
+
+public enum JoinKey {
+  /// What Share sends: who it's for, where to go, and the key.
+  public static func invite(orgName: String, key: String, appName: String, site: URL) -> String {
+    "Join \(orgName) on \(appName) at \(site.host ?? site.absoluteString) with the key \(key)"
+  }
+}
+
+extension APIClient {
+  /// The org's join key. Org admins only.
+  public func orgKey(orgId: String) async throws -> ApiOrgKey {
+    try await send("GET", "/api/orgs/\(orgId)")
+  }
+
+  /// A fresh random key; the old one stops working at once.
+  public func rotateJoinKey(orgId: String) async throws -> ApiOrgKey {
+    struct Body: Encodable { let rotateKey = true }
+    return try await send("PATCH", "/api/orgs/\(orgId)", body: Body())
+  }
+}
