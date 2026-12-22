@@ -431,6 +431,13 @@ model User {
   // Personal access keys this person made on /profile (see AccessKey).
   accessKeys      AccessKey[]
   templateChats   SetTemplateChatMember[]
+  pushDevices     PushDevice[]
+
+  // Which iPhone push notifications this person wants, by NotificationType
+  // (lib/notificationPrefs.ts). Only the kinds they've switched are stored;
+  // anything unrecorded is ON. Separate from the org's own switches, which
+  // still win: an org that turns a kind off turns it off for push too.
+  pushPrefs Json?
 
   // Daily Slack summary of what needs this person's attention (lib/digest.ts).
   // Opt-out only: the send time is fixed at DIGEST_SEND_MINUTE, so on/off is
@@ -1127,4 +1134,26 @@ model AccessKey {
 
   @@index([userId])
   @@map("access_keys")
+}
+
+// One iPhone that can receive push notifications for one person
+// (lib/push). Registered by the app after sign-in, removed on sign-out, and
+// dropped by the sender when Apple says the token is dead. A token belongs to
+// one install, so signing in as someone else on that phone moves the row.
+model PushDevice {
+  id     String @id @default(cuid())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  /// APNs device token, hex.
+  token       String   @unique
+  /// "sandbox" (a build from Xcode) or "production" (TestFlight / App Store):
+  /// Apple answers each on its own host.
+  environment String   @default("production")
+  bundleId    String
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_devices")
 }

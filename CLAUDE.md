@@ -906,6 +906,17 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
 - `mobileToken.ts` — the iOS app's bearer token: `parseBearer`,
   `mintMobileToken`/`readMobileToken` (NextAuth `encode`/`decode`, same secret,
   claims and 30-day life as a web session — no token table). ✅tested
+- `push/` — iPhone push notifications. `orgMessagingContext` now hands every
+  personal-DM notifier a `DmSender` (`orgIntegration.ts dmSender`) that posts
+  the chat DM (if the person is linked) AND pushes to their phones
+  (`push/index.ts pushToUser`), so the DM notifiers no longer filter on
+  `slackUserId` — a person with no Slack still gets the push. The push is the
+  DM's own text taken apart (`push/message.ts pushFromChatText`: bold lead →
+  title, first link → the `path` a tap opens). `push/apns.ts` is the HTTP/2
+  sender (token auth, `APNS_*` env; unset = dry run, never throws, a dead
+  token is deleted). Org switches still gate; `User.pushPrefs` is the person's
+  own layer (`/api/me/push-prefs`). Devices: `PushDevice`, registered at
+  `/api/mobile/push`. The daily digest is not pushed. ✅tested
 - `api.ts` — `fetchJsonArray<T>` client helper.
 - `theme.ts` — light/dark/**system** source of truth (mirror in layout script).
 - `prisma.ts` — singleton client from generated output.

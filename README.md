@@ -161,6 +161,8 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `GOOGLE_CLIENT_ID` / `_SECRET` | optional² | optional² | optional² (also offers Google Calendar⁷) |
 | `GOOGLE_IOS_CLIENT_ID` | optional⁸ | optional⁸ | set to offer Google sign-in in the iOS app⁸ |
 | `APPLE_BUNDLE_ID` | optional⁸ | optional⁸ | the iOS app's bundle id, to offer Sign in with Apple⁸ |
+| `APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_PRIVATE_KEY` | optional⁹ | optional⁹ | set to send iPhone push notifications⁹ |
+| `APNS_BUNDLE_ID` | optional⁹ | optional⁹ | defaults to `com.tapworship.app`⁹ |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | only if not `<NEXTAUTH_URL>/api/google-calendar/callback`⁷ | unset | unset |
 | `GOOGLE_CALENDAR_WEBHOOK_URL` | your HTTPS tunnel's `…/api/google-calendar/webhook`⁷ | unset | unset |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
@@ -221,6 +223,19 @@ iOS, with the app's bundle id; a different client from the web's
 `APPLE_BUNDLE_ID` is the app's bundle id, with Sign in with Apple ticked on it
 in the Apple Developer portal. Comma-separate several (a debug and a release
 build). Unset = that button's requests are refused with a 503.
+
+⁹ **iPhone push notifications** (`lib/push`). Every personal bot DM (cover,
+swap, roster, availability request, approval) is also pushed to the person's
+iPhone, even in an org with no Slack, under the same Org settings →
+Notifications switches plus the person's own switches in the app (Account →
+Notifications, `User.pushPrefs`). The app registers its device token at
+`POST /api/mobile/push` (`push_devices` table). Sending needs an APNs auth
+key from the Apple Developer account (Keys → Apple Push Notifications
+service; one team key serves every app): its Key ID, the Team ID, and the
+`.p8` file's contents as `APNS_PRIVATE_KEY` (newlines may be written `\n`).
+Unset = nothing is pushed; registration still works. Sandbox tokens (Xcode
+builds) and production tokens (TestFlight / App Store) go to Apple's matching
+hosts automatically. The daily summary is not pushed.
 
 ### Deploying (Vercel + Neon, free tier)
 

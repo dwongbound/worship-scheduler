@@ -412,7 +412,8 @@ export async function notifySwapRequested(assignmentId: string): Promise<void> {
     where: {
       orgId: assignment.set.orgId,
       userId: { not: assignment.userId },
-      slackUserId: { not: null },
+      // No Slack needed: the sender skips the chat for anyone unlinked and
+      // still reaches their iPhone (lib/push).
       user: playsRole,
     },
     select: {
@@ -495,7 +496,7 @@ export async function notifySwapTaken(
     where: { userId_orgId: { userId: previousOwnerId, orgId: assignment.set.orgId } },
     select: DM_FIELDS,
   });
-  if (!owner?.slackUserId) return;
+  if (!owner) return;
 
   // "Pending approval" is the honest state: the take moved the seat, but an
   // admin can still reject it and hand the slot straight back to this person.
@@ -537,7 +538,7 @@ export async function notifyCoverDeclined(
     },
     select: DM_FIELDS,
   });
-  if (!owner?.slackUserId) return;
+  if (!owner) return;
 
   const fmt = dm.messaging.fmt;
   // The note hangs off the end as a quote, exactly the way the cover REQUEST
@@ -602,7 +603,7 @@ async function loadProposalSlack(proposalId: string, type: NotificationType) {
   });
   // The membership row (not just the Slack id) so DMs can use the cached channel.
   const memberFor = (userId: string) =>
-    memberships.find((m) => m.userId === userId && m.slackUserId) ?? null;
+    memberships.find((m) => m.userId === userId) ?? null;
   return { p, messaging: dm.messaging, memberFor };
 }
 
@@ -711,7 +712,6 @@ export async function notifyAvailabilityRequest(request: {
   const members = await prisma.orgMembership.findMany({
     where: {
       orgId: request.orgId,
-      slackUserId: { not: null },
       // Exactly who the app puts on the hook for this request — an ACTIVE
       // membership on a targeted team, no roles needed (lib/availabilityTargets).
       // Shared with targetsUser so the DM can't nag someone the Availabilities
@@ -768,7 +768,7 @@ export async function notifyAdminsPendingApproval(
   if (!dm) return;
 
   const admins = await prisma.orgMembership.findMany({
-    where: { orgId, isAdmin: true, slackUserId: { not: null } },
+    where: { orgId, isAdmin: true },
     select: DM_FIELDS,
   });
   if (admins.length === 0) return;
@@ -849,7 +849,7 @@ export async function notifyAssignmentsAdded(
 
     // One query for every recipient's DM details, rather than one per person.
     const members = await prisma.orgMembership.findMany({
-      where: { orgId, userId: { in: [...byUser.keys()] }, slackUserId: { not: null } },
+      where: { orgId, userId: { in: [...byUser.keys()] } },
       select: { ...DM_FIELDS, userId: true },
     });
 
@@ -984,7 +984,7 @@ export async function notifyRosterChanges(
     if (!dm) return;
 
     const members = await prisma.orgMembership.findMany({
-      where: { orgId, userId: { in: [...byUser.keys()] }, slackUserId: { not: null } },
+      where: { orgId, userId: { in: [...byUser.keys()] } },
       select: { ...DM_FIELDS, userId: true },
     });
     const mySetsUrl = appUrl(MY_SETS_PATH);
