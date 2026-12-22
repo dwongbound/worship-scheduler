@@ -29,6 +29,8 @@ struct ChatsView: View {
   /// main: a server that does sends `chatMemberIds` on every row.
   private var perSetChatsLive: Bool { templates.contains { $0.chatMemberIds != nil } }
   @State private var phase: Phase = .loading
+  /// The org the content on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
   @State private var error: String?
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
@@ -77,6 +79,7 @@ struct ChatsView: View {
     }
     .adminHeaderInset()
     .background(Color.twPage)
+    .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
     .task(id: model.adminOrgID) { await load() }
     .sheet(item: $editing) { target in
       TemplateEditor(
@@ -140,6 +143,9 @@ struct ChatsView: View {
       async let times = model.api.templates(orgId: orgId)
       async let catalog = model.api.teams(orgId: orgId)
       let (freshUsers, freshTemplates, freshTeams) = try await (people, times, catalog)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      loadedFor = orgId
       withAnimation(.smooth) {
         users = freshUsers
         templates = freshTemplates

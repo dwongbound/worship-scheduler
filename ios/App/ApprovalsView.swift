@@ -12,6 +12,8 @@ struct ApprovalsView: View {
 
   @State private var items: [ApiApproval] = []
   @State private var phase: Phase = .loading
+  /// The org the content on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
   @State private var busy: Set<String> = []
   @State private var confirmReject: ApiApproval?
   @State private var actionError: String?
@@ -38,6 +40,7 @@ struct ApprovalsView: View {
           .pausesTabSwipe()
         }
         .refreshable { await load() }
+        .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
         .task(id: model.adminOrgID) { await load() }
         .confirmationDialog(
           "Reject this handoff?",
@@ -125,6 +128,9 @@ struct ApprovalsView: View {
     }
     do {
       let fresh = try await model.api.approvals(orgId: orgId)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      loadedFor = orgId
       withAnimation(.smooth) { items = fresh.sorted { $0.firstDate < $1.firstDate } }
       model.pendingApprovals = fresh.count
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }

@@ -26,6 +26,8 @@ struct TeamView: View {
   }
 
   @State private var inviting = false
+  /// The org the list on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
 
   var body: some View {
     NavigationStack {
@@ -89,6 +91,7 @@ struct TeamView: View {
           }
         }
         .refreshable { await load() }
+        .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
         .task(id: model.adminOrgID) { await load() }
         .overlay(alignment: .bottomTrailing) {
           if phase == .loaded && !model.readOnly {
@@ -164,6 +167,9 @@ struct TeamView: View {
       async let people = model.api.adminUsers(orgId: orgId)
       async let catalog = model.api.teams(orgId: orgId)
       let (freshUsers, freshTeams) = try await (people, catalog)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, orgId == model.adminOrgID ?? orgId else { return }
+      loadedFor = orgId
       withAnimation(.smooth) {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         teams = freshTeams
