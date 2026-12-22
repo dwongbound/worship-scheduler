@@ -1186,6 +1186,18 @@ do {
         && OrgSwitch.accepts(answerFor: "a", chosen: nil))
 }
 
+do {
+  // The on-phone stuck log: newest last, capped, round-trips, no surprises.
+  let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+  var log: [Hiccups.Entry] = []
+  for i in 0..<25 { log = Hiccups.adding(.init(at: t0.addingTimeInterval(Double(i)), what: "Requests load", detail: "#\(i)"), to: log) }
+  check("hiccups: keeps only the latest 20", log.count == Hiccups.limit && log.first?.detail == "#5" && log.last?.detail == "#24")
+  check("hiccups: survive a save and reload", Hiccups.decode(Hiccups.encode(log)) == log && Hiccups.decode(nil).isEmpty && Hiccups.decode(Data("junk".utf8)).isEmpty)
+  check("hiccups: one plain line each for Copy",
+        Hiccups.text([.init(at: t0, what: "Tab swipe", detail: "held over 2 s")], timeZone: TimeZone(identifier: "UTC")!) == "2027-01-15 08:00:00 · Tab swipe · held over 2 s")
+  check("hiccups: durations read plainly", Hiccups.seconds(10) == "10 s" && Hiccups.seconds(65.4) == "1 min 5 s")
+}
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90

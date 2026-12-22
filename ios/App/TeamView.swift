@@ -92,7 +92,7 @@ struct TeamView: View {
         }
         .refreshable { await load() }
         .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
-        .task(id: model.adminOrgID) { await load() }
+        .task(id: model.adminOrgID) { await HiccupLog.watch("Team") { await load() } }
         .overlay(alignment: .bottomTrailing) {
           if phase == .loaded && !model.readOnly {
             Button { inviting = true } label: { PlusDisc(rotated: false) }

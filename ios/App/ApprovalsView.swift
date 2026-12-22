@@ -34,7 +34,7 @@ struct ApprovalsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
-        .task(id: model.adminOrgID) { await load() }
+        .task(id: model.adminOrgID) { await HiccupLog.watch("Approvals") { await load() } }
         .confirmationDialog(
           "Reject this handoff?",
           isPresented: Binding(get: { confirmReject != nil }, set: { if !$0 { confirmReject = nil } }),

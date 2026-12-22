@@ -262,6 +262,15 @@ struct MainTabView: View {
           }
         }
     )
+    // Touches are off while `swiping`; if it ever outlives a swipe, the page
+    // looks frozen. Note it (Hiccups) and give the touches back.
+    .task(id: swiping) {
+      guard swiping else { return }
+      try? await Task.sleep(for: .seconds(Hiccups.stuckSwipe))
+      guard !Task.isCancelled, swiping else { return }
+      HiccupLog.record("Tab swipe", pull == 0 ? "touches still off \(Hiccups.seconds(Hiccups.stuckSwipe)) after letting go" : "held over \(Hiccups.seconds(Hiccups.stuckSwipe))")
+      if pull == 0 { swiping = false }
+    }
     .onChange(of: pull) { _, now in
       if now != 0 {
         if !swiping { swiping = true }

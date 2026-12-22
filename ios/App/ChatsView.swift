@@ -80,7 +80,7 @@ struct ChatsView: View {
     .adminHeaderInset()
     .background(Color.twPage)
     .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
-    .task(id: model.adminOrgID) { await load() }
+    .task(id: model.adminOrgID) { await HiccupLog.watch("Sets") { await load() } }
     .sheet(item: $editing) { target in
       TemplateEditor(
         template: { if case .edit(let t) = target { t } else { nil } }(),

@@ -63,7 +63,7 @@ struct RequestsView: View {
     .adminHeaderInset()
     .background(Color.twPage)
     .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
-    .task(id: model.adminOrgID) { await load() }
+    .task(id: model.adminOrgID) { await HiccupLog.watch("Requests") { await load() } }
     .sheet(isPresented: $creating) {
       NewRequestSheet(teams: teams) { await load() }
     }
