@@ -7,6 +7,7 @@ struct AccountView: View {
   @Environment(AppModel.self) private var model
   @State private var confirmSignOut = false
   @State private var deleting = false
+  @State private var touring = false
   @State private var joining = false
   @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
   @State private var joinedName: String?
@@ -79,6 +80,13 @@ struct AccountView: View {
           } label: {
             Label("Preferences", systemImage: "slider.horizontal.3")
           }
+          // The optional tour (GuidedTourView): only ever opened from here.
+          Button {
+            withoutSystemSlide { touring = true }
+          } label: {
+            Label("Take a tour", systemImage: "sparkles")
+              .foregroundStyle(Color.primary)
+          }
         }
 
         // Plain List rows: a List row is already at least 44pt, so an extra
@@ -103,6 +111,7 @@ struct AccountView: View {
       .listStyle(.insetGrouped)
       .twList()
       .pageHeader("Settings") { EmptyView() }
+      .guidedTour(isPresented: $touring, isAdmin: model.isAdminAnywhere)
       .sheet(isPresented: $deleting) { Group {
         DeleteAccountView()
       }.backdropFocus() }

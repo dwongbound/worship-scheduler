@@ -1,4 +1,5 @@
 import SwiftUI
+import TapWorshipKit
 
 @main
 struct TapWorshipApp: App {
@@ -43,7 +44,7 @@ struct RootView: View {
         if splash {
           if rotalyLaunch {
             // Leaves by itself, then says so.
-            RotalyLaunchView { splash = false }
+            RotalyLaunchView { splash = false; model.launchSettled = true }
           } else {
             SplashView().transition(.opacity)
           }
@@ -56,6 +57,7 @@ struct RootView: View {
         guard !rotalyLaunch else { return }
         try? await Task.sleep(for: .milliseconds(1100))
         withAnimation(.smooth(duration: 0.4)) { splash = false }
+        model.launchSettled = true
       }
       // Push: on launch and on every sign-in, re-register a phone that's
       // already allowed (asking is MainTabView's, once).
@@ -128,6 +130,10 @@ struct MainTabView: View {
   /// its top edge drops.
   @State private var slimBarHeight: CGFloat = 0
   @State private var askingForPush = false
+  /// The guided tour, opened by itself the first time (Tour.firstRun).
+  @State private var touring = false
+  /// This launch came from a notification or a link: no tour over it.
+  @State private var arrivedViaLink = false
 
   var body: some View {
     // Our own glass tab bar at the bottom (see AppTabBar for why).
@@ -272,18 +278,25 @@ struct MainTabView: View {
       await model.refreshAdminOrgs()
       await model.refreshBadges()
     }
-    // The one-time "turn on notifications" ask, a moment after the first
-    // signed-in screen settles — never at launch, never twice.
-    .task {
-      guard !model.readOnly, !UserDefaults.standard.bool(forKey: PushCenter.askedKey),
-            await PushCenter.shared.status() == .notDetermined else { return }
-      try? await Task.sleep(for: .seconds(2))
-      askingForPush = true
+    // First the tour (once, for someone new), then the one-time "turn on
+    // notifications" ask, a moment after the first signed-in screen settles
+    // — never at launch, never twice, never over the tour.
+    .task(id: model.launchSettled) {
+      guard model.launchSettled else { return }
+      try? await Task.sleep(for: .seconds(0.8))
+      guard !Task.isCancelled, !openTourIfNew() else { return }
+      await askForPushIfNeeded()
+    }
+    // The tour this screen opened has closed: now the notifications ask.
+    .onChange(of: touring) { _, open in
+      if !open { Task { await askForPushIfNeeded() } }
     }
     .sheet(isPresented: $askingForPush) { PushPromptSheet().backdropFocus() }
+    .guidedTour(isPresented: $touring, isAdmin: model.isAdminAnywhere)
     // A tapped notification: go to its tab (Calendar opens a set itself).
     .onChange(of: model.pendingDestination, initial: true) { _, destination in
       guard let destination else { return }
+      arrivedViaLink = true
       model.pendingDestination = nil
       switch destination {
       case .set(let id): selection = .calendar; model.openSetID = id
@@ -310,6 +323,41 @@ struct MainTabView: View {
     // (things done on the website correct it the next time the app opens).
     .onChange(of: model.appBadge) { _, count in
       PushCenter.shared.setIconBadge(count)
+    }
+  }
+
+  /// The one-time "turn on notifications" ask.
+  private func askForPushIfNeeded() async {
+    guard !model.readOnly, !UserDefaults.standard.bool(forKey: PushCenter.askedKey),
+          await PushCenter.shared.status() == .notDetermined else { return }
+    try? await Task.sleep(for: .seconds(2))
+    guard !Task.isCancelled, !touring else { return }
+    askingForPush = true
+  }
+
+  /// Opens the tour over the Calendar if this is someone's first time
+  /// (Tour.firstRun), remembering it either way. True when it opened.
+  private func openTourIfNew() -> Bool {
+    guard let user = model.session?.user else { return false }
+    let defaults = UserDefaults.standard
+    let key = Tour.seenKey(userID: user.id)
+    switch Tour.firstRun(
+      seen: defaults.bool(forKey: key),
+      signedInBeforeTour: defaults.string(forKey: Tour.updatedUserKey) == user.id,
+      hasOrg: !user.hasNoOrg,
+      openedFromLink: arrivedViaLink,
+      somethingShowing: model.backdropFocused || model.openSetID != nil || askingForPush
+    ) {
+    case .open:
+      defaults.set(true, forKey: key)
+      selection = .calendar
+      withoutSystemSlide { touring = true }
+      return true
+    case .markSeen:
+      defaults.set(true, forKey: key)
+      return false
+    case .notNow, .done:
+      return false
     }
   }
 

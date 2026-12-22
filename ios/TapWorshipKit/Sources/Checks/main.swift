@@ -1154,6 +1154,42 @@ check("spinner: a quarter turn a beat, resting at the end of each",
 check("spinner: with Reduce Motion the highlight goes round clockwise from the amber quarter",
       (0..<5).map { SpinnerMotion.litQuarter(at: Double($0) * SpinnerMotion.beat + 0.01) } == [1, 3, 2, 0, 1])
 
+section("guided tour")
+check("tour: members get five steps, admins seven, same order",
+      Tour.steps(isAdmin: false).count == 5 && Tour.steps(isAdmin: true).count == 7
+      && Array(Tour.steps(isAdmin: true).prefix(5)) == Tour.steps(isAdmin: false)
+      && Tour.steps(isAdmin: false).map(\.spot) == [.day, .confirm, .cover, .addMenu, .submit]
+      && Tour.steps(isAdmin: true).suffix(2).map(\.spot) == [.approve, .qrCode])
+check("tour: first step has Next alone, later ones Previous too, the last says Done",
+      Tour.primaryTitle(at: 0, of: 5) == "Next" && !Tour.showsPrevious(at: 0)
+      && Tour.showsPrevious(at: 1) && Tour.primaryTitle(at: 3, of: 5) == "Next"
+      && Tour.primaryTitle(at: 4, of: 5) == "Done" && Tour.primaryTitle(at: 4, of: 7) == "Next"
+      && Tour.primaryTitle(at: 6, of: 7) == "Done")
+check("tour: opens by itself for someone new with an org, nothing else up",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: false) == .open)
+check("tour: once only — never again once shown, even with everything else clear",
+      Tour.firstRun(seen: true, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: false) == .done
+      && Tour.firstRun(seen: true, signedInBeforeTour: true, hasOrg: true, openedFromLink: true, somethingShowing: true) == .done)
+check("tour: someone signed in before the update is marked seen, not shown",
+      Tour.firstRun(seen: false, signedInBeforeTour: true, hasOrg: true, openedFromLink: false, somethingShowing: false) == .markSeen
+      && Tour.firstRun(seen: false, signedInBeforeTour: true, hasOrg: false, openedFromLink: true, somethingShowing: true) == .markSeen)
+check("tour: waits for an org (after the join screen)",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: false, openedFromLink: false, somethingShowing: false) == .notNow)
+check("tour: never over a notification/link launch or anything already showing",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: true, somethingShowing: false) == .notNow
+      && Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: true) == .notNow)
+check("tour: shown is remembered per account",
+      Tour.seenKey(userID: "a") != Tour.seenKey(userID: "b") && Tour.seenKey(userID: "a").hasPrefix("tour.seen."))
+check("tour: a swipe past either end stays put",
+      Tour.clamp(-1, count: 5) == 0 && Tour.clamp(5, count: 5) == 4 && Tour.clamp(2, count: 5) == 2)
+check("tour: never says \"set\", one short sentence each",
+      Tour.steps(isAdmin: true).allSatisfy { step in
+        let words = (step.kicker + " " + step.sentence).lowercased()
+          .split(whereSeparator: { !$0.isLetter && $0 != "'" })
+        return !words.contains("set") && !words.contains("sets")
+          && step.sentence.count <= 52 && !step.sentence.contains(".")
+      })
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

@@ -21,6 +21,8 @@ enum AdminSection: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
   private(set) var session: MobileSession?
+  /// The launch animation (or splash) has gone and the first screen is up.
+  var launchSettled = false
   private let store: SessionStore
   let api: APIClient
 
@@ -30,6 +32,15 @@ final class AppModel {
     let live = saved.flatMap { $0.isExpired() ? nil : $0 }
     if saved != nil && live == nil { store.clear() }
     self.session = live
+    // The guided tour opens by itself for someone new (Tour.firstRun). On the
+    // first launch of a build with the tour, whoever is already signed in is
+    // updating, not new.
+    // Remembered, so a first launch cut short still counts.
+    let defaults = UserDefaults.standard
+    if !defaults.bool(forKey: Tour.installedKey) {
+      defaults.set(true, forKey: Tour.installedKey)
+      if let id = live?.user.id { defaults.set(id, forKey: Tour.updatedUserKey) }
+    }
     // The client reads the token through the store rather than capturing it,
     // so signing in or out never needs a new client.
     self.api = APIClient(baseURL: baseURL, readOnly: AppConfig.readOnly, token: { store.load()?.token })
