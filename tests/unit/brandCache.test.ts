@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseRememberedLook } from "@/lib/brandCache";
-import { DEFAULT_LOOK } from "@/lib/orgBranding";
+import { parseRememberedLook, rememberedName } from "@/lib/brandCache";
+import { DEFAULT_LOOK, loadingName } from "@/lib/orgBranding";
 
 describe("parseRememberedLook", () => {
   it("is nothing when nothing was remembered (the splash shows the defaults)", () => {
@@ -17,5 +17,24 @@ describe("parseRememberedLook", () => {
       appIcon: DEFAULT_LOOK.appIcon,
       loadingMessage: DEFAULT_LOOK.loadingMessage,
     });
+  });
+});
+
+// The loading screen names the active org, never the product (Dylan 2026-12-21).
+describe("the loading screen's name", () => {
+  it("is the app name the org chose, else the org's own name", () => {
+    expect(loadingName({ name: "Grace Church", appName: "Grace Sundays" })).toBe("Grace Sundays");
+    expect(loadingName({ name: "Grace Church", appName: DEFAULT_LOOK.appName })).toBe("Grace Church");
+    expect(loadingName({ name: " Grace Church ", appName: " " })).toBe("Grace Church");
+    expect(loadingName({ name: "Grace Church" })).toBe("Grace Church");
+  });
+  it("is nothing without an org", () => {
+    expect(loadingName(null)).toBeNull();
+  });
+  it("shows what was remembered, and no name for nothing or for \"Rotaly\"", () => {
+    const look = (appName: string) => ({ appName, appIcon: "teal", loadingMessage: "Hi" });
+    expect(rememberedName(look("Grace Church"))).toBe("Grace Church");
+    expect(rememberedName(look(DEFAULT_LOOK.appName))).toBeNull();
+    expect(rememberedName(null)).toBeNull();
   });
 });
