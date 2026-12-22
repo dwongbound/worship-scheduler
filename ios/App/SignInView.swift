@@ -256,6 +256,10 @@ struct OrDivider: View {
 
 /// The logo, name and tagline, on the landing screen.
 struct BrandHeader: View {
+  /// The launch animation ends by gliding its word onto this one (see
+  /// RotalyLaunchView); nil in previews and anywhere it isn't running.
+  @Environment(LaunchHandoff.self) private var handoff: LaunchHandoff?
+
   var body: some View {
     VStack(spacing: 8) {
       Image("SignInMark")
@@ -263,8 +267,17 @@ struct BrandHeader: View {
         .scaledToFit()
         .frame(width: 72, height: 72)
         .accessibilityHidden(true)
-      Text("TapWorship")
-        .font(TW.title.bold())
+      Image("Wordmark")
+        .resizable()
+        .scaledToFit()
+        .frame(height: 30)
+        .accessibilityLabel("Rotaly")
+        // Hidden while the launch animation's word is on its way here, and
+        // tells it where "here" is.
+        .opacity(handoff?.carrying == true ? 0 : 1)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+          handoff?.wordmarkFrame = frame
+        }
       Text("Your sets, your swaps, your team.")
         .font(TW.subheadline)
         .foregroundStyle(.secondary)
@@ -339,7 +352,7 @@ struct ActionButtonStyle: ButtonStyle {
 
   private var background: Color {
     switch kind {
-    case .primary: isEnabled ? .accentColor : Color.secondary.opacity(0.35)
+    case .primary: isEnabled ? Color.twAccent : Color.secondary.opacity(0.35)
     case .destructive: isEnabled ? .red : Color.secondary.opacity(0.35)
     case .google, .outline: colorScheme == .dark ? Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255) : .white
     }

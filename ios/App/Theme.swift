@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import TapWorshipKit
 
 // The web app's colors, so the app looks like the same product. The web is
 // Tailwind: its `indigo-*` palette is remapped to the brand teal (favicon,
@@ -8,21 +9,37 @@ import UIKit
 // The accent itself is the AccentColor asset (teal 600 light, teal 400 dark).
 
 extension Color {
-  /// Page background. Dark is the web's gray-900. Light is deeper and a touch
-  /// teal next to the web's gray-50: on a phone, white cards on gray-50 read as
-  /// one sheet of white (Dylan 2026-12-11), so the page steps back and the
-  /// cards stand out.
-  static let twPage = Color(light: 0xE9EFF1, dark: 0x111827)
-  /// Card / list row: white / gray-800.
-  static let twCard = Color(light: 0xFFFFFF, dark: 0x1F2937)
-  /// Card border and dividers: a cool gray-200 / gray-700.
-  static let twBorder = Color(light: 0xD9E0E4, dark: 0x374151)
-  /// Raised control inside a card (chips, fields): a cool gray-100 / gray-700.
-  static let twFill = Color(light: 0xEDF1F3, dark: 0x374151)
+  // LIGHT MODE (Dylan 2026-12-22): white page, and nothing grey that isn't
+  // disabled — grey reads as "off". Cards and controls take a faint wash of
+  // the org's accent instead, so white-on-white still has edges. Dark mode
+  // is unchanged (the web's gray-900 / 800 / 700).
+
+  /// Page background: white / gray-900.
+  static let twPage = Color(light: 0xFFFFFF, dark: 0x111827)
+  /// Card / list row: the accent at ~5% on white / gray-800.
+  static var twCard: Color { tinted(0.95, dark: 0x1F2937) }
+  /// Card border and dividers: a cool hairline / gray-700.
+  static let twBorder = Color(light: 0xE6EAEE, dark: 0x374151)
+  /// Raised control (chips, pills, segmented tracks, round header buttons):
+  /// the accent at ~10% / gray-700. Selected = the accent with white text.
+  static var twFill: Color { tinted(0.90, dark: 0x374151) }
+
+  /// The org's accent mixed toward white (light), a fixed colour (dark).
+  private static func tinted(_ toWhite: Double, dark: UInt32) -> Color {
+    Color(uiColor: UIColor { traits in
+      traits.userInterfaceStyle == .dark
+        ? UIColor(hex: dark)
+        : UIColor(hex: Branding.mix(Brand.color, 0xFFFFFF, toWhite))
+    })
+  }
   /// The web's admin accent: amber-600 / amber-400 (components/Navbar.tsx).
   static let twAdmin = Color(light: 0xD97706, dark: 0xFBBF24)
   /// Teal tint behind a selected item: indigo-50 / indigo-900 at the web.
-  static let twAccentSoft = Color(light: 0xDCEEF2, dark: 0x2B4C56)
+  static var twAccentSoft: Color { Color(uiColor: Brand.softUIColor) }
+  /// The org's accent (Brand, AppIcons.swift): the brand teal unless the org
+  /// picked its own. Use this, not `Color.twAccent`, which only ever reads
+  /// the asset catalog.
+  static var twAccent: Color { Color(uiColor: Brand.accentUIColor) }
 
   init(light: UInt32, dark: UInt32) {
     self.init(UIColor { traits in
@@ -62,8 +79,14 @@ private struct ReportsScroll: ViewModifier {
   @Environment(AppModel.self) private var model
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
+      // The offset, clamped to the list's real range: the rubber-band past
+      // either end isn't a scroll, and reading it as one flipped the tab bar
+      // big/small at the end of every list (part of the Availabilities
+      // end-of-list glitch on a phone).
       content.onScrollGeometryChange(for: CGFloat.self) { geo in
-        geo.contentOffset.y + geo.contentInsets.top
+        let y = geo.contentOffset.y + geo.contentInsets.top
+        let maxY = geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height
+        return min(max(y, 0), max(maxY, 0))
       } action: { old, new in
         model.scrolled(from: old, to: new)
       }

@@ -1,7 +1,7 @@
 // The open cover requests one person could take: upcoming, someone else's,
 // in a role they play on the set's own team (any team's role for a team-less
 // set), within the given orgs, and not already declined by them. ONE reading,
-// shared by GET /api/swaps (My Sets, the navbar dot) and the access key's
+// shared by GET /api/swaps (My Schedule, the navbar dot) and the access key's
 // get_open_covers tool (lib/agentSnapshot.ts), so Jarvis is never offered a
 // cover the app wouldn't show.
 import { prisma } from "./prisma";

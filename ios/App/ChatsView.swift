@@ -29,29 +29,19 @@ struct ChatsView: View {
   /// main: a server that does sends `chatMemberIds` on every row.
   private var perSetChatsLive: Bool { templates.contains { $0.chatMemberIds != nil } }
   @State private var phase: Phase = .loading
-  @State private var adding: AddTarget?
+  @State private var addingToEveryChat = false
+  @State private var everyChatOpen = false
   @State private var error: String?
   @State private var saved = 0
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  /// Which list the Add sheet is adding to.
-  enum AddTarget: Identifiable, Equatable {
-    case everyChat
-    case template(String)
-    var id: String {
-      switch self {
-      case .everyChat: "every"
-      case .template(let id): id
-      }
-    }
-  }
 
   var body: some View {
     Group {
       switch phase {
       case .loading where users.isEmpty:
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        RotalyLoader(label: "Loading group chats")
       case .failed(let message) where users.isEmpty:
         BrandedEmpty(title: "Couldn't load group chats", systemImage: "wifi.exclamationmark", message: message) {
           Button("Try Again") { Task { await load() } }
@@ -62,7 +52,7 @@ struct ChatsView: View {
           VStack(spacing: 12) {
             everyChatCard
             if templates.isEmpty {
-              Text("Weekly set times are made on the web.")
+              Text("No weekly set times yet. Tap + to add one.")
                 .font(TW.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,14 +69,7 @@ struct ChatsView: View {
         .refreshable { await load() }
         .overlay(alignment: .bottomTrailing) {
           if !model.readOnly {
-            Button { editing = .new } label: {
-              Image(systemName: "plus")
-                .font(TW.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(Color.accentColor))
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-            }
+            Button { editing = .new } label: { PlusDisc() }
             .buttonStyle(.plain)
             .accessibilityLabel("New weekly set time")
             .padding(.trailing, 20)
@@ -95,6 +78,7 @@ struct ChatsView: View {
         }
       }
     }
+    .adminHeaderInset()
     .background(Color.twPage)
     .task(id: model.adminOrgID) { await load() }
     .sensoryFeedback(.success, trigger: saved)
@@ -104,11 +88,7 @@ struct ChatsView: View {
         teams: teams, users: users, perSetChatsLive: perSetChatsLive
       ) { await load() }
     }
-    .sheet(item: $adding) { target in
-      AddChatPeopleSheet(people: users, excluded: excluded(for: target)) { person in
-        add(person, to: target)
-      }
-    }
+    .sheet(isPresented: $everyChatOpen) { everyChatSheet }
     .alert("Couldn't save that", isPresented: Binding(
       get: { error != nil },
       set: { if !$0 { error = nil } }
@@ -119,32 +99,70 @@ struct ChatsView: View {
 
   // MARK: Cards
 
+  /// One quiet row; who's in every chat is edited on its own screen.
   private var everyChatCard: some View {
-    let people = GroupChats.everyChat(users)
-    return VStack(alignment: .leading, spacing: 10) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Every chat").font(TW.headline)
-        Text("Added to every Slack group chat.")
-          .font(TW.footnote)
-          .foregroundStyle(.secondary)
-      }
-      FlowLayout(spacing: 6) {
-        ForEach(people) { person in
-          ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setEveryChat(person, on: false) })
+    let count = GroupChats.everyChat(users).count
+    return Button { everyChatOpen = true } label: {
+      HStack(spacing: 12) {
+        Image(systemName: "bubble.left.and.bubble.right.fill")
+          .font(TW.headline)
+          .foregroundStyle(Color.twAccent)
+          .frame(width: 52, height: 52)
+          .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.twAccentSoft))
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Every chat").font(TW.headline).foregroundStyle(.primary)
+          Text(count == 0 ? "No one yet" : count == 1 ? "1 person" : "\(count) people")
+            .font(TW.footnote)
+            .foregroundStyle(.secondary)
         }
-        if !model.readOnly { AddChatChip { adding = .everyChat } }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right")
+          .font(TW.footnote.weight(.semibold))
+          .foregroundStyle(.tertiary)
       }
-      if people.isEmpty && model.readOnly {
-        Text("No one yet").font(TW.footnote).foregroundStyle(.secondary)
-      }
+      .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
+    .accessibilityHint("Shows who is added to every Slack group chat")
     .chatCard()
   }
 
+  /// The people in every chat, with remove and add.
+  private var everyChatSheet: some View {
+    let people = GroupChats.everyChat(users)
+    return NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Added to every Slack group chat, on top of who's on the set.")
+            .font(TW.footnote)
+            .foregroundStyle(.secondary)
+          FlowLayout(spacing: 6) {
+            ForEach(people) { person in
+              ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setEveryChat(person, on: false) })
+            }
+            if !model.readOnly { AddChatChip { addingToEveryChat = true } }
+          }
+          if people.isEmpty && model.readOnly {
+            Text("No one yet").font(TW.footnote).foregroundStyle(.secondary)
+          }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .navigationTitle("Every chat")
+      .navigationBarTitleDisplayMode(.inline)
+      .sheetChrome(close: { everyChatOpen = false })
+      .sheet(isPresented: $addingToEveryChat) {
+        AddChatPeopleSheet(people: users, excluded: Set(GroupChats.everyChat(users).map(\.id))) { person in
+          setEveryChat(person, on: true)
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
   private func templateCard(_ template: ApiSetTemplate) -> some View {
-    let own = GroupChats.own(template, users)
-    let inherited = GroupChats.inherited(template, users)
-    return VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 10) {
       Button { editing = .edit(template) } label: {
         HStack(spacing: 12) {
           WeekdayTile(dayOfWeek: template.dayOfWeek)
@@ -159,7 +177,7 @@ struct ChatsView: View {
               if practices > 0 {
                 Text("+\(practices)")
                   .font(TW.caption.weight(.semibold))
-                  .foregroundStyle(Color.accentColor)
+                  .foregroundStyle(Color.twAccent)
                   .accessibilityLabel("\(practices) practices")
               }
             }
@@ -173,73 +191,21 @@ struct ChatsView: View {
       }
       .buttonStyle(.plain)
       .accessibilityHint(model.readOnly ? "Shows its details" : "Edits this weekly set time")
-      FlowLayout(spacing: 6) {
-        ForEach(own) { person in
-          ChatPersonChip(name: person.name, remove: model.readOnly ? nil : { setOwn(template, ids: GroupChats.removing(person.id, from: template.chatMemberIds ?? [])) })
-        }
-        ForEach(inherited) { person in
-          ChatPersonChip(name: person.name, inherited: true)
-        }
-        if !model.readOnly && template.chatMemberIds != nil { AddChatChip { adding = .template(template.id) } }
-      }
-      if template.chatMemberIds == nil {
-        Text("Adding people to just this set's chat isn't on the live site yet.")
-          .font(TW.caption)
-          .foregroundStyle(.secondary)
-      } else if own.isEmpty && inherited.isEmpty && model.readOnly {
-        Text("No one added").font(TW.footnote).foregroundStyle(.secondary)
-      }
     }
     .chatCard()
   }
 
   // MARK: Saving
 
-  private func excluded(for target: AddTarget) -> Set<String> {
-    switch target {
-    case .everyChat: Set(GroupChats.everyChat(users).map(\.id))
-    case .template(let id): Set(templates.first { $0.id == id }?.chatMemberIds ?? [])
-    }
-  }
-
-  private func add(_ person: ApiAdminUser, to target: AddTarget) {
-    switch target {
-    case .everyChat: setEveryChat(person, on: true)
-    case .template(let id):
-      guard let template = templates.first(where: { $0.id == id }) else { return }
-      setOwn(template, ids: GroupChats.adding(person.id, to: template.chatMemberIds ?? []))
-    }
-  }
-
   /// Org-wide list: the person's "Include in all group chats".
   private func setEveryChat(_ person: ApiAdminUser, on: Bool) {
     guard let orgId = model.adminOrgID, let index = users.firstIndex(of: person) else { return }
     withAnimation(.smooth) {
-      users[index] = ApiAdminUser(
-        id: person.id, name: person.name, username: person.username, isMD: person.isMD, isAdmin: person.isAdmin,
-        teams: person.teams, signInWith: person.signInWith, alwaysInGroupChats: on, slackConnected: person.slackConnected
-      )
+      users[index] = person.with(alwaysInGroupChats: on)
     }
     Task {
       do {
         try await model.api.updateMember(person.id, MemberPatch(alwaysInGroupChats: on), orgId: orgId)
-        saved += 1
-      } catch {
-        await failed(error)
-      }
-    }
-  }
-
-  /// One recurring set's own list, replaced whole.
-  private func setOwn(_ template: ApiSetTemplate, ids: [String]) {
-    guard let orgId = model.adminOrgID, let index = templates.firstIndex(of: template) else { return }
-    withAnimation(.smooth) { templates[index] = template.with(chatMemberIds: ids) }
-    Task {
-      do {
-        let stored = try await model.api.setTemplateChatMembers(templateId: template.id, ids: ids, orgId: orgId)
-        if let i = templates.firstIndex(where: { $0.id == template.id }) {
-          templates[i] = templates[i].with(chatMemberIds: stored)
-        }
         saved += 1
       } catch {
         await failed(error)
@@ -296,7 +262,7 @@ private struct WeekdayTile: View {
     let name = names.indices.contains(dayOfWeek) ? names[dayOfWeek] : ""
     Text(String(name.prefix(3)).uppercased())
       .font(TW.caption.weight(.bold))
-      .foregroundStyle(Color.accentColor)
+      .foregroundStyle(Color.twAccent)
       .frame(width: 44, height: 44)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
@@ -329,7 +295,7 @@ struct ChatPersonChip: View {
     .padding(.trailing, remove == nil ? 11 : 2)
     .frame(minHeight: 32)
     .foregroundStyle(inherited ? Color.secondary : Color.primary)
-    .background(Capsule().fill(Color(.tertiarySystemFill)))
+    .background(Capsule().fill(Color.twFill))
     .opacity(inherited ? 0.6 : 1)
     .accessibilityLabel(inherited ? "\(name), from every chat" : name)
   }
@@ -345,8 +311,8 @@ struct AddChatChip: View {
         .font(TW.footnote.weight(.semibold))
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
-        .foregroundStyle(Color.accentColor)
-        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .foregroundStyle(Color.twAccent)
+        .overlay(Capsule().strokeBorder(Color.twAccent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -371,13 +337,13 @@ struct AddChatPeopleSheet: View {
           HStack(spacing: 10) {
             Text(TeamList.initials(person.name))
               .font(TW.caption.weight(.semibold))
-              .foregroundStyle(Color.accentColor)
+              .foregroundStyle(Color.twAccent)
               .frame(width: 30, height: 30)
               .background(Circle().fill(Color.twAccentSoft))
             Text(person.name).foregroundStyle(.primary)
             Spacer()
             if person.slackConnected == false { MemberTag("No Slack", tint: .secondary) }
-            Image(systemName: "plus.circle.fill").foregroundStyle(Color.accentColor)
+            Image(systemName: "plus.circle.fill").foregroundStyle(Color.twAccent)
           }
           .frame(minHeight: 44)
           .contentShape(Rectangle())

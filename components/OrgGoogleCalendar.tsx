@@ -152,7 +152,7 @@ export default function OrgGoogleCalendar({
             </div>
           ) : (
             <p className="text-gray-500">
-              Calendar: {status.calendarName ?? "the TapWorship calendar"}
+              Calendar: {status.calendarName ?? "the Rotaly calendar"}
               {!mine && status.connectedByName && (
                 <>
                   {" "}
@@ -216,7 +216,7 @@ export default function OrgGoogleCalendar({
             emails each person a cancellation for the old invite and a new invite, and anyone
             who&rsquo;d accepted needs to accept again.
           </p>
-          <p>Your other events on that calendar are never shown in TapWorship or changed.</p>
+          <p>Your other events on that calendar are never shown in Rotaly or changed.</p>
           {pickerError && <p className="text-red-600 dark:text-red-400">{pickerError}</p>}
         </div>
       </Modal>

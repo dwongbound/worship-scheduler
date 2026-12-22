@@ -14,7 +14,7 @@ function orgName(index: number): string {
   return name;
 }
 
-// The settings card is split into tabs and opens on Integrations, so every
+// The settings card is split into tabs and opens on General, so every
 // setting below is one tab-click away — after each org pick and each reload.
 async function openTab(page: Page, label: string) {
   await page.getByRole("main").getByRole("button", { name: label, exact: true }).click();

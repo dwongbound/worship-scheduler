@@ -5,14 +5,73 @@ import SwiftUI
 // bar, where a thumb reaches them.
 
 extension View {
-  func pageHeader<Actions: View>(_ title: String, @ViewBuilder actions: @escaping () -> Actions) -> some View {
-    modifier(PageHeader(title: title, actions: actions))
+  /// `backdrop`: a frosted band behind the floating row, down to the tab
+  /// bar, for a page whose row is a whole bar (Availabilities): list text
+  /// no longer shows through the gaps around it.
+  func pageHeader<Actions: View>(_ title: String, backdrop: Bool = false, @ViewBuilder actions: @escaping () -> Actions) -> some View {
+    modifier(PageHeader(title: title, backdrop: backdrop, actions: actions))
+  }
+
+  /// A page with a full-width bar riding just above the tab bar
+  /// (Availabilities' form + Submit), and its + on its own above that.
+  /// Dylan 2026-12-22: the + and the bar are separate things, and the bar
+  /// "moves with the bottom tab bar, so when it shrinks it fills the gap".
+  func pageHeader<Bar: View, Actions: View>(
+    _ title: String, @ViewBuilder bar: @escaping () -> Bar, @ViewBuilder actions: @escaping () -> Actions
+  ) -> some View {
+    modifier(PageHeader(title: title, actions: actions, ridesBar: true))
+      .modifier(RidesTabBar(bar: bar, actions: actions))
+  }
+}
+
+/// The bottom stack of a page with a bar: the + floating on its own, the
+/// bar full width with a fixed 8pt gap above the tab bar, and a frosted band
+/// behind the bar only.
+///
+/// Both follow the tab bar as it slims: an OFFSET by `tabBarSlide`, in the
+/// tab bar's own animation (`TabBarMotion`), started by the same change. Two
+/// things it deliberately does not do:
+/// - re-lay out. The inset the list gets is the full-size stack, fixed, so
+///   the last row always clears it and the list never jumps as it moves (a
+///   changing inset was the end-of-list glitch).
+/// - run its own animation or timer. Two animations drifting apart was the
+///   Team page's grey band.
+private struct RidesTabBar<Bar: View, Actions: View>: ViewModifier {
+  let bar: () -> Bar
+  let actions: () -> Actions
+  @Environment(\.tabBarHeight) private var barHeight
+  @Environment(\.tabBarSlide) private var slide
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(alignment: .trailing, spacing: 12) {
+        HStack(spacing: 10) { actions() }
+          .padding(.trailing, 16)
+        bar()
+          .padding(.horizontal, 12)
+          .padding(.top, 10)
+          // 8pt above the bar's glass: its height includes 6pt of air on top.
+          .padding(.bottom, 2 + barHeight)
+          .frame(maxWidth: .infinity)
+          .background(alignment: .bottom) {
+            Rectangle().fill(.bar)
+              .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .top, endPoint: .bottom))
+              .ignoresSafeArea(edges: .bottom)
+          }
+      }
+      .offset(y: slide)
+      .animation(TabBarMotion.animation(reduceMotion), value: slide)
+    }
   }
 }
 
 struct PageHeader<Actions: View>: ViewModifier {
   let title: String
+  var backdrop = false
   let actions: () -> Actions
+  /// The page draws its bottom stack itself (RidesTabBar).
+  var ridesBar = false
   @Environment(\.tabBarHeight) private var barHeight
 
   func body(content: Content) -> some View {
@@ -24,10 +83,20 @@ struct PageHeader<Actions: View>: ViewModifier {
       }
       .modifier(LeadingTitle(title: title))
       .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+        if !ridesBar {
         HStack(spacing: 10) { actions() }
           .modifier(FloatingButtonStyle())
           .padding(.trailing, 16)
+          .padding(.top, backdrop ? 10 : 0)
           .padding(.bottom, 12 + barHeight)
+          .background(alignment: .bottom) {
+            if backdrop {
+              Rectangle().fill(.bar)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .bottom)
+            }
+          }
+        }
       }
   }
 }
@@ -51,13 +120,10 @@ struct HeaderIconButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) {
-      Image(systemName: systemImage)
-        .font(TW.title2.weight(.semibold))
-        .frame(width: 32, height: 32)
-    }
-    .modifier(ProminentRoundButton())
-    .accessibilityLabel(label)
+    // The same disc as every other add button (AddMenuButton.swift).
+    Button(action: action) { PlusDisc(systemImage: systemImage) }
+      .buttonStyle(.plain)
+      .accessibilityLabel(label)
   }
 }
 
@@ -108,29 +174,57 @@ private struct LeadingTitle: ViewModifier {
 /// Hides the page's title bar while the list is scrolled down and brings it
 /// back on any scroll up or at the top, so the content gets the room (the
 /// Admin Team page does the same). iOS 18+; earlier, the bar just stays.
+///
+/// Two things it must ignore, or it fights itself at the bottom of a list
+/// (the Unavailabilities glitch: scrolling past the end kept juddering):
+/// - the rubber-band past the end. Springing back reads as a scroll up of
+///   30pt+, which showed the bar, which shrank the page, which scrolled it
+///   again, which hid the bar…
+/// - a list only a little taller than the screen. Hiding the bar makes the
+///   screen taller, so the list may no longer scroll at all and snaps back
+///   up, showing the bar again. Below `minRoom` of scroll, it never tucks.
 struct TucksNavBar: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var hidden = false
-  @State private var anchor: CGFloat = 0
+  /// Where the current scroll direction started. NOT @State: it moves on
+  /// almost every frame of a scroll, and each @State write re-ran this
+  /// modifier and re-applied the toolbar — the lag on Unavailabilities,
+  /// the one tab that tucks its bar. Only `hidden` needs to redraw anything.
+  @State private var anchor = Anchor()
+  private final class Anchor { var y: CGFloat = 0 }
+
+  /// How far a list must scroll (with the bar shown) before tucking is
+  /// worth it: comfortably more than the bar it frees.
+  private let minRoom: CGFloat = 160
+
+  private struct Reading: Equatable {
+    var y: CGFloat
+    var maxY: CGFloat
+  }
 
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
       content
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-          // The anchor is the turning point: the deepest scroll while hidden,
-          // the highest while shown. 30pt past it in the other direction flips.
+        .onScrollGeometryChange(for: Reading.self) { g in
+          let y = g.contentOffset.y + g.contentInsets.top
+          let maxY = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
+          return Reading(y: y, maxY: maxY)
+        } action: { _, r in
           var next = hidden
-          if y <= 4 {
+          if r.y <= 4 || r.maxY < minRoom {
             next = false
+          } else if r.y >= r.maxY - 1 {
+            // At or past the end (the rubber-band): hold whatever it was.
+            return
           } else if hidden {
-            anchor = max(anchor, y)
-            if y < anchor - 30 { next = false }
+            anchor.y = max(anchor.y, r.y)
+            if r.y < anchor.y - 30 { next = false }
           } else {
-            anchor = min(anchor, y)
-            if y > anchor + 30 { next = true }
+            anchor.y = min(anchor.y, r.y)
+            if r.y > anchor.y + 30 { next = true }
           }
           guard next != hidden else { return }
-          anchor = y
+          anchor.y = r.y
           withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { hidden = next }
         }
         .toolbar(hidden ? .hidden : .visible, for: .navigationBar)

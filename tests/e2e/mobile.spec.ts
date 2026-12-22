@@ -23,7 +23,7 @@ test("phone shows the bottom tab bar and navigates with it", async ({ page }) =>
 
   // The desktop tab strip is display:none on phones (getByRole ignores hidden),
   // so only the bottom bar's copy of each tab is reachable — and it navigates.
-  const setsTab = page.getByRole("link", { name: "My Sets", exact: true });
+  const setsTab = page.getByRole("link", { name: "My Schedule", exact: true });
   await expect(setsTab).toHaveCount(1);
   await expect(setsTab).toBeVisible();
 
@@ -170,7 +170,7 @@ test("phone: the set modal's staged edits and sticky footer work on a phone", as
   expect(sunday?.isPrivate).toBe(false);
 });
 
-test("phone My Sets hides the desktop-only .ics export", async ({ page }) => {
+test("phone My Schedule hides the desktop-only .ics export", async ({ page }) => {
   await login(page, "bob");
   await page.goto("/set-manager");
 
@@ -618,7 +618,7 @@ test("phone calendar hides the desktop-only Preview Mode button", async ({
   await page.goto("/calendar");
 
   // Preview Mode lives in the month grid's toolbar, and the whole month grid
-  // is desktop-only — the phone gets My Sets instead. It's in the DOM (the
+  // is desktop-only — the phone gets My Schedule instead. It's in the DOM (the
   // wrapper is `hidden md:block`) but never shown.
   await expect(page.getByRole("button", { name: "Preview Mode" })).toBeHidden();
 });
@@ -663,7 +663,7 @@ test("phone: pull-to-refresh only on pages with live data", async ({
   ).toBe(true);
 });
 
-test("phone My Sets: a pending card's buttons share one height", async ({ page }) => {
+test("phone My Schedule: a pending card's buttons share one height", async ({ page }) => {
   // On a narrow phone "Request cover" wraps to two lines; Swap and Confirm
   // must grow with it rather than sit shorter, centred beside it.
   await login(page, "henry");

@@ -381,7 +381,7 @@ export async function connectOrgFromCode(
     if (!calendarId) {
       const made = await gapi(org, "POST", "/calendars", {
         summary: `${prior.name} worship sets`,
-        description: "Created by TapWorship. Every set is an event here, with its roster invited.",
+        description: "Created by Rotaly. Every set is an event here, with its roster invited.",
         timeZone: APP_TZ,
       });
       if (!made?.ok || typeof made.json.id !== "string") {

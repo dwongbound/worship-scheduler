@@ -14,31 +14,42 @@ struct AddMenuButton: View {
 
   @Environment(AppModel.self) private var model
   let options: [Option]
+  /// Where the disc is on screen. A plain box, not @State: it changes as the
+  /// bar slides, and nothing needs to redraw for that.
+  @State private var frame = Frame()
+  private final class Frame { var rect: CGRect? }
 
   var body: some View {
     Button {
+      model.addMenuAnchor = frame.rect
       withAnimation(.spring(duration: 0.3, bounce: 0.2)) { model.addMenu = options }
     } label: {
       PlusDisc(rotated: false)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Add")
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
   }
 }
 
-/// The teal + disc; turned 45° it's the ×.
+/// The accent + disc every page uses for its add button; turned 45° it's
+/// the ×. One size everywhere: 48pt, a little over the 44pt touch minimum
+/// (it was 56, which loomed over the bar beside it — Dylan 2026-12-22).
 struct PlusDisc: View {
-  let rotated: Bool
+  var rotated = false
+  var systemImage = "plus"
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  static let size: CGFloat = 48
+
   var body: some View {
-    Image(systemName: "plus")
-      .font(.title2.weight(.semibold))
+    Image(systemName: systemImage)
+      .font(.system(size: 20, weight: .semibold))
       .rotationEffect(.degrees(rotated && !reduceMotion ? 45 : 0))
       .foregroundStyle(.white)
-      .frame(width: 56, height: 56)
-      .background(Circle().fill(Color.accentColor))
-      .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+      .frame(width: Self.size, height: Self.size)
+      .background(Circle().fill(Color.twAccent))
+      .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
       .contentShape(Circle())
   }
 }
@@ -50,9 +61,23 @@ struct AddMenuOverlay: View {
   let options: [AddMenuButton.Option]
   /// The floating tab bar's height, so the × lands exactly on the +.
   let bottomInset: CGFloat
+  /// The + on screen, when it told us; otherwise the usual spot above the bar.
+  var anchor: CGRect? = nil
   @State private var shown = false
 
   var body: some View {
+    GeometryReader { g in
+      let box = g.frame(in: .global)
+      menu(
+        trailing: anchor.map { max(0, box.maxX - $0.maxX) } ?? 16,
+        bottom: anchor.map { max(0, box.maxY - $0.maxY) } ?? 12 + bottomInset + g.safeAreaInsets.bottom)
+    }
+    .ignoresSafeArea()
+    .sensoryFeedback(.selection, trigger: shown)
+    .onAppear { withAnimation(.spring(duration: 0.3, bounce: 0.2)) { shown = true } }
+  }
+
+  private func menu(trailing: CGFloat, bottom: CGFloat) -> some View {
     ZStack(alignment: .bottomTrailing) {
       Color.clear
         .contentShape(Rectangle())
@@ -76,7 +101,7 @@ struct AddMenuOverlay: View {
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.twAccent)
             .transition(.asymmetric(
               insertion: .scale(scale: 0.6, anchor: .bottomTrailing)
                 .combined(with: .opacity)
@@ -89,11 +114,9 @@ struct AddMenuOverlay: View {
           .buttonStyle(.plain)
           .accessibilityLabel("Close")
       }
-      .padding(.trailing, 16)
-      .padding(.bottom, 12 + bottomInset)
+      .padding(.trailing, trailing)
+      .padding(.bottom, bottom)
     }
-    .sensoryFeedback(.selection, trigger: shown)
-    .onAppear { withAnimation(.spring(duration: 0.3, bounce: 0.2)) { shown = true } }
   }
 
   private func close() {

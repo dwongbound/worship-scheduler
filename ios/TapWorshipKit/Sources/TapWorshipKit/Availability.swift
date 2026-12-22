@@ -408,3 +408,38 @@ extension APIClient {
     let _: Ignored = try await send("POST", "/api/availability/complete", body: Body(requestId: requestId, note: note))
   }
 }
+
+extension Availability {
+  /// The Availabilities tab's top-right request menu: requests grouped by org,
+  /// orgs in the order their first request appears, for one section each.
+  public static func requestsByOrg(_ requests: [ApiAvailabilityRequest]) -> [(org: String, requests: [ApiAvailabilityRequest])] {
+    var order: [String] = []
+    var groups: [String: [ApiAvailabilityRequest]] = [:]
+    for r in requests {
+      let key = r.org?.name ?? "Requests"
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(r)
+    }
+    return order.map { ($0, groups[$0] ?? []) }
+  }
+}
+
+extension Availability {
+  /// A request as the header's short label: its months ("Jan – Feb", or
+  /// "Jan" when it sits in one), short enough to never crowd the title.
+  public static func shortRange(_ r: ApiAvailabilityRequest, calendar: Calendar) -> String {
+    // A calendar with no locale names months "M1"…"M12": fall back to the
+    // phone's own language.
+    var calendar = calendar
+    // (A bare Calendar(identifier:) reports an empty root locale, not nil.)
+    if (calendar.locale?.identifier ?? "").isEmpty { calendar.locale = .current }
+    let symbols = calendar.shortStandaloneMonthSymbols
+    let a = calendar.component(.month, from: r.startDate)
+    let b = calendar.component(.month, from: r.endDate)
+    let y1 = calendar.component(.year, from: r.startDate)
+    let y2 = calendar.component(.year, from: r.endDate)
+    // The year once, at the end; both when the range crosses New Year.
+    if y1 != y2 { return "\(symbols[a - 1]) \(y1) – \(symbols[b - 1]) \(y2)" }
+    return a == b ? "\(symbols[a - 1]) \(y2)" : "\(symbols[a - 1]) – \(symbols[b - 1]) \(y2)"
+  }
+}

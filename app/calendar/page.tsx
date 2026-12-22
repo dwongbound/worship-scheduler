@@ -12,6 +12,7 @@
 // whole season's rosters read (and edit) as one screen. Edits are staged in the
 // browser and only reach the calendar on "Save Changes", which pushes each
 // changed set's roster diff through PATCH /api/admin/sets/:id/roster.
+import { actingOrgId } from "@/lib/orgBranding";
 import { useSession } from "next-auth/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -259,8 +260,12 @@ function CalendarView() {
   // The org Preview Mode works in. Recurring sets and role catalogs are per
   // org, so the preview is always ONE org's: the one being viewed when that's
   // an org I administer, else my admin org (the Create tab's).
-  const previewOrgId =
-    viewOrgId !== "all" && isAdminOf(viewOrgId) ? viewOrgId : adminOrgId;
+  const previewOrgId = actingOrgId(viewOrgId, adminOrgId, isAdminOf);
+  // Named on the button when I administer more than one org, so "which org
+  // will this preview?" is never a guess — under "All" it's my admin org.
+  const adminOrgCount = (orgs ?? []).filter((o) => o.isAdmin).length;
+  const previewOrgName =
+    adminOrgCount > 1 ? orgs?.find((o) => o.id === previewOrgId)?.name : undefined;
 
   // Open step 1, fetching that org's recurring sets + teams the first time
   // (and again whenever the preview org changes).
@@ -908,6 +913,7 @@ function CalendarView() {
             <Button variant="admin" onClick={openPreview}>
               <ShieldIcon />
               Preview Mode
+              {previewOrgName && <span className="font-normal opacity-80">· {previewOrgName}</span>}
             </Button>
           )}
           {/* Opens the export dialog (range picker + .ics/Excel). An export
@@ -1030,6 +1036,7 @@ function CalendarView() {
       {/* Preview Mode, step 1: which set types to draw (+ their tints). */}
       <PreviewModeModal
         open={previewOpen}
+        orgName={previewOrgName}
         setTypes={previewTypes}
         loading={previewLoading}
         draftCount={drafts.length}

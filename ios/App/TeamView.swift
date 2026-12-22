@@ -20,8 +20,12 @@ struct TeamView: View {
   /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
   /// narrows it to that team.
   private var rows: [ApiAdminUser] {
-    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
+    // Searching looks through EVERYONE in the org, whichever chip was on;
+    // closing the search goes back to that chip.
+    TeamList.members(TeamList.filter(users, query: query), teamID: model.teamSearchOpen ? nil : teamFilter)
   }
+
+  @State private var inviting = false
 
   var body: some View {
     NavigationStack {
@@ -52,17 +56,50 @@ struct TeamView: View {
                 }
                 .transition(.opacity)
               } else {
-                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
-                  .transition(.opacity)
+                HStack(spacing: 0) {
+                  // Search, pinned at the row's left so it stays put while
+                  // the chips scroll (Dylan 2026-12-22: "move the search
+                  // down to the left of teams so you can search for anyone").
+                  Button {
+                    withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
+                  } label: {
+                    Image(systemName: "magnifyingglass")
+                      .font(TW.subheadline.weight(.semibold))
+                      .frame(width: 34, height: 34)
+                      .background(Circle().fill(Color.twFill))
+                      .frame(width: 44, height: 44)
+                      .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                  .foregroundStyle(Color.primary)
+                  .accessibilityLabel("Search everyone")
+                  .padding(.leading, 10)
+                  TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
+                }
+                .transition(.opacity)
               }
             }
             .frame(minHeight: 52)
+            // A sideways drag on this row scrolls the chips (or does
+            // nothing), never Admin's sections or the tabs, whichever end
+            // the chips are at.
+            .ownsSideSwipe()
             // Opaque enough that rows passing under it don't read through.
             .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
         }
         .refreshable { await load() }
         .task(id: model.adminOrgID) { await load() }
+        .overlay(alignment: .bottomTrailing) {
+          if phase == .loaded && !model.readOnly {
+            Button { inviting = true } label: { PlusDisc(rotated: false) }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Invite")
+              .padding(.trailing, 20)
+              .padding(.bottom, 104)
+          }
+        }
+        .sheet(isPresented: $inviting) { InviteSheet() }
     }
   }
 
@@ -110,7 +147,10 @@ struct TeamView: View {
         .animation(.smooth, value: query)
         // The chips sit right above the card, not a section's gap away.
         .contentMargins(.top, 4, for: .scrollContent)
-        .modifier(TucksAdminHeader())
+        // No more tucking the Admin header on scroll (Dylan 2026-12-22): the
+        // header and the list's top moved in two animations that didn't
+        // always agree, leaving an empty band above the chips, and could
+        // throw the list back to the top. The chips stay pinned under the switch.
       }
     }
   }
@@ -129,7 +169,6 @@ struct TeamView: View {
         teams = freshTeams
       }
       model.adminPeopleCount = freshUsers.count
-      model.adminHeaderCollapsed = false
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
       withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
@@ -153,7 +192,7 @@ struct MemberRow: View {
     teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
   }
   private var tags: [(text: String, tint: Color)] {
-    (user.isMD ? [("MD", Color.accentColor)] : [])
+    (user.isMD ? [("MD", Color.twAccent)] : [])
       + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
   }
 
@@ -161,7 +200,7 @@ struct MemberRow: View {
     HStack(spacing: 10) {
       Text(TeamList.initials(user.name))
         .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.twAccent)
         .frame(width: 30, height: 30)
         .background(Circle().fill(Color.twAccentSoft))
         .accessibilityHidden(true)
@@ -220,43 +259,6 @@ private struct FoldingTags: View {
   }
 }
 
-/// Scrolling the list down tucks the Admin title and switch away; scrolling
-/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
-/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
-private struct TucksAdminHeader: ViewModifier {
-  @Environment(AppModel.self) private var model
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var anchor: CGFloat = 0
-
-  func body(content: Content) -> some View {
-    if #available(iOS 18.0, *) {
-      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-        if y <= 4 {
-          anchor = y
-          set(false)
-        } else if model.adminHeaderCollapsed {
-          anchor = max(anchor, y)
-          if y < anchor - 30 { anchor = y; set(false) }
-        } else {
-          anchor = min(anchor, y)
-          if y > anchor + 30 { anchor = y; set(true) }
-        }
-      }
-    } else {
-      content
-    }
-  }
-
-  private func set(_ collapsed: Bool) {
-    guard model.adminHeaderCollapsed != collapsed else { return }
-    if reduceMotion {
-      model.adminHeaderCollapsed = collapsed
-    } else {
-      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
-    }
-  }
-}
-
 /// All, then one chip per team: picks whose roster the list shows.
 private struct TeamFilterChips: View {
   let teams: [ApiOrgTeam]
@@ -270,7 +272,8 @@ private struct TeamFilterChips: View {
         chip("All \(total)", id: nil)
         ForEach(teams) { chip($0.name, id: $0.id) }
       }
-      .padding(.horizontal, 16)
+      .padding(.leading, 6)
+      .padding(.trailing, 16)
     }
     .padding(.vertical, 4)
     .sensoryFeedback(.selection, trigger: selection)
@@ -287,7 +290,7 @@ private struct TeamFilterChips: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
         .foregroundStyle(on ? Color.white : Color.primary)
-        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .background(Capsule().fill(on ? Color.twAccent : Color.twFill))
         .contentShape(Capsule())
         .frame(minHeight: 44)
     }
@@ -520,8 +523,7 @@ struct MemberDetailView: View {
     defer { saving = false }
     do {
       try await model.api.renameMember(userID, name: name, orgId: orgId)
-      let old = users[index]
-      users[index] = ApiAdminUser(id: old.id, name: name, username: old.username, isMD: old.isMD, isAdmin: old.isAdmin, teams: old.teams, signInWith: old.signInWith)
+      users[index] = users[index].with(name: name)
       if isMe { model.renameSession(to: name) }
       saved += 1
     } catch {
@@ -544,11 +546,6 @@ struct MemberDetailView: View {
 }
 
 private extension ApiAdminUser {
-  func with(isAdmin: Bool? = nil, isMD: Bool? = nil, teams: [ApiMemberTeam]? = nil) -> ApiAdminUser {
-    ApiAdminUser(id: id, name: name, username: username, isMD: isMD ?? self.isMD,
-                 isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith)
-  }
-
   func with(team id: String, _ change: (ApiMemberTeam) -> ApiMemberTeam) -> ApiAdminUser {
     with(teams: teams.map { $0.id == id ? change($0) : $0 })
   }
@@ -618,7 +615,7 @@ private struct TeamSearchField: View {
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 40)
-      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      .background(Capsule().fill(Color.twFill))
       Button(action: close) {
         Image(systemName: "xmark")
           .font(TW.subheadline.weight(.semibold))

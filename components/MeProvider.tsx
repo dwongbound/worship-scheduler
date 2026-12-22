@@ -38,7 +38,9 @@ export default function MeProvider({ children }: { children: ReactNode }) {
   const refreshMe = useCallback(async () => {
     const res = await fetch("/api/me");
     if (!res.ok) {
-      setMe(null);
+      // A failed refetch keeps what we had (a page mid-edit shouldn't lose its
+      // data to one bad reply); only a 401, a session that's gone, clears it.
+      if (res.status === 401) setMe(null);
       return { status: res.status, me: null };
     }
     const body = (await res.json().catch(() => null)) as ApiMe | null;

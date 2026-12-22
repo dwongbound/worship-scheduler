@@ -8,6 +8,9 @@ import Dropdown from "./common/Dropdown";
 import Banner from "./common/Banner";
 import ShieldIcon from "./common/ShieldIcon";
 import Logo from "./Logo";
+import { DEFAULT_APP_ICON, DEFAULT_LOOK, loadingName, lookOrg, navbarIcon } from "@/lib/orgBranding";
+import { rememberLook, forgetLook } from "@/lib/brandCache";
+import { applyAccent } from "@/lib/webAccent";
 import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
 import { useBeginNavigation } from "./LoadingProvider";
@@ -86,7 +89,38 @@ export default function Navbar() {
   const router = useRouter();
   // The org the admin tabs operate on — the teamless reminder scopes to it, so
   // its banner links land on the /users list that actually shows those people.
-  const { orgs, adminOrgId } = useOrgs();
+  const { orgs, adminOrgId, viewOrgId } = useOrgs();
+  // The logo is the org's own icon (Org settings → Customize).
+  const logoIcon = navbarIcon(orgs, viewOrgId, adminOrgId);
+  // The same org's name and loading line: remembered on this device for the
+  // next splash, and the browser tab's title while signed in.
+  const look = lookOrg(orgs, viewOrgId, adminOrgId);
+  const appName = look?.appName ?? DEFAULT_LOOK.appName;
+  // The loading screen names the active org, never "Rotaly" (loadingName).
+  const splashName = loadingName(look) ?? DEFAULT_LOOK.appName;
+  useEffect(() => {
+    if (!look || !logoIcon) return;
+    rememberLook({
+      appName: splashName,
+      appIcon: logoIcon,
+      brandColor: look.brandColor ?? DEFAULT_LOOK.brandColor,
+    });
+  }, [look, logoIcon, splashName]);
+  // The org's accent across the site (lib/webAccent.ts; none set = indigo).
+  const brandColor = look?.brandColor ?? null;
+  useEffect(() => {
+    applyAccent(brandColor);
+  }, [brandColor]);
+  const titleSet = useRef(DEFAULT_LOOK.appName);
+  useEffect(() => {
+    // Next re-applies the layout's "Rotaly" on navigation, so this runs again
+    // with each path; a page with a title of its own keeps it. Also replaces
+    // the name it set last, so clearing the name takes the tab back.
+    if (document.title === DEFAULT_LOOK.appName || document.title === titleSet.current) {
+      document.title = appName;
+      titleSet.current = appName;
+    }
+  }, [appName, pathname]);
 
   // Shared with SwipePager: the navbar writes the live tab list / active index /
   // navigate fn here, and reads back `previewIndex` — the tab the in-progress
@@ -296,7 +330,7 @@ export default function Navbar() {
     { href: "/calendar", label: "Calendar", icon: CALENDAR_ICON },
     {
       href: "/set-manager",
-      label: "My Sets",
+      label: "My Schedule",
       icon: SWAP_ICON,
       dot: openSwapCount > 0,
       dotTestId: "swap-dot",
@@ -398,8 +432,10 @@ export default function Navbar() {
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
-          <Link href="/calendar" aria-label="TapWorship home" className="shrink-0">
-            <Logo className="h-9 w-9" />
+          <Link href="/calendar" aria-label="Rotaly home" className="shrink-0">
+            {/* Until my orgs load, the default (Classic tw), which is what
+                nearly every org shows; never an empty box or the Rotaly mark. */}
+            <Logo className="h-9 w-9" icon={logoIcon ?? DEFAULT_APP_ICON} />
           </Link>
           {/* Desktop tab area — hidden on phones AND tablets, where the
               floating bottom bar (below) takes over. The `lg` gate is shared
@@ -572,7 +608,7 @@ export default function Navbar() {
                 </Link>
               )}
               <button
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={() => { forgetLook(); signOut({ callbackUrl: "/login" }); }}
                 className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
               >
                 Log out

@@ -17,7 +17,7 @@ struct DateTile: View {
     VStack(spacing: 0) {
       Text(part(.dateTime.month(.abbreviated)).uppercased())
         .font(TW.caption2.weight(.bold))
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.twAccent)
       Text(part(.dateTime.day()))
         .font(TW.title2.weight(.bold))
         .monospacedDigit()
@@ -40,7 +40,7 @@ struct RoleChip: View {
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .foregroundStyle(Color.accentColor)
+      .foregroundStyle(Color.twAccent)
       .background(Color.twAccentSoft, in: Capsule())
   }
 }

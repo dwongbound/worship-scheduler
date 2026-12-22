@@ -36,7 +36,7 @@ struct WelcomeView: View {
 
         // New here? Sign up sits apart at the bottom, as the less common path.
         VStack(spacing: 6) {
-          Text("New to TapWorship?")
+          Text("New to Rotaly?")
             .font(TW.subheadline)
             .foregroundStyle(.secondary)
           Button {
@@ -61,7 +61,7 @@ struct WelcomeView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
       }
-      .background(Color(.systemGroupedBackground))
+      .background(Color.twPage)
       .navigationDestination(for: Route.self) { route in
         switch route {
         case .signUp: SignUpView()

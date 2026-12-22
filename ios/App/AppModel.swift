@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import TapWorshipKit
 
 /// Who is signed in, and the one API client every screen shares.
@@ -12,6 +13,7 @@ enum AdminSection: String, CaseIterable, Identifiable {
   case approvals = "Approvals"
   case team = "Team"
   case chats = "Sets"
+  case requests = "Requests"
   var id: String { rawValue }
 }
 
@@ -19,6 +21,8 @@ enum AdminSection: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
   private(set) var session: MobileSession?
+  /// The launch animation (or splash) has gone and the first screen is up.
+  var launchSettled = false
   private let store: SessionStore
   let api: APIClient
 
@@ -28,6 +32,15 @@ final class AppModel {
     let live = saved.flatMap { $0.isExpired() ? nil : $0 }
     if saved != nil && live == nil { store.clear() }
     self.session = live
+    // The guided tour opens by itself for someone new (Tour.firstRun). On the
+    // first launch of a build with the tour, whoever is already signed in is
+    // updating, not new.
+    // Remembered, so a first launch cut short still counts.
+    let defaults = UserDefaults.standard
+    if !defaults.bool(forKey: Tour.installedKey) {
+      defaults.set(true, forKey: Tour.installedKey)
+      if let id = live?.user.id { defaults.set(id, forKey: Tour.updatedUserKey) }
+    }
     // The client reads the token through the store rather than capturing it,
     // so signing in or out never needs a new client.
     self.api = APIClient(baseURL: baseURL, readOnly: AppConfig.readOnly, token: { store.load()?.token })
@@ -102,14 +115,25 @@ final class AppModel {
   }
 
   func signOut() {
+    // Before the session goes: this phone stops getting their notifications.
+    if let bearer = store.load()?.token {
+      PushCenter.shared.unregister(bearer: bearer, baseURL: api.baseURL)
+    }
+    pendingDestination = nil
+    openSetID = nil
     store.clear()
     session = nil
+    myOrgs = []
+    chooseViewOrg(nil)
     adminOrgs = nil
     adminOrgID = nil
     pendingApprovals = 0
+    approvalsByOrg = nil
     swapBadge = 0
     availabilityBadge = 0
+    PushCenter.shared.setIconBadge(0)
     adminSection = .approvals
+    approvalsPath = []
   }
 
   // MARK: Admin
@@ -122,7 +146,7 @@ final class AppModel {
 
   /// How many pushed screens are showing in each tab. Tab swipes are off
   /// only while the tab on screen has one: every tab stays loaded side by
-  /// side, so a set left open in My Sets used to switch swiping off on
+  /// side, so a set left open in My Schedule used to switch swiping off on
   /// Calendar and everywhere else too (Dylan 2026-12-11).
   var tabSwipePauses: [AppTab: Int] = [:]
   /// How many pop-ups (sheets, drawers) are up; while any is, the page
@@ -130,7 +154,17 @@ final class AppModel {
   var focusedPopups = 0
   /// The + menu's options while it's open, drawn over the page by MainTabView.
   var addMenu: [AddMenuButton.Option]?
+  /// The tapped +'s frame on screen, so the menu's × lands exactly on it
+  /// wherever the page put it.
+  var addMenuAnchor: CGRect?
   var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
+  /// Where a tapped push notification wants to go, until a screen takes it.
+  /// MainTabView takes it, picks the tab, and hands a set on to the Calendar
+  /// through `openSetID` (every tab is mounted, so the Calendar mustn't take
+  /// it first).
+  var pendingDestination: PushDestination?
+  /// A set the Calendar should push, from a tapped notification.
+  var openSetID: String?
   /// The tab bar's thin, icons-only look while the page scrolls down.
   var tabBarCompact = false
   /// Follows any list's scroll: down shrinks the bar, up or the top grows it.
@@ -146,7 +180,7 @@ final class AppModel {
   /// swipe that starts inside one belongs to the row, not the tab bar.
   /// When a sideways tab swipe last moved. The finger lifting at the end of a
   /// swipe can land as a tap on whatever is under it on the new page (a day
-  /// on the Unavailabilities grid opened its drawer); taps that soon after a
+  /// on the Availabilities grid opened its drawer); taps that soon after a
   /// swipe are ignored.
   @ObservationIgnored var tabSwipeAt: Date?
   var justSwiped: Bool { tabSwipeAt.map { Date().timeIntervalSince($0) < 0.6 } ?? false }
@@ -169,16 +203,30 @@ final class AppModel {
   var adminOrgID: String?
   /// The Admin tab's badge.
   var pendingApprovals = 0
-  /// My Sets' badge: open covers in a role I play + swap requests to me.
+  /// My Schedule's badge: open covers in a role I play + swap requests to me.
   var swapBadge = 0
   /// Availability's badge: requests I still owe an answer to.
   var availabilityBadge = 0
+  /// The home-screen icon's number: exactly the tab badges added up, so the
+  /// icon and the tabs can't disagree (MainTabView sets it on the icon).
+  var appBadge: Int {
+    AppBadge.total(swaps: swapBadge, availabilityOwed: availabilityBadge, approvals: adminBadge)
+  }
+  /// Pending approvals per org I administer (nil on a site without it).
+  var approvalsByOrg: [String: Int]?
+  /// The Admin tab's badge: approvals in EVERY org I administer, the rule
+  /// each push uses, so tab and icon agree. The section switch keeps the
+  /// shown org's own count (`pendingApprovals`).
+  var adminBadge: Int { AppBadge.approvals(byOrg: approvalsByOrg, shownOrg: pendingApprovals) }
   /// Which half of the Admin tab is showing.
   var adminSection = AdminSection.approvals
   /// How many people the Team list holds, for the Admin header's count.
   var adminPeopleCount: Int?
-  /// The Team list scrolled down: the Admin title and switch tuck away.
-  var adminHeaderCollapsed = false
+  /// An approval opened full screen: the Admin header steps aside for it
+  /// (Dylan 2026-12-21: the detail sat under the title, menu and switch).
+  var approvalsPath: [String] = []
+  /// An approval is open over Approvals, so the Admin header steps aside.
+  var adminPushed: Bool { adminSection == .approvals && !approvalsPath.isEmpty }
   /// The Team list's search field is open in place of its team chips.
   var teamSearchOpen = false
 
@@ -203,13 +251,20 @@ final class AppModel {
     swapBadge = badges.swapCount
     availabilityBadge = badges.availabilityOwed
     if adminOrgID != nil { pendingApprovals = badges.approvalCount }
+    approvalsByOrg = badges.approvalsByOrg
+    // Even when nothing changed: a push may have left the icon on another number.
+    PushCenter.shared.setIconBadge(appBadge)
   }
 
-  /// Refreshes the org list. A failure keeps what we had: the admin tabs
-  /// show their own errors when their own loads fail.
+  /// Refreshes the org list (and with it the org's look). A failure keeps
+  /// what we had: the admin tabs show their own errors when their own loads
+  /// fail.
   func refreshAdminOrgs() async {
     do {
-      let orgs = try await api.me().adminOrgs
+      let me = try await api.me()
+      myOrgs = me.memberships
+      applyBranding()
+      let orgs = me.adminOrgs
       adminOrgs = orgs
       if !orgs.contains(where: { $0.orgId == adminOrgID }) { adminOrgID = orgs.first?.orgId }
       // The tab's badge, before anyone opens the tab.
@@ -220,6 +275,60 @@ final class AppModel {
       _ = handle(error)
     }
   }
+
+  // MARK: Org look (AppIcons.swift)
+
+  /// Every org I'm in, from GET /api/me, with each one's look.
+  private(set) var myOrgs: [ApiMyOrg] = []
+  /// The accent in force; views rebuild when it changes (see MainTabView).
+  private(set) var brandColor: UInt32 = Brand.color
+  /// The accent, for `.tint`. Reads `brandColor` so the window re-tints.
+  var accent: Color { _ = brandColor; return .twAccent }
+  /// Which org's look I wear, when I'm in several (Account → Customize).
+  private var brandOrgID: String? = UserDefaults.standard.string(forKey: "brand.org")
+  var brandOrg: ApiMyOrg? { Branding.brandingOrg(myOrgs, preferred: brandOrgID) }
+
+  /// The icon on the home screen: always the org's. It's chosen only on the
+  /// web (Org settings → Customize); the app no longer lets anyone pick one.
+  var iconShown: String { Branding.iconToShow(personal: nil, org: brandOrg?.appIcon) }
+
+  func chooseBrandOrg(_ orgId: String) {
+    brandOrgID = orgId
+    UserDefaults.standard.set(orgId, forKey: "brand.org")
+    applyBranding()
+  }
+
+  /// Wear the chosen org's colour and icon. Each only changes when it differs,
+  /// so a reload doesn't rebuild the screens or re-trigger the icon alert.
+  private func applyBranding() {
+    let org = brandOrg
+    let color = Branding.parseHex(org?.brandColor) ?? Branding.defaultColor
+    if color != brandColor {
+      Brand.apply(color: color)
+      brandColor = color
+    }
+    // A pick saved by an earlier build no longer counts; drop it.
+    if let id = session?.user.id { UserDefaults.standard.removeObject(forKey: "icon.personal.\(id)") }
+    Brand.applyIcon(iconShown)
+    Brand.rememberSplash(Branding.splashLook(org: org, icon: iconShown))
+  }
+
+  /// Calendar and My Schedule's All / one-org switch (OrgMenu). nil =
+  /// All, the default. Remembered on this device; signing out forgets it.
+  private var viewOrgStored: String? = UserDefaults.standard.string(forKey: "view.org")
+  var viewOrgID: String? { OrgFilter.resolved(viewOrgStored, orgIds: myOrgs.map(\.orgId)) }
+  func chooseViewOrg(_ orgId: String?) {
+    viewOrgStored = orgId
+    UserDefaults.standard.set(orgId, forKey: "view.org")
+  }
+  /// Under All with several orgs, an item's org name (rows say which org).
+  func orgNameUnderAll(_ orgId: String?) -> String? {
+    guard viewOrgID == nil, myOrgs.count > 1, let orgId else { return nil }
+    return myOrgs.first { $0.orgId == orgId }?.orgName
+  }
+
+  /// The org's own name for the app ("Rotaly" when it set none).
+  var appName: String { Branding.splashLook(org: brandOrg, icon: iconShown).appName }
 
   /// Every screen routes its errors through here. Returns the words to show,
   /// or nil when the error was a sign-out (the screen is about to go away).

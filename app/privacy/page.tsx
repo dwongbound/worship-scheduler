@@ -6,22 +6,22 @@ import LegalPage, { Section } from "@/components/LegalPage";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · TapWorship",
-  description: "What TapWorship stores about you, why, and how to have it deleted.",
+  title: "Privacy Policy · Rotaly",
+  description: "What Rotaly stores about you, why, and how to have it deleted.",
 };
 
 export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      intro="TapWorship is scheduling software for teams that serve on a rota. The
+      intro="Rotaly is scheduling software for teams that serve on a rota. The
         organization you belong to runs it for its own teams, and this page explains what
         the app stores about you, why it needs it, and how to have it removed."
     >
       <Section title="Who holds your information">
         <p>
           Each organization decides who is on its teams and who administers it.
-          TapWorship stores that information on the organization&rsquo;s behalf.
+          Rotaly stores that information on the organization&rsquo;s behalf.
           Your organization&rsquo;s administrators can see
           everything in their own organization; they cannot see other organizations.
         </p>
@@ -84,7 +84,7 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          TapWorship&rsquo;s use of information received from Google APIs follows
+          Rotaly&rsquo;s use of information received from Google APIs follows
           Google&rsquo;s{" "}
           <a
             href="https://developers.google.com/terms/api-services-user-data-policy"

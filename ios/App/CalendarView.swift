@@ -14,18 +14,25 @@ struct CalendarView: View {
   @State private var loaded: [String: [ApiSet]] = [:]
   @State private var phase: Phase = .loading
   @State private var creatingSet = false
+  /// The pushed set pages, so a tapped notification can open one.
+  @State private var path: [SetLink] = []
+  /// A set opened from a notification, until its month has loaded.
+  @State private var opened: [String: ApiSet] = [:]
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
   private var calendar: Calendar { .current }
   private var monthKey: String { SetCalendar.ymd(month, calendar: calendar) }
-  private var sets: [ApiSet] { loaded[monthKey] ?? [] }
+  /// This month's sets, narrowed to the org picked in the chip row (All = every org).
+  private var sets: [ApiSet] {
+    (loaded[monthKey] ?? []).filter { OrgFilter.shows(orgId: $0.org?.id, selected: model.viewOrgID) }
+  }
   private var byDay: [String: [ApiSet]] { SetCalendar.byDay(sets, calendar: calendar) }
   private var allSets: [ApiSet] { loaded.values.flatMap { $0 } }
   private var myID: String? { model.session?.user.id }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       Group {
         if phase == .loading && loaded[monthKey] == nil {
           // Nothing of this month is known yet: the whole page as a
@@ -56,9 +63,10 @@ struct CalendarView: View {
       .animation(.easeInOut(duration: 0.35), value: phase == .loading && loaded[monthKey] == nil)
       .toolbar {
         // Top right, across from the title, like Apple's Calendar.
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Today") { goToToday() }
-        }
+        // All / one org (OrgMenu.swift), the only thing up here: with "Today"
+        // beside it iOS folded both into a "•••" (Dylan 2026-12-21). Today
+        // lives in the month's own header now.
+        OrgMenuToolbarItem()
       }
       .pageHeader("Calendar") {
         if model.isAdminAnywhere && !model.readOnly {
@@ -69,8 +77,14 @@ struct CalendarView: View {
         NewSetSheet(day: SetCalendar.date(ymd: selected, calendar: calendar) ?? Date(), created: load)
       }.backdropFocus() }
       .navigationDestination(for: SetLink.self) { link in
-        SetDetailView(set: allSets.first { $0.id == link.id }, reload: load)
+        SetDetailView(set: allSets.first { $0.id == link.id } ?? opened[link.id], reload: load)
           .pausesTabSwipe()
+      }
+      // Its own Task: clearing the id straight away mustn't cancel the fetch.
+      .onChange(of: model.openSetID, initial: true) { _, id in
+        guard let id else { return }
+        model.openSetID = nil
+        Task { await openFromNotification(id) }
       }
       .refreshable { await load() }
       .task(id: monthKey) { await load() }
@@ -87,10 +101,12 @@ struct CalendarView: View {
   private var loadedList: some View {
       List { Group {
         Section {
-          MonthGrid(month: $month, calendar: calendar) { date in
+          MonthGrid(month: $month, calendar: calendar, onToday: onToday) { date in
             dayCell(date)
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          // The month title, Today and seven columns share a phone's width.
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         } footer: {
           CalendarLegend()
         }
@@ -123,7 +139,7 @@ struct CalendarView: View {
       .frame(maxWidth: .infinity, minHeight: 44)
       .background {
         if mine && selected != ymd {
-          RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12))
+          RoundedRectangle(cornerRadius: 8).fill(Color.twAccent.opacity(0.12))
         }
       }
       .contentShape(Rectangle())
@@ -172,11 +188,34 @@ struct CalendarView: View {
     }
   }
 
+  /// "Today" in the month header, only while today isn't what's on screen.
+  private var onToday: (() -> Void)? {
+    let now = Date()
+    let onIt = monthKey == SetCalendar.ymd(SetCalendar.monthStart(now, calendar: calendar), calendar: calendar)
+      && selected == SetCalendar.ymd(now, calendar: calendar)
+    return onIt ? nil : { goToToday() }
+  }
+
   private func goToToday() {
     let today = Date()
     withAnimation(.smooth(duration: 0.25)) {
       month = SetCalendar.monthStart(today, calendar: calendar)
       selected = SetCalendar.ymd(today, calendar: calendar)
+    }
+  }
+
+  /// A tapped notification about a set: its month and day behind it, its
+  /// page on top.
+  private func openFromNotification(_ id: String) async {
+    do {
+      let set = try await model.api.set(id: id)
+      opened[id] = set
+      month = SetCalendar.monthStart(set.startsAt, calendar: calendar)
+      selected = SetCalendar.ymd(set.startsAt, calendar: calendar)
+      path = [SetLink(id: id)]
+    } catch {
+      // Gone, or not mine to see any more: stay on the calendar.
+      _ = model.handle(error)
     }
   }
 
@@ -267,7 +306,7 @@ struct CalendarLegend: View {
     legend(.red, "Needs people")
     // The tinted days: ones I'm playing on.
     HStack(spacing: 4) {
-      RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.25)).frame(width: 10, height: 10)
+      RoundedRectangle(cornerRadius: 3).fill(Color.twAccent.opacity(0.25)).frame(width: 10, height: 10)
       Text("You're on")
     }
   }
@@ -281,6 +320,7 @@ struct CalendarLegend: View {
 }
 
 struct CalendarSetRow: View {
+  @Environment(AppModel.self) private var model
   let set: ApiSet
   let mySeats: [ApiAssignment]
 
@@ -300,7 +340,7 @@ struct CalendarSetRow: View {
   var body: some View {
     let status = SetCalendar.status(set)
     HStack(alignment: .top, spacing: 12) {
-      // The time, where My Sets has the date: the day is already chosen.
+      // The time, where My Schedule has the date: the day is already chosen.
       // On a 24-hour phone there is no AM/PM: leave that line out, or its
       // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
       let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
@@ -313,7 +353,7 @@ struct CalendarSetRow: View {
         if !amPM.isEmpty {
           Text(amPM)
             .font(TW.caption2.weight(.bold))
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.twAccent)
         }
       }
       .padding(.horizontal, 4)
@@ -330,6 +370,8 @@ struct CalendarSetRow: View {
         FlowLayout(spacing: 6) {
           SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
+          // Under All, which org (My Schedule names it in its subtitle).
+          if let org = model.orgNameUnderAll(set.org?.id) { TeamPill(text: org) }
           // All my roles in one chip ("You · Keys, Vox"), not a chip each.
           if !mySeats.isEmpty {
             RoleChip(text: "You · " + mySeats.map { RoleLabels.label(for: $0.role, in: set.team?.roles) }.joined(separator: ", "))
@@ -371,6 +413,8 @@ struct SetDetailView: View {
           }
         }
 
+        MyPendingSeatsSection(set: set, saved: reload)
+
         Section {
           let rows = SetCalendar.roster(set)
           if rows.isEmpty {
@@ -397,6 +441,8 @@ struct SetDetailView: View {
             SectionHeader(title: "Songs", action: canEditSongs ? ("Edit", { editingSetlist = true }) : nil)
           }
         }
+
+        SetTeamSection(set: set, isAdmin: isAdmin)
 
         let practices = (set.practices ?? []).sorted { $0.startsAt < $1.startsAt }
         if !practices.isEmpty || isAdmin {
@@ -430,6 +476,10 @@ struct SetDetailView: View {
           currentNotes: set.notes,
           canPost: !model.readOnly && SetNotes.canPost(on: set, userId: model.session?.user.id, isOrgAdmin: isAdmin)
         )
+
+        if isAdmin {
+          SetOptionsSection(set: set, saved: reload)
+        }
 
         if isAdmin {
           Section {
