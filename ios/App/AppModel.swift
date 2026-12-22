@@ -141,6 +141,9 @@ final class AppModel {
   var focusedPopups = 0
   /// The + menu's options while it's open, drawn over the page by MainTabView.
   var addMenu: [AddMenuButton.Option]?
+  /// The tapped +'s frame on screen, so the menu's × lands exactly on it
+  /// wherever the page put it.
+  var addMenuAnchor: CGRect?
   var backdropFocused: Bool { focusedPopups > 0 || addMenu != nil }
   /// Where a tapped push notification wants to go, until a screen takes it.
   /// MainTabView takes it, picks the tab, and hands a set on to the Calendar

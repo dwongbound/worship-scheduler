@@ -22,7 +22,8 @@ struct AvailabilityView: View {
   /// would undo what the grid just showed, so it waits for the last one.
   @State private var inFlight = 0
   @State private var taps = 0
-  @State private var adding = false
+  /// Which kind of block the add sheet opens on; nil = closed.
+  @State private var adding: AddBlockSheet.Kind?
   @State private var importingFrom: ApiAvailabilityRequest?
   @State private var submitting: ApiAvailabilityRequest?
   @State private var busyRequest: String?
@@ -46,17 +47,19 @@ struct AvailabilityView: View {
     NavigationStack {
       content
         .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("Availabilities", backdrop: phase == .loaded && currentRequest != nil) {
-          // The request bar, sticky above the tab bar (Dylan 2026-12-21:
-          // "have the selected form and submit button sticky at the bottom"),
-          // with the + beside it.
+        .pageHeader("Availabilities") {
+          // The form bar, sticky above the tab bar and riding it as it
+          // slims (Dylan 2026-12-21/22). Its + is a separate thing above it.
           if phase == .loaded { requestBar }
+        } actions: {
+          // The + only adds blocks.
           if !model.readOnly {
             AddMenuButton(
               options: [
-                .init(title: "Add manually", systemImage: "square.and.pencil") { adding = true },
+                .init(title: "Block a day", systemImage: "calendar") { adding = .dates },
+                .init(title: "Every week", systemImage: "repeat") { adding = .weekly },
               ] + (importRequest.map { request in
-                [.init(title: "Import from Google Calendar", systemImage: "calendar.badge.plus") { importingFrom = request }]
+                [.init(title: "Import from Google", systemImage: "calendar.badge.plus") { importingFrom = request }]
               } ?? [])
             )
             .disabled(phase != .loaded)
@@ -69,8 +72,8 @@ struct AvailabilityView: View {
             requests: Availability.activeRequests(data.requests), initial: request
           ) { await load() }
         }.backdropFocus() }
-        .sheet(isPresented: $adding) { Group {
-          AddBlockSheet { await write($0) }
+        .sheet(item: $adding) { kind in Group {
+          AddBlockSheet(kind: kind) { await write($0) }
         }.backdropFocus() }
         .sheet(item: $openDay) { day in Group {
           DayDrawer(
@@ -246,7 +249,10 @@ struct AvailabilityView: View {
       .frame(minHeight: PlusDisc.size)
       .background(.regularMaterial, in: Capsule())
       .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.15)))
-      .padding(.leading, 16)
+      // A bar pinned over the page: at the accessibility text sizes it grew
+      // to a third of the screen. Capped like the tab bar under it; the
+      // menu and the page itself still grow all the way.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .animation(.smooth, value: done)
     }
   }
@@ -782,6 +788,11 @@ struct AddBlockSheet: View {
   /// Runs the save and says whether it worked; the sheet stays up if not.
   let save: (@escaping () async throws -> Void) async -> Bool
 
+  init(kind: Kind = .weekly, save: @escaping (@escaping () async throws -> Void) async -> Bool) {
+    self.save = save
+    _kind = State(initialValue: kind)
+  }
+
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
 
@@ -791,7 +802,7 @@ struct AddBlockSheet: View {
     var id: String { rawValue }
   }
 
-  @State private var kind = Kind.weekly
+  @State private var kind: Kind
   @State private var days: Set<Int> = []
   @State private var allDay = true
   @State private var from = AddBlockSheet.time(hour: 9)

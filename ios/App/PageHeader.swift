@@ -11,12 +11,67 @@ extension View {
   func pageHeader<Actions: View>(_ title: String, backdrop: Bool = false, @ViewBuilder actions: @escaping () -> Actions) -> some View {
     modifier(PageHeader(title: title, backdrop: backdrop, actions: actions))
   }
+
+  /// A page with a full-width bar riding just above the tab bar
+  /// (Availabilities' form + Submit), and its + on its own above that.
+  /// Dylan 2026-12-22: the + and the bar are separate things, and the bar
+  /// "moves with the bottom tab bar, so when it shrinks it fills the gap".
+  func pageHeader<Bar: View, Actions: View>(
+    _ title: String, @ViewBuilder bar: @escaping () -> Bar, @ViewBuilder actions: @escaping () -> Actions
+  ) -> some View {
+    modifier(PageHeader(title: title, actions: actions, ridesBar: true))
+      .modifier(RidesTabBar(bar: bar, actions: actions))
+  }
+}
+
+/// The bottom stack of a page with a bar: the + floating on its own, the
+/// bar full width with a fixed 8pt gap above the tab bar, and a frosted band
+/// behind the bar only.
+///
+/// Both follow the tab bar as it slims: an OFFSET by `tabBarSlide`, in the
+/// tab bar's own animation (`TabBarMotion`), started by the same change. Two
+/// things it deliberately does not do:
+/// - re-lay out. The inset the list gets is the full-size stack, fixed, so
+///   the last row always clears it and the list never jumps as it moves (a
+///   changing inset was the end-of-list glitch).
+/// - run its own animation or timer. Two animations drifting apart was the
+///   Team page's grey band.
+private struct RidesTabBar<Bar: View, Actions: View>: ViewModifier {
+  let bar: () -> Bar
+  let actions: () -> Actions
+  @Environment(\.tabBarHeight) private var barHeight
+  @Environment(\.tabBarSlide) private var slide
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(alignment: .trailing, spacing: 12) {
+        HStack(spacing: 10) { actions() }
+          .padding(.trailing, 16)
+        bar()
+          .padding(.horizontal, 12)
+          .padding(.top, 10)
+          // 8pt above the bar's glass: its height includes 6pt of air on top.
+          .padding(.bottom, 2 + barHeight)
+          .frame(maxWidth: .infinity)
+          .background(alignment: .bottom) {
+            Rectangle().fill(.bar)
+              .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .top, endPoint: .bottom))
+              .ignoresSafeArea(edges: .bottom)
+          }
+      }
+      .offset(y: slide)
+      .animation(TabBarMotion.animation(reduceMotion), value: slide)
+    }
+  }
 }
 
 struct PageHeader<Actions: View>: ViewModifier {
   let title: String
   var backdrop = false
   let actions: () -> Actions
+  /// The page draws its bottom stack itself (RidesTabBar).
+  var ridesBar = false
   @Environment(\.tabBarHeight) private var barHeight
 
   func body(content: Content) -> some View {
@@ -28,6 +83,7 @@ struct PageHeader<Actions: View>: ViewModifier {
       }
       .modifier(LeadingTitle(title: title))
       .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+        if !ridesBar {
         HStack(spacing: 10) { actions() }
           .modifier(FloatingButtonStyle())
           .padding(.trailing, 16)
@@ -40,6 +96,7 @@ struct PageHeader<Actions: View>: ViewModifier {
                 .ignoresSafeArea(edges: .bottom)
             }
           }
+        }
       }
   }
 }

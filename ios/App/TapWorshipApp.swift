@@ -107,6 +107,9 @@ struct MainTabView: View {
   @State private var lock: (start: CGPoint, sideways: Bool)?
   @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
+  /// The bar's slim height, once it has slimmed: barHeight − this is how far
+  /// its top edge drops.
+  @State private var slimBarHeight: CGFloat = 0
   @State private var askingForPush = false
 
   var body: some View {
@@ -127,6 +130,7 @@ struct MainTabView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
           // The full-size height, so pages don't re-lay out as it thins.
           barHeight = max(barHeight, h)
+          if model.tabBarCompact { slimBarHeight = h }
         }
     }
     // Anything popped up over the app (a sheet, a drawer, the + menu) takes
@@ -141,7 +145,7 @@ struct MainTabView: View {
     // The + menu's options, drawn above the softened page (see AddMenuButton).
     .overlay {
       if let menu = model.addMenu {
-        AddMenuOverlay(options: menu, bottomInset: barHeight)
+        AddMenuOverlay(options: menu, bottomInset: barHeight, anchor: model.addMenuAnchor)
       }
     }
     // The web's page color behind everything, the clock's strip included.
@@ -305,6 +309,7 @@ struct MainTabView: View {
       // (they read Brand directly). The tab you're on stays put.
       .id(model.brandColor)
       .environment(\.tabBarHeight, barHeight)
+      .environment(\.tabBarSlide, model.tabBarCompact && slimBarHeight > 0 ? barHeight - slimBarHeight : 0)
       .background(Color.twPage)
       .environment(\.tabPull, on && tab == .admin ? innerPull : 0)
       .environment(\.tabPulling, on && tab == .admin && innerPull != 0)
@@ -400,6 +405,9 @@ extension EnvironmentValues {
   /// How tall the floating tab bar is: lists leave that much room at their
   /// end, and a page's + buttons sit just above it.
   @Entry var tabBarHeight: CGFloat = 0
+  /// How far the tab bar's top edge has dropped as it slimmed (0 at full
+  /// size). Things riding on the bar offset by this, never re-lay out.
+  @Entry var tabBarSlide: CGFloat = 0
   /// The tab swipe's sideways pull, for a page that moves only part of itself.
   @Entry var tabPull: CGFloat = 0
   /// Whether `tabPull` is non-zero: for views that only care that a swipe

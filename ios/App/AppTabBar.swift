@@ -16,6 +16,7 @@ struct AppTabBar: View {
   let items: [Item]
   @Binding var selection: AppTab
   var compact = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var highlight
 
   var body: some View {
@@ -91,7 +92,7 @@ struct AppTabBar: View {
     .modifier(GlassCapsule())
     .padding(.horizontal, compact ? 28 : 12)
     .padding(.top, 6)
-    .animation(.smooth(duration: 0.3), value: compact)
+    .animation(TabBarMotion.animation(reduceMotion), value: compact)
     .sensoryFeedback(.selection, trigger: selection)
   }
 }
@@ -106,5 +107,14 @@ private struct GlassCapsule: ViewModifier {
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
         .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
     }
+  }
+}
+
+/// How the tab bar slims and grows. Anything riding on the bar (the
+/// Availabilities form bar and its +) moves with THIS, in the same
+/// transaction, so the two can never drift apart.
+enum TabBarMotion {
+  static func animation(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .smooth(duration: 0.3)
   }
 }
