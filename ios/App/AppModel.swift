@@ -13,6 +13,7 @@ enum AdminSection: String, CaseIterable, Identifiable {
   case approvals = "Approvals"
   case team = "Team"
   case chats = "Sets"
+  case requests = "Requests"
   var id: String { rawValue }
 }
 

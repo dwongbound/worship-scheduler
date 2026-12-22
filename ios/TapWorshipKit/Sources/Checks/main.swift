@@ -938,6 +938,22 @@ do {
   check("set options: lead label", SetOptions.leadLabel(nil) == "Off" && SetOptions.leadLabel(1) == "1 day before")
 }
 
+do {
+  let d = Date()
+  let t = { (id: String, active: Bool) in ApiMemberTeam(id: id, name: id, roles: [], active: active) }
+  let r = { (rid: String, done: Bool) in ApiAdminResponse(requestId: rid, completedAt: done ? d : nil, note: nil) }
+  let a = ApiAdminUser(id: "a", name: "A", username: "a", isMD: false, isAdmin: false, teams: [t("sun", true)], availabilityResponses: [r("q", true)])
+  let b = ApiAdminUser(id: "b", name: "B", username: "b", isMD: false, isAdmin: false, teams: [t("sun", false)])
+  let c = ApiAdminUser(id: "c", name: "C", username: "c", isMD: false, isAdmin: false, teams: [t("youth", true)], availabilityResponses: [r("q", false)])
+  let none = ApiAdminUser(id: "n", name: "N", username: "n", isMD: false, isAdmin: false, teams: [])
+  let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+  let sunOnly = try! dec.decode(ApiAdminRequest.self, from: Data(#"{"id":"q","startDate":"2027-01-01T08:00:00Z","endDate":"2027-01-31T08:00:00Z","createdAt":"2026-12-01T08:00:00Z","teams":[{"id":"sun","name":"Sunday"}]}"#.utf8))
+  let all = try! dec.decode(ApiAdminRequest.self, from: Data(#"{"id":"q","startDate":"2027-01-01T08:00:00Z","endDate":"2027-01-31T08:00:00Z","createdAt":"2026-12-01T08:00:00Z","teams":[]}"#.utf8))
+  check("requests: paused on every asked team = not asked", AvailabilityRequests.asked(sunOnly, users: [a, b, c]).map(\.id) == ["a"])
+  check("requests: no teams = the whole org, minus the paused", AvailabilityRequests.asked(all, users: [a, b, c, none]).map(\.id) == ["a", "c", "n"])
+  check("requests: progress counts completed only", AvailabilityRequests.progress(all, users: [a, b, c]) == (1, 2))
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

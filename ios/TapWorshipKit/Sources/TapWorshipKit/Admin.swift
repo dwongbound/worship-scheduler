@@ -189,10 +189,14 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
   public let alwaysInGroupChats: Bool?
   /// Slack is linked for them in this org. Absent = unknown.
   public let slackConnected: Bool?
+  /// Their answers to this org's availability requests. Absent from an
+  /// older server.
+  public let availabilityResponses: [ApiAdminResponse]?
 
   public init(
     id: String, name: String, username: String, isMD: Bool, isAdmin: Bool, teams: [ApiMemberTeam],
-    signInWith: String? = nil, alwaysInGroupChats: Bool? = nil, slackConnected: Bool? = nil
+    signInWith: String? = nil, alwaysInGroupChats: Bool? = nil, slackConnected: Bool? = nil,
+    availabilityResponses: [ApiAdminResponse]? = nil
   ) {
     self.id = id
     self.name = name
@@ -203,6 +207,7 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
     self.signInWith = signInWith
     self.alwaysInGroupChats = alwaysInGroupChats
     self.slackConnected = slackConnected
+    self.availabilityResponses = availabilityResponses
   }
 
   public var inEveryChat: Bool { alwaysInGroupChats ?? false }

@@ -360,6 +360,7 @@ struct AdminView: View {
       // with it moved the list, which re-tucked the header, in a loop.
       case .team: TeamView().padding(.top, headerHeight)
       case .chats: ChatsView()
+      case .requests: RequestsView()
       }
     } else {
       Color.clear
