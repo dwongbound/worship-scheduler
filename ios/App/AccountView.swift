@@ -74,18 +74,11 @@ struct AccountView: View {
           } label: {
             Label("Notifications", systemImage: "bell")
           }
-        }
-        Section {
-          Picker("Appearance", selection: $theme) {
-            ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+          NavigationLink {
+            ProfileView(preferences: true).pausesTabSwipe()
+          } label: {
+            Label("Preferences", systemImage: "slider.horizontal.3")
           }
-          .pickerStyle(.segmented)
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets())
-        } header: {
-          Text("Appearance")
-        } footer: {
-          EmptyView()
         }
 
         // Plain List rows: a List row is already at least 44pt, so an extra
@@ -109,7 +102,7 @@ struct AccountView: View {
 }
       .listStyle(.insetGrouped)
       .twList()
-      .pageHeader("Account") { EmptyView() }
+      .pageHeader("Settings") { EmptyView() }
       .sheet(isPresented: $deleting) { Group {
         DeleteAccountView()
       }.backdropFocus() }

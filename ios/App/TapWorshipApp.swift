@@ -305,7 +305,7 @@ struct MainTabView: View {
       case .mySets: AppTabBar.Item(tab: tab, title: "My Schedule", systemImage: "music.note.list", badge: model.swapBadge)
       case .availability: AppTabBar.Item(tab: tab, title: "Availability", systemImage: "calendar.badge.clock", badge: model.availabilityBadge)
       case .admin: AppTabBar.Item(tab: tab, title: "Admin", systemImage: "shield.lefthalf.filled", badge: model.pendingApprovals)
-      case .account: AppTabBar.Item(tab: tab, title: "Account", systemImage: "person.crop.circle", badge: 0)
+      case .account: AppTabBar.Item(tab: tab, title: "Settings", systemImage: "gearshape", badge: 0)
       }
     }
   }

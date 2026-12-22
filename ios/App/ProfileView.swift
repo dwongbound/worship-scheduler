@@ -7,6 +7,11 @@ import TapWorshipKit
 /// text fields save with the Save button.
 struct ProfileView: View {
   @Environment(AppModel.self) private var model
+  /// Settings › Preferences (Dylan 2026-12-22): the same screen showing only
+  /// the person's preferences — appearance, calendar invites, the morning
+  /// summary, Slack — while Profile keeps name, email, password and teams.
+  var preferences = false
+  @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
 
   @State private var profile: ApiProfile?
   @State private var loadError: String?
@@ -55,7 +60,7 @@ struct ProfileView: View {
       }
     }
     .animation(.smooth(duration: 0.35), value: profile == nil)
-    .navigationTitle("Profile")
+    .navigationTitle(preferences ? "Preferences" : "Profile")
     .navigationBarTitleDisplayMode(.inline)
     .task { if profile == nil { await load() } }
     .refreshable { await load() }
@@ -99,6 +104,50 @@ struct ProfileView: View {
 
   private func form(_ me: ApiProfile) -> some View {
     Form { Group {
+      if preferences {
+        Section {
+          Picker("Appearance", selection: $theme) {
+            ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+        } header: {
+          Text("Appearance")
+        }
+        preferenceSections(me)
+      } else {
+        profileSections(me)
+      }
+    }
+.listRowBackground(Color.twCard)
+}.twList()
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        if saving {
+          ProgressView()
+        } else if nameChanged && !model.readOnly && !preferences {
+          Button("Save") { Task { await saveNameAndEmail() } }
+            .disabled(ProfileRules.cleanName(name) == nil)
+        }
+      }
+    }
+    .confirmationDialog(
+      "Also remove the invites you already have?",
+      isPresented: $askWithdraw,
+      titleVisibility: .visible
+    ) {
+      Button("Remove them") { Task { await save { $0.calendarInvites = false; $0.withdrawInvites = true } } }
+      Button("Keep them", role: .cancel) {}
+    } message: {
+      Text("New sets won't be added either way.")
+    }
+    .sheet(isPresented: $changingPassword) { Group {
+      ChangePasswordSheet(profile: me)
+    }.backdropFocus() }
+  }
+
+  @ViewBuilder private func profileSections(_ me: ApiProfile) -> some View {
       Section {
         TextField("Name", text: $name)
           .textContentType(.name)
@@ -164,6 +213,9 @@ struct ProfileView: View {
         Text("Set by your org admin.")
       }
 
+  }
+
+  @ViewBuilder private func preferenceSections(_ me: ApiProfile) -> some View {
       if me.email != nil {
         Section {
           Toggle("Put my sets on my calendar", isOn: Binding(
@@ -224,32 +276,6 @@ struct ProfileView: View {
             .foregroundStyle(slackError == nil ? Color.secondary : Color.red)
         }
       }
-    }
-.listRowBackground(Color.twCard)
-}.twList()
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if saving {
-          ProgressView()
-        } else if nameChanged && !model.readOnly {
-          Button("Save") { Task { await saveNameAndEmail() } }
-            .disabled(ProfileRules.cleanName(name) == nil)
-        }
-      }
-    }
-    .confirmationDialog(
-      "Also remove the invites you already have?",
-      isPresented: $askWithdraw,
-      titleVisibility: .visible
-    ) {
-      Button("Remove them") { Task { await save { $0.calendarInvites = false; $0.withdrawInvites = true } } }
-      Button("Keep them", role: .cancel) {}
-    } message: {
-      Text("New sets won't be added either way.")
-    }
-    .sheet(isPresented: $changingPassword) { Group {
-      ChangePasswordSheet(profile: me)
-    }.backdropFocus() }
   }
 
   private func load() async {
