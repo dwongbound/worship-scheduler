@@ -1186,6 +1186,44 @@ do {
         && OrgSwitch.accepts(answerFor: "a", chosen: nil))
 }
 
+do {
+  // The on-phone stuck log: newest last, capped, round-trips, no surprises.
+  let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+  var log: [Hiccups.Entry] = []
+  for i in 0..<25 { log = Hiccups.adding(.init(at: t0.addingTimeInterval(Double(i)), what: "Requests load", detail: "#\(i)"), to: log) }
+  check("hiccups: keeps only the latest 20", log.count == Hiccups.limit && log.first?.detail == "#5" && log.last?.detail == "#24")
+  check("hiccups: survive a save and reload", Hiccups.decode(Hiccups.encode(log)) == log && Hiccups.decode(nil).isEmpty && Hiccups.decode(Data("junk".utf8)).isEmpty)
+  check("hiccups: one plain line each for Copy",
+        Hiccups.text([.init(at: t0, what: "Tab swipe", detail: "held over 2 s")], timeZone: TimeZone(identifier: "UTC")!) == "2027-01-15 08:00:00 · Tab swipe · held over 2 s")
+  check("hiccups: durations read plainly", Hiccups.seconds(10) == "10 s" && Hiccups.seconds(65.4) == "1 min 5 s")
+}
+
+check("timeouts: page loads give up at 15 s, writes and Google reads keep 60 s",
+      APIClient.timeout(method: "GET", path: "/api/admin/availability-request") == 15
+      && APIClient.timeout(method: "POST", path: "/api/admin/availability-request") == 60
+      && APIClient.timeout(method: "PATCH", path: "/api/me") == 60
+      && APIClient.timeout(method: "GET", path: "/api/google-calendar/import/preview?requestId=x") == 60
+      && (try? APIClient(baseURL: URL(string: "https://example.com")!, token: { nil }).makeRequest("GET", "/api/me"))?.timeoutInterval == 15)
+
+do {
+  // The tab swipe's touch block lapses by the clock, whatever events go missing.
+  let t = Date(timeIntervalSince1970: 1_800_000_000)
+  var lock = TouchLock()
+  check("touch lock: off until a swipe moves", !lock.isLocked(at: t))
+  var drag = TouchLock()
+  for i in 0..<50 { drag.moved(at: t.addingTimeInterval(Double(i) * 0.016), pulled: true) }   // a 0.8 s drag at 60 fps
+  let last = t.addingTimeInterval(49 * 0.016)
+  check("touch lock: on through a drag, and while a finger rests mid-swipe",
+        drag.isLocked(at: last.addingTimeInterval(1.0)))
+  check("touch lock: returns by itself even if the swipe's end is never seen",
+        !drag.isLocked(at: last.addingTimeInterval(TouchLock.stillHold)) && !drag.isLocked(at: last.addingTimeInterval(3600)))
+  drag.moved(at: last.addingTimeInterval(0.3), pulled: false)   // let go
+  check("touch lock: held just past letting go, then off",
+        drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold - 0.01)) && !drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold)))
+  lock.moved(at: t, pulled: false)
+  check("touch lock: a stray change with nothing pulled lasts only the short hold", !lock.isLocked(at: t.addingTimeInterval(TouchLock.hold)))
+}
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90

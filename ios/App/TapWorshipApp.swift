@@ -117,8 +117,13 @@ struct MainTabView: View {
   /// is disabled meanwhile, so letting go after a sideways drag never opens
   /// the row or card it started on (Dylan 2026-12-22): a Button fires on
   /// release if the finger is still on it, and the card moves WITH the
-  /// finger, so it always was.
+  /// finger, so it always was. Derived from `touchLock`, which lapses on its
+  /// own by the clock — never a latch waiting for an end that might not be
+  /// seen (Dylan 2026-12-22: pages ignored taps, the tab bar still worked).
   @State private var swiping = false
+  /// When the swipe's finger last moved. A reference, so the per-frame
+  /// writes during a drag don't re-run this body.
+  @State private var touchLock = TouchLockBox()
   /// Which way this touch was decided to go, from its first movement, and
   /// the touch it belongs to. Locked for the rest of the touch (Dylan
   /// 2026-12-22): a sideways swipe doesn't also scroll, a scroll that
@@ -227,6 +232,7 @@ struct MainTabView: View {
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
         }
         .onEnded { value in
+          touchLock.lock.moved(at: .now, pulled: false)
           let locked = lock?.start == value.startLocation && lock?.sideways == true
           lock = nil
           guard locked,
@@ -262,14 +268,24 @@ struct MainTabView: View {
           }
         }
     )
+    // Any movement of the pull (its return to 0 included) restarts the
+    // lock; touches come back by the clock alone (TouchLock: 0.2 s after
+    // letting go, 1.5 s at most if the end is never seen), so a missed end
+    // can't leave the pages dead.
     .onChange(of: pull) { _, now in
-      if now != 0 {
-        if !swiping { swiping = true }
-      } else if swiping {
-        // Held a beat past the release, which is when a Button would fire.
-        Task { @MainActor in
-          try? await Task.sleep(for: .milliseconds(200))
-          if pull == 0 { swiping = false }
+      touchLock.lock.moved(at: .now, pulled: now != 0)
+      // The release too: a finger held still mid-swipe lets the lock lapse,
+      // and letting go must still not open the row under it.
+      if !swiping { swiping = true }
+    }
+    .task(id: swiping) {
+      guard swiping else { return }
+      while !Task.isCancelled {
+        let wait = max(0.02, (touchLock.lock.lapses ?? .now).timeIntervalSinceNow)
+        try? await Task.sleep(for: .seconds(wait))
+        if !touchLock.lock.isLocked(at: .now) {
+          swiping = false
+          return
         }
       }
     }
@@ -503,6 +519,11 @@ extension View {
   func adminHeaderInset() -> some View { modifier(AdminHeaderInset()) }
   /// `enabled: false` when the row has no swipe actions right now (read-only).
   func ownsSideSwipe(_ enabled: Bool = true) -> some View { modifier(OwnsSideSwipe(enabled: enabled)) }
+}
+
+/// Holds the tab strip's TouchLock outside SwiftUI's change tracking.
+final class TouchLockBox {
+  var lock = TouchLock()
 }
 
 enum AppTab: Hashable {

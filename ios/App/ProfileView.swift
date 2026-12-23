@@ -113,6 +113,7 @@ struct ProfileView: View {
           Text("Appearance")
         }
         preferenceSections(me)
+        HiccupSection()
       } else {
         profileSections(me)
       }
