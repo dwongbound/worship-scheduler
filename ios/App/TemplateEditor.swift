@@ -205,17 +205,12 @@ struct TemplateEditor: View {
         .font(TW.caption)
         .foregroundStyle(.secondary)
       Button {
-        Task { await save() }
+        if !saving { Task { await save() } }
       } label: {
-        Group {
-          if saving { ProgressView().tint(.white) } else { Text("Save") }
-        }
-        .font(TW.headline)
-        .frame(maxWidth: .infinity, minHeight: 50)
+        if saving { ProgressView().tint(.white).accessibilityLabel("Saving") } else { Text("Save") }
       }
-      .buttonStyle(.borderedProminent)
-      .buttonBorderShape(.capsule)
-      .disabled(saving || draft.problem != nil)
+      .buttonStyle(ActionButtonStyle(kind: .primary))
+      .disabled(draft.problem != nil && !saving)
     }
     .padding(.horizontal, 16)
     .padding(.top, 8)
