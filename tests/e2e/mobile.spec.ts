@@ -42,7 +42,7 @@ test("phone shows the bottom tab bar and navigates with it", async ({ page }) =>
 
 test("phone bottom bar: an admin's six labels each fit on one line", async ({ page }) => {
   // Six tabs share the pill; a two-word label wrapped and was cut in half.
-  await login(page, "alice");
+  await login(page, "admin");
   const bar = page.locator("nav", { has: page.getByRole("link", { name: "Schedule", exact: true }) });
   await expect(bar.getByRole("link")).toHaveCount(6);
   const cut = await bar.getByRole("link").evaluateAll((links) =>
