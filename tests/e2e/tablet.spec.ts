@@ -26,7 +26,7 @@ test("tablet shows the month grid AND the bottom tab bar", async ({ page }) => {
 
   // The bottom bar is a `lg:hidden` element, so at this width it's the only
   // copy of each tab on the page — exactly as on a phone.
-  const setsTab = page.getByRole("link", { name: "My Schedule", exact: true });
+  const setsTab = page.getByRole("link", { name: "Schedule", exact: true });
   await expect(setsTab).toHaveCount(1);
   await expect(setsTab).toBeVisible();
   await setsTab.click();
