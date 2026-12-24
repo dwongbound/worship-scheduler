@@ -3,6 +3,7 @@
 // point — it says plainly that this can't be undone, lists what goes with it,
 // and the button stays disabled until DELETE is typed (lib/accountDeletion.ts;
 // the server checks the same phrase). Closing changes nothing.
+import { forgetLook } from "@/lib/brandCache";
 import { signOut } from "next-auth/react";
 import { useState } from "react";
 import Banner from "@/components/common/Banner";
@@ -35,6 +36,7 @@ export default function DeleteAccount() {
     });
     if (res.ok) {
       // The row is gone, so the session is a ghost already; this clears it.
+      forgetLook();
       await signOut({ callbackUrl: "/" });
       return;
     }
@@ -47,7 +49,7 @@ export default function DeleteAccount() {
     <Card>
       <h2 className="mb-1 text-lg font-semibold">Delete account</h2>
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-        Permanently delete your TapWorship account and everything on it.
+        Permanently delete your Rotaly account and everything on it.
       </p>
       <Button type="button" variant="dangerOutline" onClick={() => setOpen(true)}>
         Delete account

@@ -322,11 +322,20 @@ public enum Availability {
 
   public static let dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-  /// "6 PM", "6:30 PM", "12 AM". 1440 reads as midnight.
-  public static func timeLabel(_ minutes: Int) -> String {
+  /// Whether the phone shows a 24-hour clock (Settings › General › Date &
+  /// Time, or a region that uses one): every hand-built time follows it,
+  /// like the system's own formatters do.
+  public static var phoneUses24Hour: Bool {
+    !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "a").contains("a")
+  }
+
+  /// "6 PM", "6:30 PM", "12 AM"; on a 24-hour phone "18:00", "09:30",
+  /// "00:00". 1440 reads as midnight.
+  public static func timeLabel(_ minutes: Int, twentyFourHour: Bool = phoneUses24Hour) -> String {
     let m = ((minutes % fullDay) + fullDay) % fullDay
     let hour24 = m / 60
     let minute = m % 60
+    if twentyFourHour { return String(format: "%02d:%02d", hour24, minute) }
     let hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12
     let suffix = hour24 < 12 ? "AM" : "PM"
     return minute == 0 ? "\(hour12) \(suffix)" : String(format: "%d:%02d %@", hour12, minute, suffix)
@@ -406,5 +415,40 @@ extension APIClient {
   public func toggleAvailabilityComplete(requestId: String, note: String? = nil) async throws {
     struct Body: Encodable { let requestId: String; let note: String? }
     let _: Ignored = try await send("POST", "/api/availability/complete", body: Body(requestId: requestId, note: note))
+  }
+}
+
+extension Availability {
+  /// The Availabilities tab's top-right request menu: requests grouped by org,
+  /// orgs in the order their first request appears, for one section each.
+  public static func requestsByOrg(_ requests: [ApiAvailabilityRequest]) -> [(org: String, requests: [ApiAvailabilityRequest])] {
+    var order: [String] = []
+    var groups: [String: [ApiAvailabilityRequest]] = [:]
+    for r in requests {
+      let key = r.org?.name ?? "Requests"
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(r)
+    }
+    return order.map { ($0, groups[$0] ?? []) }
+  }
+}
+
+extension Availability {
+  /// A request as the header's short label: its months ("Jan – Feb", or
+  /// "Jan" when it sits in one), short enough to never crowd the title.
+  public static func shortRange(_ r: ApiAvailabilityRequest, calendar: Calendar) -> String {
+    // A calendar with no locale names months "M1"…"M12": fall back to the
+    // phone's own language.
+    var calendar = calendar
+    // (A bare Calendar(identifier:) reports an empty root locale, not nil.)
+    if (calendar.locale?.identifier ?? "").isEmpty { calendar.locale = .current }
+    let symbols = calendar.shortStandaloneMonthSymbols
+    let a = calendar.component(.month, from: r.startDate)
+    let b = calendar.component(.month, from: r.endDate)
+    let y1 = calendar.component(.year, from: r.startDate)
+    let y2 = calendar.component(.year, from: r.endDate)
+    // The year once, at the end; both when the range crosses New Year.
+    if y1 != y2 { return "\(symbols[a - 1]) \(y1) – \(symbols[b - 1]) \(y2)" }
+    return a == b ? "\(symbols[a - 1]) \(y2)" : "\(symbols[a - 1]) – \(symbols[b - 1]) \(y2)"
   }
 }

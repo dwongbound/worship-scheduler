@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { TEAM_ROLE_FIELDS } from "@/lib/teamRoleStore";
+import { orgBranding } from "@/lib/orgBranding";
 import { calendarResyncNeeded, resolveProfileEmail } from "@/lib/profile";
 import {
   disconnectOrg,
@@ -63,6 +64,10 @@ export async function GET() {
               spotifyDisplayName: true,
               spotifyUserId: true,
               googleCalRefreshToken: true,
+              appIcon: true,
+              brandColor: true,
+              appName: true,
+              loadingMessage: true,
             },
           },
         },
@@ -111,6 +116,9 @@ export async function GET() {
       // Whether the ORG has connected Google Calendar (the /profile hint).
       // Which account is admin-only: /api/google-calendar/status.
       orgGoogleCalendarConnected: !!m.org.googleCalRefreshToken,
+      // The org's look in the iPhone app (built-in icon key + accent colour),
+      // defaults filled in so the app never has to guess.
+      ...orgBranding(m.org),
     })),
     teams: teamMembers.map((tm) => ({
       id: tm.team.id,

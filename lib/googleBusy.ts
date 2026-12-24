@@ -136,6 +136,47 @@ export function busyWindows(
 }
 
 /**
+ * The hours of the day an import reads (Dylan 2026-12-22: "select hours"):
+ * only busy time inside [fromMinute, toMinute) becomes a block. null = all day,
+ * which is what every import before this did.
+ */
+export interface ImportHours {
+  fromMinute: number;
+  toMinute: number;
+}
+
+/**
+ * The hours as a request sends them (query strings or JSON). Anything that
+ * isn't a sensible window — missing, not whole minutes, out of the day, or
+ * empty — is null: all day, never a guess.
+ */
+export function parseImportHours(from: unknown, to: unknown): ImportHours | null {
+  const f = typeof from === "string" ? Number(from) : from;
+  const t = typeof to === "string" ? Number(to) : to;
+  if (typeof f !== "number" || typeof t !== "number") return null;
+  if (!Number.isInteger(f) || !Number.isInteger(t)) return null;
+  if (f < 0 || t > FULL_DAY_MIN || f >= t) return null;
+  if (f === 0 && t === FULL_DAY_MIN) return null;
+  return { fromMinute: f, toMinute: t };
+}
+
+/**
+ * Windows cut to the chosen hours: a window partly inside keeps only that
+ * part, one wholly outside is dropped, and an all-day block becomes exactly
+ * the hours. Already-merged input stays merged (cutting can't make overlaps).
+ */
+export function clipToHours(windows: BusyWindow[], hours: ImportHours | null): BusyWindow[] {
+  if (!hours) return windows;
+  const out: BusyWindow[] = [];
+  for (const w of windows) {
+    const startMinute = Math.max(w.startMinute, hours.fromMinute);
+    const endMinute = Math.min(w.endMinute, hours.toMinute);
+    if (endMinute > startMinute) out.push({ ymd: w.ymd, startMinute, endMinute });
+  }
+  return out;
+}
+
+/**
  * Busy windows as the availability week view's own entries, which is how the
  * import modal previews them before anything is written.
  *

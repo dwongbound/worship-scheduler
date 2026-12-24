@@ -109,7 +109,7 @@ struct AnswerButtons: View {
 }
 
 /// Trade one of my seats for someone else's: pick their set, add a note,
-/// send. They answer on their own My Sets, and an admin approves after that.
+/// send. They answer on their own My Schedule, and an admin approves after that.
 struct SwapPickerSheet: View {
   let seat: ApiMyAssignment
   /// Runs once a request has been sent, so the list behind reloads.
@@ -131,11 +131,7 @@ struct SwapPickerSheet: View {
         .animation(.smooth(duration: 0.3), value: phase)
         .navigationTitle("Swap \(RoleLabels.label(for: seat.role))")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close") { dismiss() }
-          }
-        }
+        .sheetChrome(close: { dismiss() })
         .navigationDestination(for: ApiSwapCandidate.self) { candidate in
           SwapConfirmView(seat: seat, candidate: candidate) {
             await sent()
@@ -228,7 +224,7 @@ struct SwapCandidateRow: View {
   let candidate: ApiSwapCandidate
 
   var body: some View {
-    // Same shape as a My Sets row: the date tile, the set's name, then the
+    // Same shape as a My Schedule row: the date tile, the set's name, then the
     // time and who it's with on one quiet line; warnings underneath.
     HStack(alignment: .top, spacing: 12) {
       DateTile(date: candidate.set.startsAt)
@@ -323,7 +319,7 @@ struct SwapTradeCard: View {
       HStack(spacing: 10) {
         Image(systemName: "arrow.up.arrow.down")
           .font(.footnote.weight(.bold))
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(Color.twAccent)
           .frame(width: 28, height: 28)
           .background(Circle().fill(Color.twAccentSoft))
           .frame(width: 52)
@@ -331,12 +327,12 @@ struct SwapTradeCard: View {
       }
       .padding(.vertical, 6)
       .accessibilityHidden(true)
-      side(take, caption: "You get", tint: .accentColor)
+      side(take, caption: "You get", tint: Color.twAccent)
       if showsWith {
       HStack(spacing: 8) {
         Image(systemName: "person.2.fill")
           .font(.footnote)
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(Color.twAccent)
         Text("With \(with)")
           .font(TW.subheadline.weight(.semibold))
         Spacer(minLength: 8)

@@ -444,7 +444,7 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   "already in this role", anything else says nothing was saved. DMs go out ONCE per person across the
   whole batch via `lib/slack.ts notifyRosterChanges`/`rosterDmText`, so a month
   of one role is one message, not one per set; a multi-set DM lists sets as
-  plain text and closes with ONE link to My Sets — no per-set links), `admin/templates(+/[id])` (both carry
+  plain text and closes with ONE link to My Schedule — no per-set links), `admin/templates(+/[id])` (both carry
   `practices` — a weekday + window list that REPLACES the whole set, like the
   rules PUT; omitting the field on a PATCH leaves the existing ones alone, so
   renaming a time can't wipe them),
@@ -906,6 +906,17 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
 - `mobileToken.ts` — the iOS app's bearer token: `parseBearer`,
   `mintMobileToken`/`readMobileToken` (NextAuth `encode`/`decode`, same secret,
   claims and 30-day life as a web session — no token table). ✅tested
+- `push/` — iPhone push notifications. `orgMessagingContext` now hands every
+  personal-DM notifier a `DmSender` (`orgIntegration.ts dmSender`) that posts
+  the chat DM (if the person is linked) AND pushes to their phones
+  (`push/index.ts pushToUser`), so the DM notifiers no longer filter on
+  `slackUserId` — a person with no Slack still gets the push. The push is the
+  DM's own text taken apart (`push/message.ts pushFromChatText`: bold lead →
+  title, first link → the `path` a tap opens). `push/apns.ts` is the HTTP/2
+  sender (token auth, `APNS_*` env; unset = dry run, never throws, a dead
+  token is deleted). Org switches still gate; `User.pushPrefs` is the person's
+  own layer (`/api/me/push-prefs`). Devices: `PushDevice`, registered at
+  `/api/mobile/push`. The daily digest is not pushed. ✅tested
 - `api.ts` — `fetchJsonArray<T>` client helper.
 - `theme.ts` — light/dark/**system** source of truth (mirror in layout script).
 - `prisma.ts` — singleton client from generated output.
@@ -1030,7 +1041,8 @@ which flashed the full-app splash. A surface with its own drag gesture
 opts out with `data-no-pull`),
 `StatusBadge`, `ExportIcsButton`, `LoadingProvider`.
 Primitives in `components/common/`: `Badge Banner Button Card Checkbox
-ColorPicker Dropdown Input Modal Select Stepper LoadingDots LoadingScreen`.
+ColorPicker Dropdown Input Modal Select Stepper LoadingDots LoadingScreen
+RotalySpinner`.
 (`Dropdown` portals its menu to `<body>` so a modal can't clip it, then places
 it with `lib/dropdownPosition.ts placeMenu` — it renders the panel hidden for
 one pass to MEASURE it, since the panel's own size is half of where it can go.)

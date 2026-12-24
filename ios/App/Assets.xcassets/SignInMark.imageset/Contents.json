@@ -1,6 +1,7 @@
 {
   "images" : [
-    { "filename" : "SignInMark.png", "idiom" : "universal" }
+    { "filename" : "SignInMark.svg", "idiom" : "universal" }
   ],
-  "info" : { "author" : "xcode", "version" : 1 }
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "preserves-vector-representation" : true }
 }

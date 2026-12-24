@@ -3,6 +3,7 @@
 // Signed out there's no navbar, so the back link is the only way out.
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import { LEGAL_LAST_UPDATED, LEGAL_LINKS } from "@/lib/legal";
 
 export function Section({
@@ -38,9 +39,7 @@ export default function LegalPage({
     <div className="mx-auto max-w-3xl px-4 py-10">
       <div className="flex items-center gap-3">
         <Logo className="h-10 w-10" />
-        <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          TapWorship
-        </span>
+        <Wordmark className="h-7 w-auto" />
       </div>
 
       <h1 className="mt-6 text-2xl font-bold text-gray-900 dark:text-gray-100">{title}</h1>

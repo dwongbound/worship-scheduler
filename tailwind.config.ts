@@ -32,18 +32,22 @@ const config: Config = {
         // classes; we remap that whole palette to the favicon's teal
         // (#3E8A9E at 600) so every button, link, and highlight picks up the
         // brand color without touching individual class names.
+        // Each shade reads `--brand-<shade>` first: an org's own accent
+        // (Org settings → Customize) sets those on <html> (lib/webAccent.ts).
+        // Unset, the fallback is the teal below, so an org that picked no
+        // colour looks exactly as before.
         indigo: {
-          50: "#f1f8f9",
-          100: "#dcedf1",
-          200: "#bcdce2",
-          300: "#8fc4cf",
-          400: "#5aa5b5",
-          500: "#45909f",
-          600: "#3e8a9e", // favicon teal — primary buttons, today pill, links
-          700: "#346e7d", // hover
-          800: "#2f5a66",
-          900: "#2b4c56",
-          950: "#182f37",
+          50: "var(--brand-50, #f1f8f9)",
+          100: "var(--brand-100, #dcedf1)",
+          200: "var(--brand-200, #bcdce2)",
+          300: "var(--brand-300, #8fc4cf)",
+          400: "var(--brand-400, #5aa5b5)",
+          500: "var(--brand-500, #45909f)",
+          600: "var(--brand-600, #3e8a9e)", // favicon teal — primary buttons, today pill, links
+          700: "var(--brand-700, #346e7d)", // hover
+          800: "var(--brand-800, #2f5a66)",
+          900: "var(--brand-900, #2b4c56)",
+          950: "var(--brand-950, #182f37)",
         },
       },
       keyframes: {
@@ -52,20 +56,21 @@ const config: Config = {
           "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.5" },
           "40%": { transform: "translateY(-60%)", opacity: "1" },
         },
-        // Equalizer bars — the "worship music" animation on the splash.
-        equalize: {
-          "0%, 100%": { transform: "scaleY(0.35)" },
-          "50%": { transform: "scaleY(1)" },
+        // An org's own splash icon breathing gently (LoadingScreen, when the
+        // org picked an icon; the default look gets the wheel below).
+        breathe: {
+          "0%, 100%": { opacity: "0.8", transform: "scale(0.98)" },
+          "50%": { opacity: "1", transform: "scale(1.02)" },
         },
-        // Soft breathing pulse for the app name on the splash.
-        "pulse-name": {
-          "0%, 100%": { opacity: "0.6", transform: "scale(0.99)" },
-          "50%": { opacity: "1", transform: "scale(1.015)" },
-        },
-        // Radiating light rings behind the splash mark.
-        radiate: {
-          "0%": { transform: "scale(0.6)", opacity: "0.6" },
-          "100%": { transform: "scale(1.8)", opacity: "0" },
+        // The Rotaly wheel turning in quarter steps with a short rest after
+        // each (RotalySpinner): four steps make the full turn, so the loop
+        // never jumps back. Each step eases in and out by itself.
+        wheel: {
+          "0%": { transform: "rotate(0deg)", animationTimingFunction: "ease-in-out" },
+          "18.75%, 25%": { transform: "rotate(90deg)", animationTimingFunction: "ease-in-out" },
+          "43.75%, 50%": { transform: "rotate(180deg)", animationTimingFunction: "ease-in-out" },
+          "68.75%, 75%": { transform: "rotate(270deg)", animationTimingFunction: "ease-in-out" },
+          "93.75%, 100%": { transform: "rotate(360deg)" },
         },
         // Draws a checkmark by animating the SVG stroke into view (the path
         // sets `stroke-dasharray/-dashoffset: 24` so it starts hidden).
@@ -91,9 +96,8 @@ const config: Config = {
       },
       animation: {
         jump: "jump 1.2s ease-in-out infinite",
-        equalize: "equalize 1s ease-in-out infinite",
-        "pulse-name": "pulse-name 1.8s ease-in-out infinite",
-        radiate: "radiate 2s ease-out infinite",
+        breathe: "breathe 2.4s ease-in-out infinite",
+        wheel: "wheel 2.4s infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
         "toast-in": "toast-in 0.2s ease-out",
         "flash-fade": "flash-fade 1.2s ease-out forwards",

@@ -77,7 +77,7 @@ describe("eventDescription", () => {
         "1. Who Else (E)",
         "2. Gratitude",
         "",
-        "Open this set in TapWorship: https://app.test/calendar?set=s1",
+        "Open this set in Rotaly: https://app.test/calendar?set=s1",
       ].join("\n")
     );
   });

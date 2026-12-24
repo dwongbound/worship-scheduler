@@ -18,6 +18,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import CopyEmailButton from "@/components/CopyEmailButton";
 import RevealRoot from "@/components/RevealRoot";
@@ -25,7 +26,7 @@ import { REVEAL_STAGGER_CLASS } from "@/lib/reveal";
 import { CONTACT_EMAIL, LEGAL_LINKS } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "TapWorship",
+  title: "Rotaly",
   description:
     "Scheduling for teams that serve on a rota: build the roster, collect availability, and let people arrange their own covers.",
 };
@@ -103,7 +104,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3">
           <a href="#top" className="mr-auto flex min-w-0 items-center gap-2.5">
             <Logo className="h-8 w-8" />
-            <span className={`${display} text-lg font-semibold`}>TapWorship</span>
+            <Wordmark className="h-6 w-auto" />
           </a>
           <a
             href="#how"
@@ -152,7 +153,7 @@ export default function HomePage() {
               delayIndex={2}
               className="mt-5 max-w-[34ch] text-lg text-gray-600 dark:text-gray-300"
             >
-              TapWorship builds the roster, keeps everyone&rsquo;s availability in
+              Rotaly builds the roster, keeps everyone&rsquo;s availability in
               one place, and lets the team sort out its own covers.
             </Reveal>
             {/* "Get started" means getting an organization set up, which is a
@@ -305,7 +306,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2.5 px-4 py-7">
           <Logo className="h-6 w-6" />
           <small className="mr-auto text-sm text-gray-500 dark:text-gray-400">
-            TapWorship
+            Rotaly
           </small>
           {LEGAL_LINKS.map((link) => (
             <Link

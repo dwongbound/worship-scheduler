@@ -14,12 +14,31 @@ public struct ApiMyOrg: Codable, Hashable, Identifiable, Sendable {
   public let orgId: String
   public let orgName: String
   public let isAdmin: Bool
+  /// The org's look in this app (see Branding.swift): a built-in icon key and
+  /// an accent colour "#rrggbb". Optional so an older server still decodes.
+  public let appIcon: String?
+  public let brandColor: String?
+  /// What its loading screens say: the app's name and the line under it
+  /// (Org settings → Customize on the web). The server fills the defaults.
+  public let appName: String?
+  public let loadingMessage: String?
   public var id: String { orgId }
+  /// Does the server know about org looks at all? A current one always fills
+  /// `appIcon` (defaults included); a site from before branding sends none,
+  /// and refuses a colour change with "Nothing to update."
+  public var serverHasLook: Bool { appIcon != nil }
 
-  public init(orgId: String, orgName: String, isAdmin: Bool) {
+  public init(
+    orgId: String, orgName: String, isAdmin: Bool, appIcon: String? = nil, brandColor: String? = nil,
+    appName: String? = nil, loadingMessage: String? = nil
+  ) {
     self.orgId = orgId
     self.orgName = orgName
     self.isAdmin = isAdmin
+    self.appIcon = appIcon
+    self.brandColor = brandColor
+    self.appName = appName
+    self.loadingMessage = loadingMessage
   }
 }
 
@@ -174,10 +193,14 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
   public let alwaysInGroupChats: Bool?
   /// Slack is linked for them in this org. Absent = unknown.
   public let slackConnected: Bool?
+  /// Their answers to this org's availability requests. Absent from an
+  /// older server.
+  public let availabilityResponses: [ApiAdminResponse]?
 
   public init(
     id: String, name: String, username: String, isMD: Bool, isAdmin: Bool, teams: [ApiMemberTeam],
-    signInWith: String? = nil, alwaysInGroupChats: Bool? = nil, slackConnected: Bool? = nil
+    signInWith: String? = nil, alwaysInGroupChats: Bool? = nil, slackConnected: Bool? = nil,
+    availabilityResponses: [ApiAdminResponse]? = nil
   ) {
     self.id = id
     self.name = name
@@ -188,9 +211,24 @@ public struct ApiAdminUser: Codable, Hashable, Identifiable, Sendable {
     self.signInWith = signInWith
     self.alwaysInGroupChats = alwaysInGroupChats
     self.slackConnected = slackConnected
+    self.availabilityResponses = availabilityResponses
   }
 
   public var inEveryChat: Bool { alwaysInGroupChats ?? false }
+
+  /// A copy with some fields changed and every other one kept, so a local
+  /// edit can't quietly drop a field it didn't mention (Slack, chats, answers).
+  public func with(
+    name: String? = nil, isAdmin: Bool? = nil, isMD: Bool? = nil,
+    teams: [ApiMemberTeam]? = nil, alwaysInGroupChats: Bool? = nil
+  ) -> ApiAdminUser {
+    ApiAdminUser(
+      id: id, name: name ?? self.name, username: username, isMD: isMD ?? self.isMD,
+      isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith,
+      alwaysInGroupChats: alwaysInGroupChats ?? self.alwaysInGroupChats,
+      slackConnected: slackConnected, availabilityResponses: availabilityResponses
+    )
+  }
 
   /// On no team = scheduled for nothing — worth flagging to an admin.
   public var isOnNoTeam: Bool { teams.isEmpty }

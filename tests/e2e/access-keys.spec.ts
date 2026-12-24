@@ -1,5 +1,5 @@
 // Personal access keys: a person makes one on their profile, an assistant
-// reads TapWorship through it (GET /api/agent, and /api/mcp as an MCP server),
+// reads Rotaly through it (GET /api/agent, and /api/mcp as an MCP server),
 // a key made to act for them confirms and asks for cover through the app's own
 // routes, and revoking a key shuts it off at once. Same design as vff-app's.
 //
@@ -47,7 +47,7 @@ async function revokeAll(page: Page) {
   for (const k of keys) await page.request.delete(`/api/access-keys/${k.id}`);
 }
 
-test("a key reads TapWorship read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
+test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");
@@ -137,7 +137,7 @@ test("a key made to act for you asks for cover and withdraws it through MCP", as
   expect(await tool(outside, key, "request_cover", { assignmentId: seatId, reason: "e2e trip" })).toEqual({
     data: { done: "requestSwap", assignmentId: seatId, status: "Asked for cover" },
   });
-  // The app itself shows it: My Sets lists the seat as asked for cover.
+  // The app itself shows it: My Schedule lists the seat as asked for cover.
   await page.goto("/set-manager");
   await expect(page.getByRole("button", { name: "Cancel cover request" }).first()).toBeVisible();
 

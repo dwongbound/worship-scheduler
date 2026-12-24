@@ -199,14 +199,14 @@ export function escapeIcsText(text: string): string {
  */
 export function buildIcs(
   events: IcsEvent[],
-  calendarName = "TapWorship",
+  calendarName = "Rotaly",
   timeZone: string = appTimeZone()
 ): string {
   const now = new Date();
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//TapWorship//EN",
+    "PRODID:-//Rotaly//EN",
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
     `X-WR-TIMEZONE:${timeZone}`,
   ];

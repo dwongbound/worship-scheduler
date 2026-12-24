@@ -1,5 +1,5 @@
 "use client";
-// "My Sets" tab — everything I'm on, split by what each set is waiting on:
+// "My Schedule" tab — everything I'm on, split by what each set is waiting on:
 //   1. Covers / Swaps — cover requests I could take, targeted swaps proposed
 //      to me, and my own slots mid-handoff (cover offered, swap in progress,
 //      or taken and awaiting an admin's approval). Everything in flight.

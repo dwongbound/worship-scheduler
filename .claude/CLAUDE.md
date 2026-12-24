@@ -60,20 +60,32 @@ Playwright (e2e) · Docker.
 - **Theme:** `lib/theme.ts` is the single source of truth for the
   light/dark/**system** modes; the inline script in `app/layout.tsx` mirrors
   its resolve logic to avoid a flash. Keep them in sync.
-- **Loaders:** `Spinner` (generic), `LoadingDots` (3 jumping dots for
-  in-place refreshes — keep content mounted so data doesn't flash),
-  `LoadingScreen` (full-screen pulsing-name + equalizer splash). Custom
-  keyframes (`jump`, `equalize`, `pulse-name`, `radiate`) live in
-  `tailwind.config.ts`.
-- **Branding:** the mark is the real artwork, not a drawing of it. The 3000px
-  master lives at `assets/tw-logo-master.png` (source only, never served);
-  everything shipped is derived from it — `public/tw-logo.png` (256px, what
-  `Logo.tsx` renders), `app/icon.png` (512px favicon) and `app/apple-icon.png`
-  (180px). Next serves the last two by filename, and `app/manifest.ts` points
-  at them. The apple icon is the ONE that's flattened onto the disc's own
-  `#121212`: iOS composites transparency onto black, so a transparent one
-  would lose the disc entirely. Regenerate with `sips -z <n> <n>` from the
-  master.
+- **Loaders:** `RotalySpinner` (the wordmark's wheel turning in quarter
+  steps: `look="brand"` ink with the coloured quarter in the org's accent
+  (`accent`, `wheelAccent`; amber when no org is known) for a full screen,
+  `look="tint"` in the
+  text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
+  (3 jumping dots for in-place refreshes — keep content mounted so data
+  doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon
+  breathing if it picked one, else the wheel turning, then the active org's
+  name (its chosen app name, else the org's own; never "Rotaly"), with NO
+  line under it, remembered per device with the accent and cleared on sign
+  out. `Org.loadingMessage` is still a column and the API still reads and
+  writes it for older iPhone builds, but nothing shows it and Customize no
+  longer offers it). Custom
+  keyframes (`jump`, `wheel`, …) live in `tailwind.config.ts`. The iPhone app
+  has the same wheel: every `ProgressView()` is it (`RotalyProgressStyle`),
+  and `RotalyLoader` is the full-screen one.
+- **Branding:** the product is **Rotaly** (the domain is still tapworship.com).
+  The artwork lives in `assets/rotaly/` (source only, never served; see its
+  README): the wordmark, the wheel mark and four 1024 icon colourways. The web
+  reads it directly — `Logo.tsx` (rounded ink tile), `Wordmark.tsx`, and the
+  favicon/apple-icon generators via `lib/brandMark.ts`. The iPhone app's
+  primary (default) home-screen icon is still the old "tw" (Classic tw,
+  `assets/tw-logo-master.png`, Dylan 2026-12-20); the Rotaly ink/paper/teal/
+  amber tiles are alternate icons an org or member can pick
+  (`lib/orgBranding.ts` APP_ICONS ⇄ `Branding.icons` ⇄ `ios/project.yml`,
+  pinned by `tests/unit/orgBranding.test.ts`).
 - Prefer extending `components/common/` over one-off styling. API routes
   check the session; admin routes re-check `isAdmin` against the db.
 - **Commit messages:** a succinct one-line subject, then a blank line, then a

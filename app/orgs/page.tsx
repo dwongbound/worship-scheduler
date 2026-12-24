@@ -15,6 +15,7 @@ import InfoTooltip from "@/components/common/InfoTooltip";
 import Modal from "@/components/common/Modal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
+import OrgAppLook from "@/components/OrgAppLook";
 import OrgGoogleCalendar from "@/components/OrgGoogleCalendar";
 import OrgNotifications from "@/components/OrgNotifications";
 import OrgRetention from "@/components/OrgRetention";
@@ -77,12 +78,14 @@ const GCAL_NOTICES: Record<string, { tone: "indigo" | "amber"; text: string }> =
 // The settings card's sub-nav. Each tab owns one group of related settings;
 // everything used to be one long stack in this order. `adminOnly` tabs don't
 // exist for a plain member, who can only read the integration status lines.
+// Order is Dylan's (2026-12-20): General first, Customize last.
 const ORG_TABS = [
-  { key: "integrations", label: "Integrations", adminOnly: false },
+  { key: "general", label: "General", adminOnly: true },
   { key: "teams", label: "Teams", adminOnly: true },
   { key: "scheduling", label: "Scheduling", adminOnly: true },
+  { key: "integrations", label: "Integrations", adminOnly: false },
   { key: "notifications", label: "Notifications", adminOnly: true },
-  { key: "general", label: "General", adminOnly: true },
+  { key: "customize", label: "Customize", adminOnly: true },
 ] as const;
 
 type OrgTabKey = (typeof ORG_TABS)[number]["key"];
@@ -96,9 +99,10 @@ export default function OrgSettingsPage() {
   const { me, refreshMe } = useMe();
   const memberships = me?.memberships ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Which group of settings the card is showing. Integrations is the default
-  // because that's where the Spotify/Google connect round-trips land back.
-  const [tab, setTab] = useState<OrgTabKey>("integrations");
+  // Which group of settings the card is showing: the first tab, General,
+  // except that a Spotify/Google connect round-trip lands back on Integrations
+  // (below), and a plain member only has Integrations.
+  const [tab, setTab] = useState<OrgTabKey>("general");
   // Add-an-org modal (same join-by-key flow as the navbar switcher).
   // Outcome of a Spotify or Google Calendar connect round-trip, read once from
   // ?spotify= / ?gcal= on mount.
@@ -134,6 +138,7 @@ export default function OrgSettingsPage() {
     const gcal = params.get("gcal");
     const status = spotify ?? gcal;
     if (!status) return;
+    setTab("integrations");
     setConnectNotice(
       spotify
         ? SPOTIFY_NOTICES[status] ?? SPOTIFY_NOTICES.error
@@ -603,12 +608,26 @@ export default function OrgSettingsPage() {
                     </>
                   )}
 
+                  {/* The org's look: icon, color and loading screen
+                      (components/OrgAppLook.tsx). Keyed on the org so its
+                      optimistic state resets. */}
+                  {tab === "customize" && selected.isAdmin && slack && (
+                    <OrgAppLook
+                      key={selected.id}
+                      orgId={selected.id}
+                      appIcon={slack.appIcon}
+                      brandColor={slack.brandColor}
+                      appName={slack.appName}
+                      onSaved={refreshMe}
+                    />
+                  )}
+
                   {tab === "general" && (
                     <>
                       {/* Join key — admins can copy it, set a custom one, or rotate
                           to a fresh random key (invalidating the old one). */}
                       {selected.isAdmin && (
-                        <div className="mt-6 space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <div className="space-y-2">
                           <p className="text-sm font-medium">Join key</p>
                           <p className="text-sm text-gray-500">
                             People join this org by entering this key. Rotating it

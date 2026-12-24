@@ -1,4 +1,4 @@
-// POST /api/mcp — TapWorship as an MCP server, for a person's own assistant
+// POST /api/mcp — Rotaly as an MCP server, for a person's own assistant
 // (Jarvis). Stateless Streamable HTTP: one JSON-RPC message (or batch) per
 // POST, a plain JSON reply, tools only. Protocol rules in lib/mcp.ts, tools in
 // lib/agentTools.ts, data in lib/agentSnapshot.ts.

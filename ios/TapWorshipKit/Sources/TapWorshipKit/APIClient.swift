@@ -122,6 +122,22 @@ public struct APIClient: Sendable {
 
   // MARK: Plumbing
 
+  /// How long a page's load waits for the server before giving up with the
+  /// usual "Can't reach" and Try Again. The system's 60 s left a wheel
+  /// spinning long enough to look frozen (Dylan 2026-12-22, Admin › Requests).
+  public static let readTimeout: TimeInterval = 15
+  /// Writes, and reads that wait on Google, keep the system's longer limit:
+  /// a slow save mustn't be reported as failed while the server finishes it.
+  public static let slowTimeout: TimeInterval = 60
+
+  /// Pure: the timeout for one request.
+  public static func timeout(method: String, path: String) -> TimeInterval {
+    guard method.uppercased() == "GET" else { return slowTimeout }
+    // Import's calendar list and preview read the person's Google Calendar.
+    if path.hasPrefix("/api/google-calendar/") { return slowTimeout }
+    return readTimeout
+  }
+
   /// Pure: the request a call would send. `public` so Checks can see it.
   public func makeRequest(
     _ method: String,
@@ -135,6 +151,7 @@ public struct APIClient: Sendable {
     }
     var request = URLRequest(url: url)
     request.httpMethod = method
+    request.timeoutInterval = Self.timeout(method: method, path: path)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     if let body {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
