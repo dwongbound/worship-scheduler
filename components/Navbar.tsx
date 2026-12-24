@@ -325,12 +325,14 @@ export default function Navbar() {
   const pendingAvail = availStatus?.items.find((i) => i.needsResponse) ?? null;
 
   // `mobileLabel` is the short name used by the bottom bar on phones, where
-  // five tabs share the width and "Availabilities" won't fit.
+  // up to six tabs share the width and "Availabilities" or "My Schedule"
+  // won't fit on one line.
   const tabs = [
     { href: "/calendar", label: "Calendar", icon: CALENDAR_ICON },
     {
       href: "/set-manager",
       label: "My Schedule",
+      mobileLabel: "Schedule",
       icon: SWAP_ICON,
       dot: openSwapCount > 0,
       dotTestId: "swap-dot",
@@ -762,7 +764,7 @@ export default function Navbar() {
               </span>
               {/* Labels collapse to nothing on scroll down, leaving icons only. */}
               <span
-                className={`overflow-hidden text-[10px] font-medium leading-tight transition-all duration-300 ease-in-out ${
+                className={`overflow-hidden whitespace-nowrap text-[10px] font-medium leading-tight transition-all duration-300 ease-in-out ${
                   bottomBarCompact ? "max-h-0 opacity-0" : "max-h-4 opacity-100"
                 }`}
               >

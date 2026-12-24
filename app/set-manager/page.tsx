@@ -914,9 +914,10 @@ function AssignmentRow({
           widths at a 44px touch height, so none is a small target tucked in
           a corner; from `sm` up they sit at their own size. Stretched, not
           centred, on phones: when "Request cover" wraps to two lines its
-          neighbours grow to the same height instead of floating mid-row. */}
+          neighbours grow to the same height instead of floating mid-row,
+          the calendar download (the one link here) included. */}
       <div
-        className="flex w-full items-stretch gap-2 sm:w-auto sm:items-center [&>button]:min-h-11 [&>button]:flex-1 [&>button]:text-sm sm:[&>button]:min-h-0 sm:[&>button]:flex-none sm:[&>button]:text-xs"
+        className="flex w-full items-stretch gap-2 sm:w-auto sm:items-center [&>button]:min-h-11 [&>button]:flex-1 [&>button]:text-sm sm:[&>button]:min-h-0 sm:[&>button]:flex-none sm:[&>button]:text-xs [&>a]:h-auto [&>a]:min-h-11 [&>a]:w-11 sm:[&>a]:h-8 sm:[&>a]:min-h-0 sm:[&>a]:w-8"
         onClick={(e) => e.stopPropagation()}
       >
         {a.status === "PENDING_APPROVAL" ? (

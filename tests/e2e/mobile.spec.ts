@@ -23,7 +23,7 @@ test("phone shows the bottom tab bar and navigates with it", async ({ page }) =>
 
   // The desktop tab strip is display:none on phones (getByRole ignores hidden),
   // so only the bottom bar's copy of each tab is reachable — and it navigates.
-  const setsTab = page.getByRole("link", { name: "My Schedule", exact: true });
+  const setsTab = page.getByRole("link", { name: "Schedule", exact: true });
   await expect(setsTab).toHaveCount(1);
   await expect(setsTab).toBeVisible();
 
@@ -38,6 +38,20 @@ test("phone shows the bottom tab bar and navigates with it", async ({ page }) =>
 
   await expect(page).toHaveURL(/\/set-manager/);
   await expect(page.getByRole("heading", { name: "Confirmed" })).toBeVisible();
+});
+
+test("phone bottom bar: an admin's six labels each fit on one line", async ({ page }) => {
+  // Six tabs share the pill; a two-word label wrapped and was cut in half.
+  await login(page, "alice");
+  const bar = page.locator("nav", { has: page.getByRole("link", { name: "Schedule", exact: true }) });
+  await expect(bar.getByRole("link")).toHaveCount(6);
+  const cut = await bar.getByRole("link").evaluateAll((links) =>
+    links
+      .map((link) => link.lastElementChild as HTMLElement)
+      .filter((label) => label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1)
+      .map((label) => label.textContent)
+  );
+  expect(cut).toEqual([]);
 });
 
 test("phone calendar shows the My sets list, not the month grid", async ({ page }) => {
