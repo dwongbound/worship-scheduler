@@ -509,6 +509,16 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,
   `AiWorking` (blocking, Skip keeps the draft), `AiConsidered` (the panel),
   `useAiReady`, `common/AiIcon`. ✅tested
+- `assistant.ts` — the chat in the bottom right corner (`components/Assistant.tsx`,
+  computers only, on the Team page and the review workspace), pure: the two
+  prompts, `buildTeamAsk`, and `checkPlanAnswer`/`checkTeamAnswer`, which turn the
+  model's changes into actions the page already knows and write the label shown
+  for each. It SUGGESTS; the admin applies. Unlike `aiSchedule.ts`, a busy person
+  or a broken rule is a warning, not a refusal. `POST /api/admin/assistant`
+  answers `{reply, suggestions, refused}` and writes nothing: a plan change is
+  staged (`applyPlanActions`), a team change goes through `admin/users/[id]`.
+  Granting admin is left out on purpose. `aiDraft.ts` is the db half shared with
+  Auto schedule. Its own model and cap: `AI_CHAT_MODEL`, `AI_CHAT_DAILY_LIMIT`. ✅tested
 - `ruleNames.ts` — `RuleOptions`, `ruleNamesFrom`: a rule's ids as words.
 - `schedulingRules.ts` — the Rules vocabulary: five person-shaped kinds
   (ONLY_IF_NEEDED, PREFER, SAME_PLAYER weekly-by-set-type or two specific sets,

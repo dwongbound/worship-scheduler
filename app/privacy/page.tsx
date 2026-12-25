@@ -133,7 +133,13 @@ export default function PrivacyPage() {
           passwords and notes are not sent.
         </p>
         <p>
-          It is used only to suggest that schedule.{" "}
+          An administrator can also ask an assistant about the schedule or the team.
+          Their messages are sent the same way, with the names, teams and roles on
+          that page, who is an administrator, and how many upcoming dates each
+          person has.
+        </p>
+        <p>
+          It is used only to answer them and to suggest changes.{" "}
           {/* A promise only for the company whose terms were read. */}
           {ai?.kind !== "compatible" && (
             <>

@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Assistant from "@/components/Assistant";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -32,6 +33,7 @@ import TeamMembersModal from "@/components/TeamMembersModal";
 import { TEAMS_CHANGED_EVENT } from "@/components/Navbar";
 import { useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
+import type { Suggestion, TeamAction } from "@/lib/assistant";
 import { replaceUrl } from "@/lib/urlParam";
 import { type Instrument } from "@/lib/constants";
 import { DEFAULT_TEAM_ROLES, MD_KEY, orderedRoles } from "@/lib/teamRoles";
@@ -373,6 +375,60 @@ function UsersPageInner() {
     },
     [load, adminOrgId]
   );
+
+  // Changes the admin approved in the assistant's chat. Each goes through the
+  // route its button uses, one at a time and in order, since a later one can
+  // build on an earlier one ("add Sam to Youth, then give him drums").
+  const applySuggestions = async (
+    suggestions: Suggestion<TeamAction>[]
+  ): Promise<string | null> => {
+    // Where each person stands as this goes along: `users` won't move until the
+    // reload at the end, and the routes take whole lists.
+    const teamsOf = new Map(
+      (users ?? []).map((u) => [u.id, new Map(u.teams.map((t) => [t.id, t.roles as string[]]))])
+    );
+    const bodyFor = (a: Exclude<TeamAction, { do: "remove" }>) => {
+      const mine = teamsOf.get(a.userId) ?? new Map<string, string[]>();
+      switch (a.do) {
+        case "rename":
+          return { name: a.name };
+        case "director":
+          return { isMD: a.on };
+        case "active":
+          return { teamActive: [{ teamId: a.teamId, active: a.active }] };
+        case "leave":
+          mine.delete(a.teamId);
+          return { teamIds: [...mine.keys()] };
+        case "join":
+          mine.set(a.teamId, a.roles);
+          return { teamRoles: [{ teamId: a.teamId, roles: a.roles }] };
+        case "roles": {
+          const had = mine.get(a.teamId) ?? [];
+          const roles = [...new Set([...had, ...a.add])].filter((r) => !a.remove.includes(r));
+          mine.set(a.teamId, roles);
+          return { teamRoles: [{ teamId: a.teamId, roles }] };
+        }
+      }
+    };
+    const failed: string[] = [];
+    for (const { action, label } of suggestions) {
+      const url = `/api/admin/users/${action.userId}`;
+      const res = await fetch(
+        url,
+        action.do === "remove"
+          ? { method: "DELETE", headers: orgHeaders(adminOrgId) }
+          : {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", ...orgHeaders(adminOrgId) },
+              body: JSON.stringify(bodyFor(action)),
+            }
+      ).catch(() => null);
+      if (!res?.ok) failed.push(label);
+    }
+    load();
+    window.dispatchEvent(new Event(TEAMS_CHANGED_EVENT));
+    return failed.length > 0 ? `Didn't work: ${failed.join("; ")}` : null;
+  };
 
   // Open "Edit details" for one member, seeded with their current name.
   function startDetailsEdit(user: ApiAdminUser) {
@@ -1312,6 +1368,13 @@ function UsersPageInner() {
         onClose={() => setActivityOpen(false)}
         orgId={adminOrgId}
         teams={teams}
+      />
+
+      <Assistant<TeamAction>
+        orgId={adminOrgId}
+        view="team"
+        onApply={applySuggestions}
+        examples={["Who isn't on a team?", "Who has no upcoming sets?"]}
       />
     </div>
   );
