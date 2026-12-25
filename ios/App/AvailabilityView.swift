@@ -187,7 +187,7 @@ struct AvailabilityView: View {
   }
 
   /// The bar pinned above the tab bar: the request on screen as a menu
-  /// (grouped by org when there are several), where it stands under it, and
+  /// (grouped by org when there are several), where it stands beside it, and
   /// Submit or Edit at the right. Nothing when no request is open.
   @ViewBuilder private var requestBar: some View {
     let requests = Availability.activeRequests(data.requests)
@@ -258,38 +258,53 @@ struct AvailabilityView: View {
   }
 
   /// The bar's left half: the request's months with its org's icon, and
-  /// where it stands in small coloured text underneath.
+  /// where it stands beside them (Dylan 2026-12-24: "besides the selected
+  /// request not below"). Slim, or too narrow for the words, it's a dot.
   private func requestLabel(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 6) {
-        OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
-        // Short ("Jan – Feb 2027"): the request's own name is often long and
-        // was cut off here. The full name is in the picker's menu.
-        Text(Availability.shortRange(request, calendar: calendar))
-          .font(TW.subheadline.weight(.semibold))
-          .foregroundStyle(Color.primary)
-          .lineLimit(1)
-        if pickable {
-          Image(systemName: "chevron.up.chevron.down")
-            .font(TW.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
-        // Slim: one line, the status a dot (VoiceOver still reads it).
-        if model.tabBarCompact {
-          Circle().fill(done ? Color.green : Color.orange)
-            .frame(width: 7, height: 7)
-            .transition(.opacity)
+    Group {
+      if model.tabBarCompact {
+        requestLine(request, done: done, pickable: pickable, words: false)
+      } else {
+        ViewThatFits(in: .horizontal) {
+          requestLine(request, done: done, pickable: pickable, words: true)
+          requestLine(request, done: done, pickable: pickable, words: false)
         }
       }
-      if !model.tabBarCompact {
+    }
+    .layoutPriority(1)
+    .frame(minHeight: 44)
+    .contentShape(Rectangle())
+  }
+
+  /// That label's one line, its status in words or as a dot (VoiceOver reads
+  /// the words either way).
+  private func requestLine(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool, words: Bool) -> some View {
+    HStack(spacing: 6) {
+      OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
+      // Short ("Jan – Feb 2027"): the request's own name is often long and
+      // was cut off here. The full name is in the picker's menu.
+      Text(Availability.shortRange(request, calendar: calendar))
+        .font(TW.subheadline.weight(.semibold))
+        .foregroundStyle(Color.primary)
+        .lineLimit(1)
+      if pickable {
+        Image(systemName: "chevron.up.chevron.down")
+          .font(TW.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+      if words {
         Text(done ? "✓ Submitted" : "● Not submitted")
           .font(TW.caption.weight(.medium))
           .foregroundStyle(done ? Color.green : Color.orange)
+          .lineLimit(1)
+          .padding(.leading, 2)
+          .transition(.opacity)
+      } else {
+        Circle().fill(done ? Color.green : Color.orange)
+          .frame(width: 7, height: 7)
           .transition(.opacity)
       }
     }
-    .frame(minHeight: 44)
-    .contentShape(Rectangle())
   }
 
   private func statusMark(_ done: Bool) -> some View {
