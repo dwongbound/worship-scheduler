@@ -71,7 +71,7 @@ struct TeamView: View {
             // A sideways drag on this row scrolls the chips (or does
             // nothing), never Admin's sections or the tabs, whichever end
             // the chips are at.
-            .ownsSideSwipe()
+            .ownsSideSwipe(.both)
             // Opaque enough that rows passing under it don't read through.
             .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }

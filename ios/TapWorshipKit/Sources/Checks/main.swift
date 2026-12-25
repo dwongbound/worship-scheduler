@@ -1224,6 +1224,25 @@ do {
   check("touch lock: a stray change with nothing pulled lasts only the short hold", !lock.isLocked(at: t.addingTimeInterval(TouchLock.hold)))
 }
 
+section("tab swipe")
+check("tab swipe: a level start is a swipe, a steep one a scroll, at once",
+      TabSwipe.isSideways(CGSize(width: -12, height: 3)) == true && TabSwipe.isSideways(CGSize(width: 3, height: 12)) == false)
+check("tab swipe: a slanted start waits, then goes to whichever is ahead",
+      TabSwipe.isSideways(CGSize(width: -10, height: 8)) == nil
+      && TabSwipe.isSideways(CGSize(width: -28, height: 20)) == true
+      && TabSwipe.isSideways(CGSize(width: 20, height: 28)) == false)
+check("tab swipe: a quick flick is decided when the finger lifts",
+      TabSwipe.isSideways(CGSize(width: -12, height: 9), ended: true) == true
+      && TabSwipe.isSideways(CGSize(width: 9, height: 12), ended: true) == false)
+check("tab swipe: a pull or a flick switches, a nudge doesn't",
+      TabSwipe.step(translation: CGSize(width: -95, height: 0), predicted: CGSize(width: -95, height: 0)) == 1
+      && TabSwipe.step(translation: CGSize(width: 40, height: 0), predicted: CGSize(width: 200, height: 0)) == -1
+      && TabSwipe.step(translation: CGSize(width: -40, height: 0), predicted: CGSize(width: -60, height: 0)) == nil)
+check("tab swipe: a row keeps only the direction its actions open",
+      RowSwipe.trailing.owns(dx: -20) && !RowSwipe.trailing.owns(dx: 20)
+      && RowSwipe.leading.owns(dx: 20) && !RowSwipe.leading.owns(dx: -20)
+      && RowSwipe.both.owns(dx: 20) && RowSwipe.both.owns(dx: -20))
+
 check("spinner: a quarter turn a beat, resting at the end of each",
       SpinnerMotion.degrees(at: 0) == 0
       && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90

@@ -124,11 +124,13 @@ struct MainTabView: View {
   /// When the swipe's finger last moved. A reference, so the per-frame
   /// writes during a drag don't re-run this body.
   @State private var touchLock = TouchLockBox()
-  /// Which way this touch was decided to go, from its first movement, and
-  /// the touch it belongs to. Locked for the rest of the touch (Dylan
+  /// Which way this touch goes (TabSwipe.isSideways), and the touch it
+  /// belongs to. Once decided, locked for the rest of the touch (Dylan
   /// 2026-12-22): a sideways swipe doesn't also scroll, a scroll that
-  /// drifts sideways never turns into a tab swipe.
-  @State private var lock: (start: CGPoint, sideways: Bool)?
+  /// drifts sideways never turns into a tab swipe. nil `sideways` = still
+  /// too short and slanted to say. `from` is how far across the finger was
+  /// when it was decided: the page moves from there, with no jump.
+  @State private var lock: (start: CGPoint, sideways: Bool?, from: CGFloat)?
   @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
   /// The bar's slim height, once it has slimmed: barHeight − this is how far
@@ -212,38 +214,32 @@ struct MainTabView: View {
     .simultaneousGesture(
       DragGesture(minimumDistance: 12, coordinateSpace: .global)
         .onChanged { value in
-          // A new touch: decide its axis once, here.
-          if lock?.start != value.startLocation {
-            lock = (value.startLocation, TabSwipe.isSideways(start: value.startLocation, translation: value.translation))
+          // Decide this touch's axis once, as soon as it's clear.
+          if lock?.start != value.startLocation || lock?.sideways == nil {
+            lock = (value.startLocation, TabSwipe.isSideways(value.translation), value.translation.width)
           }
         }
         .updating($pull) { value, pull, _ in
-          let sideways = lock?.start == value.startLocation
-            ? lock?.sideways ?? false
-            : TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
-          guard sideways,
+          guard let lock, lock.start == value.startLocation, lock.sideways == true,
                 !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width)
+                !model.ownsSideSwipe(at: value.startLocation, dx: lock.from, on: selection, width: width)
           else { return }
           model.tabSwipeAt = Date()
           // Resist at the ends, where there's nothing to go to.
-          let dx = value.translation.width
+          let dx = value.translation.width - lock.from
           let step = dx < 0 ? 1 : -1
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
         }
         .onEnded { value in
           touchLock.lock.moved(at: .now, pulled: false)
-          let locked = lock?.start == value.startLocation && lock?.sideways == true
+          // A quick flick can end before any movement settled it.
+          let decided = lock?.start == value.startLocation ? lock?.sideways : nil
+          let sideways = decided ?? TabSwipe.isSideways(value.translation, ended: true) ?? false
           lock = nil
-          guard locked,
+          guard sideways,
                 !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
-                let step = TabSwipe.step(
-                  start: value.startLocation,
-                  translation: value.translation,
-                  predicted: value.predictedEndTranslation,
-                  locked: true
-                )
+                !model.ownsSideSwipe(at: value.startLocation, dx: value.translation.width, on: selection, width: width),
+                let step = TabSwipe.step(translation: value.translation, predicted: value.predictedEndTranslation)
           else { return }
           model.tabSwipeAt = Date()
           // Inside Admin, its own sections come before the next tab.
@@ -468,12 +464,14 @@ struct PausesTabSwipe: ViewModifier {
 }
 
 /// Marks a row whose own sideways swipe does something (swipe actions): a
-/// drag that starts on it is the row's, and doesn't switch tabs. The row
+/// drag that starts on it, in the direction its actions open, is the row's
+/// and doesn't switch tabs; the other direction still does. The row
 /// reports where it is on screen; a gesture on the row itself never hears
 /// the touch, since List hands it straight to the swipe actions.
 struct OwnsSideSwipe: ViewModifier {
   @Environment(AppModel.self) private var model
   @Environment(\.appTab) private var tab
+  let swipe: RowSwipe
   let enabled: Bool
   @State private var id = UUID().uuidString
 
@@ -481,7 +479,7 @@ struct OwnsSideSwipe: ViewModifier {
     content
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
         guard enabled, let tab else { model.sideSwipeZones[id] = nil; return }
-        model.sideSwipeZones[id] = (tab, frame)
+        model.sideSwipeZones[id] = (tab, frame, swipe)
       }
       .onDisappear { model.sideSwipeZones[id] = nil }
   }
@@ -518,7 +516,9 @@ extension View {
   func pausesTabSwipe() -> some View { modifier(PausesTabSwipe()) }
   func adminHeaderInset() -> some View { modifier(AdminHeaderInset()) }
   /// `enabled: false` when the row has no swipe actions right now (read-only).
-  func ownsSideSwipe(_ enabled: Bool = true) -> some View { modifier(OwnsSideSwipe(enabled: enabled)) }
+  func ownsSideSwipe(_ swipe: RowSwipe, enabled: Bool = true) -> some View {
+    modifier(OwnsSideSwipe(swipe: swipe, enabled: enabled))
+  }
 }
 
 /// Holds the tab strip's TouchLock outside SwiftUI's change tracking.
@@ -528,37 +528,6 @@ final class TouchLockBox {
 
 enum AppTab: Hashable {
   case mySets, calendar, availability, admin, account
-}
-
-/// When a finished drag counts as "go to the next tab". Kept separate from
-/// the view so the thresholds read in one place.
-enum TabSwipe {
-  /// Sideways must beat vertical by this much, so a scroll that drifts
-  /// sideways stays a scroll (the web's AXIS_RATIO).
-  static let axisRatio: CGFloat = 2
-  /// A deliberate pull, or a shorter flick that would have carried this far.
-  static let distance: CGFloat = 90
-  static let flickDistance: CGFloat = 180
-  /// Drags starting this close to the left edge belong to the system's
-  /// back-swipe in a pushed screen.
-  static let edgeGuard: CGFloat = 24
-
-  /// Early in a drag: sideways enough, and not from the back-swipe edge.
-  static func isSideways(start: CGPoint, translation: CGSize) -> Bool {
-    start.x >= edgeGuard && abs(translation.width) > abs(translation.height) * axisRatio
-  }
-
-  /// +1 for the next tab (finger moved left), -1 for the previous, nil if
-  /// the drag wasn't a tab swipe.
-  /// `locked`: the touch was already decided sideways, so a later vertical
-  /// wobble doesn't cancel it.
-  static func step(start: CGPoint, translation: CGSize, predicted: CGSize, locked: Bool = false) -> Int? {
-    if start.x < edgeGuard { return nil }
-    let dx = translation.width, dy = translation.height
-    guard locked || abs(dx) > abs(dy) * axisRatio else { return nil }
-    guard abs(dx) >= distance || abs(predicted.width) >= flickDistance else { return nil }
-    return dx < 0 ? 1 : -1
-  }
 }
 
 #Preview("Tabs · member") {

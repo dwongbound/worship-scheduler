@@ -184,14 +184,15 @@ final class AppModel {
   /// swipe are ignored.
   @ObservationIgnored var tabSwipeAt: Date?
   var justSwiped: Bool { tabSwipeAt.map { Date().timeIntervalSince($0) < 0.6 } ?? false }
-  @ObservationIgnored var sideSwipeZones: [String: (tab: AppTab, frame: CGRect)] = [:]
+  @ObservationIgnored var sideSwipeZones: [String: (tab: AppTab, frame: CGRect, swipe: RowSwipe)] = [:]
   /// Matched on height only: the frame is the row's content, but a list row
   /// (and its swipe) spans the screen's width. The padding covers the row's
   /// own insets above and below its content.
   /// Rows parked off to the side (Admin's other half) don't count.
-  func ownsSideSwipe(at point: CGPoint, on tab: AppTab, width: CGFloat) -> Bool {
+  /// Only in the direction the row's actions open (`dx` < 0 = to the left).
+  func ownsSideSwipe(at point: CGPoint, dx: CGFloat, on tab: AppTab, width: CGFloat) -> Bool {
     sideSwipeZones.values.contains {
-      $0.tab == tab && $0.frame.maxX > 0 && $0.frame.minX < width
+      $0.tab == tab && $0.swipe.owns(dx: dx) && $0.frame.maxX > 0 && $0.frame.minX < width
         && point.y >= $0.frame.minY - 12 && point.y <= $0.frame.maxY + 12
     }
   }

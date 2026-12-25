@@ -419,7 +419,7 @@ struct AvailabilityView: View {
           Button("Remove", role: .destructive) { delete(rule) }
             .tint(.red)
         }
-        .ownsSideSwipe()
+        .ownsSideSwipe(.trailing)
       }
     } header: {
       Text("Every week")
@@ -455,7 +455,7 @@ struct AvailabilityView: View {
             Button("Remove", role: .destructive) { delete(block) }
               .tint(.red)
           }
-          .ownsSideSwipe()
+          .ownsSideSwipe(.trailing)
         }
       }
     }
