@@ -171,6 +171,8 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `CRON_SECRET` | optional⁶ | `openssl rand -base64 24` (unique) | `openssl rand -base64 24` (unique, ≠ staging)⁶ |
 | `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL` | optional⁸ | optional⁸ | the address on /privacy + /terms⁸ |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | optional⁹ | optional⁹ | the address on the home page⁹ |
+| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to offer **Schedule with AI**¹⁰ |
+| `AI_SCHEDULE_MODEL` | optional¹⁰ | optional¹⁰ | defaults to `claude-opus-5-6`¹⁰ |
 | `SUPERADMIN_EMAILS` | your email | your email | your email (create orgs, rotate keys)⁴ |
 | `POSTGRES_USER` / `_PASSWORD` / `_DB` | local Docker db creds | n/a (managed by Neon) | n/a (managed by Neon) |
 
@@ -572,6 +574,38 @@ as vff-app's keys.
   everything in one go from `GET /api/agent`.
 
 No environment variables. The migration is `20261113000000_access_keys`.
+
+## Schedule with AI
+
+"Generate New Schedule" can hand the plan to Claude after the ordinary
+rotation fill has run. Admins write free-text **AI notes** in Org settings →
+Scheduling (a third section under Required and Preferences); the AI weighs
+them with every rule and with fairness, and the preview opens with a
+**What the AI weighed** row listing its trade-offs.
+
+The AI only ever chooses among people the app already allows (on the team,
+playing the role, free that day), its answer is checked before use, any slot
+it leaves open is filled by the usual rotation, and any set where it would
+break a **required** rule keeps the rotation roster. If the key is missing or
+the call fails, the plan is the ordinary fill and the preview says why. Code:
+`lib/aiSchedule.ts` (prompt + checks), `lib/aiScheduleClient.ts` (the call),
+`lib/aiScheduleRun.ts` (the steps), used by `POST /api/admin/generate`
+with `{ ai: true }`.
+
+¹⁰ Set `ANTHROPIC_API_KEY` in Vercel's env for the deployment (Settings →
+Environment Variables). For a local run:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+Note the app reads only `ANTHROPIC_API_KEY` to decide whether to show the AI
+switch, so set the key for local runs too. One generate is one request; a
+three-month plan is roughly 30–60k input and 5–15k output tokens (about
+$0.20–$0.60 on Claude Opus 5.6). Claude Opus 5.6 needs 30-day data retention
+on the Anthropic account; under zero data retention set
+`AI_SCHEDULE_MODEL=claude-opus-5-5`. Refusals fall back to another model on
+the server side (`fallbacks: "default"`).
 
 ## Timezones
 

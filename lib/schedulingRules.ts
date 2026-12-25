@@ -28,13 +28,20 @@
 //   TOGETHER        two people ALWAYS or NEVER serve on the same set.
 //   LIMIT           at most N sets a WEEK (Mon–Sun) or calendar MONTH.
 //
+// Plus a third tier, AI, which holds one kind:
+//   AI_NOTE         a free-text instruction ("keep the Lee siblings on the
+//                   same Sunday when we can"). The rotation fill can't read
+//                   prose, so it IGNORES these entirely; only the AI pass
+//                   (lib/aiSchedule.ts) reads them, alongside every other
+//                   rule. Never a contradiction, never a seat warning.
+//
 // Weeks and months are read on the app's clock (lib/appTz.ts), for the same
 // reason availability is: "the same week" has to mean the church's week.
 
 import { APP_TZ } from "./appTz";
 import { zonedParts } from "./dates";
 
-export type RuleTier = "REQUIRED" | "PREFERENCE";
+export type RuleTier = "REQUIRED" | "PREFERENCE" | "AI";
 export type RulePeriod = "WEEK" | "MONTH";
 
 export type RuleParams =
@@ -72,7 +79,10 @@ export type RuleParams =
   | { kind: "ROLE_HOST"; role: string; hostRoles: string[] }
   // These two roles may be held by the SAME person on one set. Everything
   // else is one role per person.
-  | { kind: "MAY_DOUBLE"; roles: [string, string] };
+  | { kind: "MAY_DOUBLE"; roles: [string, string] }
+  // ── AI tier ────────────────────────────────────────────────────────────
+  // A plain-language instruction for the AI pass. See the header.
+  | { kind: "AI_NOTE"; text: string };
 
 export type RuleKind = RuleParams["kind"];
 
@@ -166,7 +176,17 @@ export const RULE_KINDS: {
     description: "Two roles one person may hold on the same set.",
     tiers: ["REQUIRED"],
   },
+  {
+    kind: "AI_NOTE",
+    title: "Tell the AI",
+    description: "Anything, in your own words. Only AI scheduling reads it.",
+    tiers: ["AI"],
+  },
 ];
+
+// How long one AI note may be. Long enough for a paragraph, short enough that
+// a list of them can't swamp what's sent to the model.
+export const AI_NOTE_MAX = 500;
 
 export const MAX_RULES = 200;
 export const LIMIT_MAX = 31;
@@ -238,6 +258,13 @@ export function parseRuleParams(raw: unknown): RuleParams | string {
       if (!isPair(r.roles)) return "Pick two roles.";
       if (r.roles[0] === r.roles[1]) return "Pick two different roles.";
       return { kind: "MAY_DOUBLE", roles: [r.roles[0], r.roles[1]] };
+    case "AI_NOTE": {
+      // Whitespace collapsed so a pasted paragraph reads as one line.
+      const text = typeof r.text === "string" ? r.text.replace(/\s+/g, " ").trim() : "";
+      if (!text) return "Write what the AI should keep in mind.";
+      if (text.length > AI_NOTE_MAX) return `Keep it under ${AI_NOTE_MAX} characters.`;
+      return { kind: "AI_NOTE", text };
+    }
     default:
       return "Unknown kind of rule.";
   }
@@ -314,6 +341,9 @@ export function ruleRefs(p: RuleParams): {
       return { users: [], roles: [p.role, ...p.hostRoles], templates: [], sets: [] };
     case "MAY_DOUBLE":
       return { users: [], roles: [...p.roles], templates: [], sets: [] };
+    // Prose names nothing by id, so it can't go stale.
+    case "AI_NOTE":
+      return { users: [], roles: [], templates: [], sets: [] };
   }
 }
 
@@ -559,6 +589,8 @@ export function canonicalKey(p: RuleParams): string {
       return `RH|${p.role}`;
     case "MAY_DOUBLE":
       return `MD|${pairKey(...p.roles)}`;
+    case "AI_NOTE":
+      return `AI|${p.text.toLowerCase()}`;
   }
 }
 
@@ -603,6 +635,8 @@ export function describeRule(p: RuleParams, names: RuleNames): RulePart[] {
       return [S(names.role(p.role)), T(" is only played by someone already on "), S(roleList(p.hostRoles, names))];
     case "MAY_DOUBLE":
       return [S(names.role(p.roles[0])), T(" and "), S(names.role(p.roles[1])), T(" can be played by the same person")];
+    case "AI_NOTE":
+      return [T(p.text)];
   }
 }
 
@@ -669,6 +703,8 @@ export function explainRule(p: RuleParams, tier: RuleTier, names: RuleNames): st
     }
     case "MAY_DOUBLE":
       return `One person can hold both ${names.role(p.roles[0])} and ${names.role(p.roles[1])} on the same set. Every other pair of roles is one person each.`;
+    case "AI_NOTE":
+      return "Only AI scheduling reads this. The AI weighs it alongside your other rules, but never above a required one, and the preview lists what it gave up to follow it.";
   }
 }
 

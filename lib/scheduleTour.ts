@@ -141,6 +141,7 @@ export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
         "An amber “unavailable” mark is someone placed on a set they are not free for. It never blocks you; it is flagged so that it stays a deliberate choice.",
         "An indigo “! held by a rule” role has a seat somebody could fill, but one of your org's required scheduling rules says they must not — so the fill left it open rather than break the rule. Fill it by hand, or change the rule in Org settings → Scheduling.",
         "A yellow box around a seat is the other half of that: a pick that breaks one of those rules. Hover its “!” to read which rule, and the card’s own “!” count says how many it holds. Nothing here is refused — the rules steer Auto schedule, and putting someone somewhere on purpose outranks them — so a banner at the top only counts them and the plan still goes through.",
+        "A plan made with AI also opens with a violet “What the AI weighed” row: click it for the trade-offs the AI made, such as a note it couldn’t fully honour or someone it booked more than usual. If the AI couldn’t run, that row says so in amber and the plan is the usual rotation fill.",
       ],
     },
     preview

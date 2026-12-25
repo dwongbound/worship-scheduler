@@ -5,6 +5,9 @@
 //       { templateIds?: string[] } narrows which recurring sets are expanded
 //       (omitted/empty = all of them), so an admin can schedule just the
 //       Sunday services without touching midweek prayer.
+//       { ai?: true } lets Claude improve on the rotation fill afterwards
+//       (lib/aiScheduleRun.ts); the plan then carries `ai` — what it weighed,
+//       or why it fell back to the ordinary fill.
 //
 // This is a DRY RUN: it computes a proposed schedule and returns it as a
 // StagedPlan WITHOUT writing anything. The admin reviews/tweaks the plan in
@@ -28,11 +31,17 @@ import { buildSchedule, teamKey } from "@/lib/scheduler";
 import { getTeamCatalogs } from "@/lib/teamRoleStore";
 import { loadOrgRules, ruleContext } from "@/lib/schedulingRuleStore";
 import { defaultMDId } from "@/lib/md";
+import { runAiSchedule } from "@/lib/aiScheduleRun";
+import type { AiPlanInfo } from "@/lib/aiSchedule";
 import type { SlotCapacityMap } from "@/lib/constants";
 import { occurrencesInRange, parseLocalDate, upcomingOccurrences } from "@/lib/dates";
 import type { StagedPlan, StagedSet } from "@/lib/types";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+// "Generate with AI" waits on a Claude call, which for a three-month plan can
+// take a minute or two — well past the default function limit.
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
   const admin = await requireOrgAdmin(req);
@@ -305,11 +314,50 @@ export async function POST(req: NextRequest) {
     { schedulingRules, fixedSets, periodBookings }
   );
 
-  const rosters = new Map<string, StagedSet["assignments"]>();
+  let rosters = new Map<string, StagedSet["assignments"]>();
   for (const p of proposals) {
     const roster = rosters.get(p.setId) ?? [];
     roster.push({ userId: p.userId, role: p.role });
     rosters.set(p.setId, roster);
+  }
+
+  // ── 3b. Optionally, let the AI improve on that (lib/aiScheduleRun.ts) ──
+  // The rotation fill above is the baseline: the AI chooses among the same
+  // free, eligible people, anything it breaks a required rule with goes back
+  // to the baseline, and any failure leaves the baseline as it was. So the
+  // MD pass below runs on whichever rosters won, exactly as before.
+  let ai: AiPlanInfo | undefined;
+  if (body.ai === true) {
+    const result = await runAiSchedule({
+      orgId: admin.orgId,
+      sets: stagedList.map((s) => ({
+        key: s.startsAt.toISOString(),
+        startsAt: s.startsAt,
+        durationMinutes: s.durationMinutes,
+        label: s.label,
+        teamId: s.teamId,
+        templateId: s.templateId,
+        setId: s.setId,
+        requiresMD: s.requiresMD,
+        capacities: s.capacities,
+      })),
+      catalogs,
+      users,
+      unavailability: rules,
+      existingCounts,
+      existingTeamCounts,
+      booked: booked.map((b) => ({
+        userId: b.userId,
+        startsAt: b.set.startsAt,
+        teamId: b.set.teamId,
+      })),
+      schedulingRules,
+      fixedSets,
+      periodBookings,
+      baseline: rosters,
+    });
+    rosters = result.rosters;
+    ai = result.info;
   }
 
   // Who's an MD, for deriving each set's designated MD from its roster.
@@ -377,6 +425,7 @@ export async function POST(req: NextRequest) {
   const plan: StagedPlan = {
     sets,
     skipped,
+    ...(ai ? { ai } : {}),
     // Hand the review modal the same starting tallies this fill used, so its
     // "Auto schedule all" reproduces this run rather than a from-zero one.
     baseline: {

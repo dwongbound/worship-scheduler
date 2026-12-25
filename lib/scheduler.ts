@@ -791,6 +791,9 @@ export function buildSchedule(
           case "LEADS_FROM":
           case "ROLE_HOST":
           case "MAY_DOUBLE":
+          // Prose: only the AI pass reads it (lib/aiSchedule.ts). It's the AI
+          // tier, so never in `preferences` either.
+          case "AI_NOTE":
             return 0;
         }
       });

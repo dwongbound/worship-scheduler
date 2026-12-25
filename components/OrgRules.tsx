@@ -37,10 +37,12 @@ import Input from "@/components/common/Input";
 import Modal from "@/components/common/Modal";
 import PersonPicker from "@/components/common/PersonPicker";
 import Select from "@/components/common/Select";
+import SparkleIcon from "@/components/common/SparkleIcon";
 import Toggle from "@/components/common/Toggle";
 import { DAY_ABBRS } from "@/lib/constants";
 import { minutesToShortTimeLabel, shortDateTimeCompact } from "@/lib/dates";
 import {
+  AI_NOTE_MAX,
   LIMIT_MAX,
   RULE_KINDS,
   describeRule,
@@ -95,6 +97,8 @@ interface Draft {
   otherRole: string;
   // Which sets this rule governs: "" = the whole org, else a team id.
   teamId: string;
+  // AI_NOTE: the instruction itself, as typed.
+  text: string;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -116,6 +120,7 @@ const EMPTY_DRAFT: Draft = {
   roles: [],
   otherRole: "",
   teamId: "",
+  text: "",
 };
 
 // The Draft's stand-in for "no one person" on a Limit rule — a real id is a
@@ -149,6 +154,8 @@ function draftFromRule(rule: SchedulingRule): Draft {
       return { ...d, role: p.role, roles: [...p.hostRoles] };
     case "MAY_DOUBLE":
       return { ...d, role: p.roles[0], otherRole: p.roles[1] };
+    case "AI_NOTE":
+      return { ...d, text: p.text };
   }
 }
 
@@ -180,16 +187,20 @@ function paramsFromDraft(d: Draft): RuleParams | string {
       return parseRuleParams({ kind: d.kind, role: d.role, hostRoles: d.roles });
     case "MAY_DOUBLE":
       return parseRuleParams({ kind: d.kind, roles: [d.role, d.otherRole] });
+    case "AI_NOTE":
+      return parseRuleParams({ kind: d.kind, text: d.text });
   }
 }
 
 const kindInfo = (kind: RuleKind) => RULE_KINDS.find((k) => k.kind === kind)!;
 
-// Required first, then preferences in rank order — the shape the list is
-// always kept in, so a section's own order IS its slice of the array.
+// Required first, then preferences in rank order, then the AI notes — the
+// shape the list is always kept in, so a section's own order IS its slice of
+// the array.
 const split = (rules: SchedulingRule[]) => ({
   required: rules.filter((r) => r.tier === "REQUIRED"),
   preferences: rules.filter((r) => r.tier === "PREFERENCE"),
+  ai: rules.filter((r) => r.tier === "AI"),
 });
 
 export default function OrgRules({ orgId }: { orgId: string }) {
@@ -325,9 +336,9 @@ export default function OrgRules({ orgId }: { orgId: string }) {
 
   function reorderPreferences(from: number, to: number) {
     if (!rules) return;
-    const { required, preferences } = split(rules);
+    const { required, preferences, ai } = split(rules);
     if (to < 0 || to >= preferences.length) return;
-    optimistic([...required, ...arrayMove(preferences, from, to)]);
+    optimistic([...required, ...arrayMove(preferences, from, to), ...ai]);
   }
 
   // The list as it would be with the builder's rule saved: an edit stays where
@@ -351,10 +362,12 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     if (current && current.tier === tier) {
       return list.map((r) => (r.id === id ? rule : r));
     }
-    const { required, preferences } = split(list.filter((r) => r.id !== id));
+    const { required, preferences, ai } = split(list.filter((r) => r.id !== id));
     return tier === "REQUIRED"
-      ? [...required, rule, ...preferences]
-      : [...required, ...preferences, rule];
+      ? [...required, rule, ...preferences, ...ai]
+      : tier === "PREFERENCE"
+        ? [...required, ...preferences, rule, ...ai]
+        : [...required, ...preferences, ...ai, rule];
   }
 
   async function saveBuilder(
@@ -382,7 +395,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     );
   }
 
-  const { required, preferences } = split(rules);
+  const { required, preferences, ai } = split(rules);
 
   return (
     <div>
@@ -451,6 +464,31 @@ export default function OrgRules({ orgId }: { orgId: string }) {
         />
       </RuleSection>
 
+      <RuleSection
+        title="AI"
+        icon={<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />}
+        hint="Anything, in your own words. Only AI scheduling reads these: the AI weighs them with the rules above, never above a required one, and the preview lists what it gave up to follow them."
+        count={ai.length}
+        empty="No AI notes yet. Try “Keep the Lee siblings on the same Sunday when we can.”"
+      >
+        <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+          {ai.map((rule) => (
+            <RuleRow
+              key={rule.id}
+              rule={rule}
+              names={names}
+              busy={busy}
+              onToggle={(on) => toggle(rule.id, on)}
+              onEdit={() => {
+                setBuilderError("");
+                setBuilder({ editingId: rule.id, draft: draftFromRule(rule) });
+              }}
+              onDelete={() => remove(rule.id)}
+            />
+          ))}
+        </ul>
+      </RuleSection>
+
       {builder && options && (
         <RuleBuilder
           editing={builder.editingId !== null}
@@ -485,12 +523,14 @@ function Heading() {
 // of one tier never pushes the other off the page.
 function RuleSection({
   title,
+  icon,
   hint,
   count,
   empty,
   children,
 }: {
   title: string;
+  icon?: React.ReactNode;
   hint: string;
   count: number;
   empty: string;
@@ -499,7 +539,8 @@ function RuleSection({
   return (
     <section className="mb-4 rounded-lg border border-gray-200 dark:border-gray-700">
       <header className="border-b border-gray-200 px-3 py-2 dark:border-gray-700">
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          {icon}
           {title} ({count})
         </p>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
@@ -1154,6 +1195,28 @@ function RuleBuilder({
         </>
       );
       break;
+    case "AI_NOTE":
+      // Not a fill-in-the-blanks sentence: the whole point is free text.
+      sentence = (
+        <div className="w-full">
+          <label htmlFor="ai-note-text" className="sr-only">
+            What should the AI keep in mind?
+          </label>
+          <textarea
+            id="ai-note-text"
+            rows={3}
+            maxLength={AI_NOTE_MAX}
+            value={draft.text}
+            onChange={(e) => set({ text: e.target.value })}
+            placeholder="e.g. Keep the Lee siblings on the same Sunday when we can, and give new drummers a set with an experienced bassist."
+            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-gray-600 dark:bg-gray-900"
+          />
+          <p className="mt-1 text-right text-xs text-gray-400">
+            {draft.text.length}/{AI_NOTE_MAX}
+          </p>
+        </div>
+      );
+      break;
   }
 
   return (
@@ -1255,7 +1318,9 @@ function RuleBuilder({
         </Select>
       </div>
 
-      <p className="mb-2 text-sm font-medium">Fill in the blanks</p>
+      <p className="mb-2 text-sm font-medium">
+        {tier === "AI" ? "In your own words" : "Fill in the blanks"}
+      </p>
       {/* `items-baseline` keeps the glue words sitting on the controls' text
           rather than floating mid-box, and the blanks share one width (see
           Blank) so two people read as a balanced pair instead of a ragged
@@ -1264,6 +1329,16 @@ function RuleBuilder({
         {sentence}
       </div>
 
+      {tier === "AI" ? (
+        <p className="mb-5 flex items-start gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800 dark:bg-violet-500/10 dark:text-violet-200">
+          <SparkleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Read only when you schedule with AI. Plain Auto schedule can’t
+            read prose, so it skips these.
+          </span>
+        </p>
+      ) : (
+      <>
       <p className="mb-2 text-sm font-medium">How strict?</p>
       <div className="mb-5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1293,6 +1368,8 @@ function RuleBuilder({
           />
         </div>
       </div>
+      </>
+      )}
 
       {ready ? (
         <div className="rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">

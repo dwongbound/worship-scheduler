@@ -15,6 +15,7 @@ import InfoTooltip from "@/components/common/InfoTooltip";
 import Select from "@/components/common/Select";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
+import SparkleIcon from "@/components/common/SparkleIcon";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import { usePageLoading } from "@/components/LoadingProvider";
 import TemplateModal from "@/components/TemplateModal";
@@ -162,9 +163,14 @@ function CreateView() {
   const [generateOpen, setGenerateOpen] = useState(false);
   // A generate run is in flight: the review workspace is open on its skeleton.
   const [generating, setGenerating] = useState(false);
+  // …and whether that run asked for AI (the skeleton says it'll take longer).
+  const [generatingWithAi, setGeneratingWithAi] = useState(false);
   // Identifies the current run, so a result that arrives after the user closed
   // the workspace (or started another run) is discarded instead of applied.
   const generateRun = useRef(0);
+  // Whether this server can schedule with AI (it has an ANTHROPIC_API_KEY).
+  // Drives the AI switch in the options dialog; null = not asked yet.
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
 
   // "Request availabilities" form state. `reqTeamIds` = the teams to ask;
   // it defaults to every team in the org once the team list loads.
@@ -396,6 +402,20 @@ function CreateView() {
     reload();
   }, [reload]);
 
+  // Asked once per org (the answer is the server's, but the route is
+  // admin-only, so it needs the org header like everything else here).
+  useEffect(() => {
+    if (!adminOrgId) return;
+    let cancelled = false;
+    fetch("/api/admin/ai-status", { headers: orgHeaders(adminOrgId) })
+      .then((r) => (r.ok ? r.json() : { configured: false }))
+      .then((d) => !cancelled && setAiConfigured(!!d.configured))
+      .catch(() => !cancelled && setAiConfigured(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [adminOrgId]);
+
   // Full-page loader only for the initial load — never for mutations.
   usePageLoading(
     status === "loading" ||
@@ -528,6 +548,7 @@ function CreateView() {
     // modal for another, which read as a flash rather than as progress.
     setGenerateOpen(false);
     setGenerating(true);
+    setGeneratingWithAi(opts.ai === true);
     try {
       const res = await fetch("/api/admin/generate", {
         method: "POST",
@@ -544,6 +565,12 @@ function CreateView() {
         // The skeleton closes with nothing behind it, so the reason has to land
         // on the page — it shows next to the button that started the run.
         setGenerateResult(`Error: ${data.error ?? "unknown"}`);
+      }
+    } catch {
+      // A network drop or a timed-out run (an AI one is the likeliest) answers
+      // with no JSON at all; say so rather than leaving the page silent.
+      if (generateRun.current === run) {
+        setGenerateResult("Error: the schedule couldn't be generated. Try again.");
       }
     } finally {
       if (generateRun.current === run) {
@@ -744,6 +771,9 @@ function CreateView() {
                     : undefined
                 }
               >
+                {/* The AI mark leads the label: this is where a schedule gets
+                    made with AI (the dialog has the switch). */}
+                <SparkleIcon className="h-4 w-4" />
                 Generate New Schedule
               </Button>
               {/* Only when there's something to open: an empty Drafts list is a
@@ -1185,6 +1215,7 @@ function CreateView() {
         requests={requests}
         busy={busyAction === "generate"}
         error={generateResult}
+        aiConfigured={aiConfigured === true}
         onGenerate={generate}
         onClose={() => setGenerateOpen(false)}
       />
@@ -1356,6 +1387,7 @@ function CreateView() {
         onSaveDraft={saveDraft}
         openedDraft={openedDraft}
         loading={generating}
+        loadingWithAi={generatingWithAi}
         drafts={drafts}
         onDeleteDraft={deleteDraft}
         onClose={() => {

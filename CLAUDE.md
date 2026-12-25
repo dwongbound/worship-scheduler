@@ -524,6 +524,23 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   above rotation. All three callers pass them; the prisma side is
   `schedulingRuleStore.ts` (`ruleContext` = nearby sets + a month of bookings
   either side). ✅tested
+- `aiSchedule.ts` / `aiScheduleClient.ts` / `aiScheduleRun.ts` — **Schedule
+  with AI** (the Generate dialog's switch, on whenever `ANTHROPIC_API_KEY` is
+  set; `GET /api/admin/ai-status` tells the UI). The rotation fill runs FIRST
+  and is the baseline; `runAiSchedule` sends Claude each set's slots with only
+  the free + eligible people per role (short refs `p1`/`s1`, never ids), the
+  rules as sentences (stored ones PLUS the built-in role rules no stored rule
+  governs, or it'd break rules it was never told) and the org's `AI_NOTE`
+  rules. Its answer is TRUSTED ONLY AFTER: `sanitizeAiRosters` drops
+  non-candidates/overfill/unknowns, `buildSchedule` re-runs with the AI's seats
+  as `preAssigned` to fill what it left open, and `setsToRevert` puts any set
+  with MORE required-rule warnings (`ruleWarnings`) than its baseline back on
+  the baseline. Every failure = baseline + `StagedPlan.ai.status "skipped"`
+  with a reason. `StagedPlan.ai.considerations` feed
+  `components/AiConsiderations.tsx` ("What the AI weighed"). `AI_NOTE` is the
+  rules' third tier, `"AI"` (a String column, no migration): free text, forced
+  tier, ignored by `buildSchedule`, `findContradiction` and `ruleWarnings`.
+  The preview's own Auto schedule buttons are still rotation-only. ✅tested
 - `roster.ts` — the per-team `active` rule: `schedulableRolesByTeam()` (drops
   inactive memberships, so the auto-fill can't propose them) +
   `inactiveMemberIds()` (who the swap picker flags). ✅tested

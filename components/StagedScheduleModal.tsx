@@ -81,6 +81,8 @@ import OrgRules, {
 } from "./OrgRules";
 import ScheduleHelpModal from "./ScheduleHelpModal";
 import Button from "./common/Button";
+import SparkleIcon from "./common/SparkleIcon";
+import AiConsiderations from "./AiConsiderations";
 import Input from "./common/Input";
 import Badge from "./common/Badge";
 import LoadingDots from "./common/LoadingDots";
@@ -206,6 +208,9 @@ interface StagedScheduleModalProps {
   // wears a skeleton until it lands, rather than leaving the options dialog up
   // and then swapping one modal for another.
   loading?: boolean;
+  // The run in flight is an AI one: the skeleton says so, since it takes a
+  // minute or two rather than a second or two.
+  loadingWithAi?: boolean;
   // The org's saved drafts, and a way to remove one. Used only when a save is
   // refused for want of a slot: "delete one first" is the whole remedy, so it
   // has to be doable right there rather than somewhere else.
@@ -313,6 +318,7 @@ export default function StagedScheduleModal({
   onSaveDraft,
   openedDraft,
   loading = false,
+  loadingWithAi = false,
   drafts = [],
   onDeleteDraft,
   onClose,
@@ -964,6 +970,13 @@ export default function StagedScheduleModal({
           </div>
         }
       >
+        {loadingWithAi && (
+          <p className="mb-3 flex items-center gap-2 rounded-md bg-violet-50 px-3 py-2 text-sm text-violet-800 dark:bg-violet-500/10 dark:text-violet-200">
+            <SparkleIcon className="h-4 w-4 shrink-0 animate-pulse text-violet-500" />
+            The AI is working through your rules and notes. This can take a
+            minute or two.
+          </p>
+        )}
         <WorkspaceSkeleton />
       </Modal>
     );
@@ -1620,6 +1633,10 @@ export default function StagedScheduleModal({
       <p className="text-sm text-gray-600 dark:text-gray-400">
         {summaryParts.join(" · ")}
       </p>
+
+      {/* Made with AI: what it traded off, collapsed to one line until asked
+          (or why it couldn't run, so a fallback never passes as AI's work). */}
+      {plan.ai && <AiConsiderations ai={plan.ai} />}
 
       {/* Unfillable chip: a role has an open slot with no available person to
           fill it (nobody plays it, or all are busy). Look for the red roles. */}

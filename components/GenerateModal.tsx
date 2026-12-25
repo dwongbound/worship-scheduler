@@ -17,6 +17,8 @@ import InfoTooltip from "./common/InfoTooltip";
 import LoadingDots from "./common/LoadingDots";
 import Modal from "./common/Modal";
 import Select from "./common/Select";
+import SparkleIcon from "./common/SparkleIcon";
+import Toggle from "./common/Toggle";
 import SetTypePicker, { type SetTypeColors } from "./SetTypePicker";
 import Stepper from "./common/Stepper";
 import { DAY_ABBRS } from "@/lib/constants";
@@ -32,6 +34,8 @@ export interface GenerateOptions {
   // Omitted when every template is picked — the endpoint reads "all" from an
   // absent list, so the common case sends nothing extra.
   templateIds?: string[];
+  // Let Claude improve on the rotation fill (lib/aiScheduleRun.ts).
+  ai?: boolean;
 }
 
 /** templateId → "#rrggbb". Absent = that set type isn't tinted. */
@@ -43,6 +47,7 @@ export default function GenerateModal({
   requests,
   busy,
   error,
+  aiConfigured,
   onGenerate,
   onClose,
 }: {
@@ -52,6 +57,9 @@ export default function GenerateModal({
   busy: boolean;
   // Message from a failed run, shown in place so the dialog stays open.
   error: string;
+  // Whether the server has an AI key. Off = the switch is shown but locked,
+  // with the reason, so the feature is discoverable rather than invisible.
+  aiConfigured: boolean;
   // Colours ride alongside the options rather than inside them: they're a
   // preview-only reading aid and never reach the API.
   onGenerate: (opts: GenerateOptions, colors: TemplateColors) => void;
@@ -70,6 +78,11 @@ export default function GenerateModal({
   const [picked, setPicked] = useState<string[]>([]);
   // Preview tint per recurring set. Starts empty — no colour is the default.
   const [colors, setColors] = useState<TemplateColors>({});
+  // On by default wherever it's available — that's the point of the feature.
+  const [useAi, setUseAi] = useState(aiConfigured);
+  useEffect(() => {
+    if (open) setUseAi(aiConfigured);
+  }, [open, aiConfigured]);
   // "Everything ticked" is the OPENING state, not a standing rule.
   //
   // Two things make that subtle. The caller rebuilds this array on every
@@ -134,6 +147,7 @@ export default function GenerateModal({
             : { weeks }),
         // All of them = say nothing, which is what the endpoint defaults to.
         ...(allPicked ? {} : { templateIds: picked }),
+        ...(useAi && aiConfigured ? { ai: true } : {}),
       },
       // Only the sets actually being scheduled carry a colour into the review.
       Object.fromEntries(
@@ -164,7 +178,14 @@ export default function GenerateModal({
             Close
           </Button>
           <Button onClick={submit} disabled={busy || !!blocked} title={blocked ?? undefined}>
-            {busy ? <LoadingDots size="sm" /> : "Generate preview"}
+            {busy ? (
+              <LoadingDots size="sm" />
+            ) : (
+              <>
+                {useAi && aiConfigured && <SparkleIcon className="h-4 w-4" />}
+                Generate preview
+              </>
+            )}
           </Button>
         </>
       }
@@ -261,6 +282,28 @@ export default function GenerateModal({
           onColorsChange={setColors}
           emptyText="No weekly recurring sets yet — add one first and there’ll be something to expand."
         />
+
+        {/* ── AI ─────────────────────────────────────────────────────── */}
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2.5 dark:border-violet-500/30 dark:bg-violet-500/10">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-violet-900 dark:text-violet-100">
+              <SparkleIcon className="h-4 w-4 text-violet-500" />
+              Schedule with AI
+            </p>
+            <p className="mt-0.5 text-xs text-violet-800/80 dark:text-violet-200/80">
+              {aiConfigured
+                ? "The AI weighs your rules, your AI notes and fairness together, then lists what it traded off. Required rules still always win. Takes up to a minute or two."
+                : "Not set up on this server yet: it needs an Anthropic API key (ANTHROPIC_API_KEY)."}
+            </p>
+          </div>
+          <Toggle
+            checked={useAi && aiConfigured}
+            onChange={setUseAi}
+            disabled={!aiConfigured}
+            label="Schedule with AI"
+            hideLabel
+          />
+        </div>
 
         {error && (
           <p className="text-sm font-medium text-rose-600 dark:text-rose-400">

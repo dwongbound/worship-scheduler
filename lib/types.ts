@@ -8,6 +8,7 @@ import type {
 } from "./constants";
 import type { TeamRoleDef } from "./teamRoles";
 import type { GuestRoleSpec } from "./guestTeams";
+import type { AiPlanInfo } from "./aiSchedule";
 
 // Re-exported so client components can type a catalog without reaching past
 // the Api* shapes they already import.
@@ -481,6 +482,10 @@ export interface StagedPlan {
   sets: StagedSet[];
   // Sets in the window we left untouched because they're already staffed.
   skipped: number;
+  // Present when the plan was made with AI (lib/aiScheduleRun.ts): whether
+  // the AI's rosters were used, and what it weighed — the preview's "What
+  // the AI weighed" list. Absent on an ordinary generate.
+  ai?: AiPlanInfo;
   // The balancing state the server's fill started from, shipped so the review
   // modal's "Auto schedule all" can re-run the SAME pure algorithm over the
   // SAME inputs (see lib/scheduler.ts). Without it a client-side re-fill would
