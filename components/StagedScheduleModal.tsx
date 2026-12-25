@@ -75,6 +75,7 @@ import {
 import Modal from "./common/Modal";
 import InfoTooltip from "./common/InfoTooltip";
 import AiConsidered from "./AiConsidered";
+import Assistant from "./Assistant";
 import AiWorking from "./AiWorking";
 import OrgRules from "./OrgRules";
 import ScheduleHelpModal from "./ScheduleHelpModal";
@@ -169,7 +170,8 @@ import {
   warningTierLabel,
   type SeatWarning,
 } from "@/lib/ruleWarnings";
-import { withAiEdits, type AiReport } from "@/lib/aiSchedule";
+import { withAiEdits, type AiReport, type AiSet } from "@/lib/aiSchedule";
+import { applyPlanActions, type PlanAction, type Suggestion } from "@/lib/assistant";
 import { requestAiSchedule } from "@/lib/aiScheduleClient";
 import { setLabel, templateLabel, type RuleOptions } from "@/lib/ruleNames";
 import type { ApiAdminUser, ApiTeam, StagedPlan, StagedSet } from "@/lib/types";
@@ -1230,6 +1232,42 @@ export default function StagedScheduleModal({
     setAiReport(null);
   };
 
+  // One card as the AI reads it: the scheduling pass and the assistant alike.
+  const aiSetOf = (
+    s: StagedSet,
+    editable: boolean,
+    locked: (a: StagedSet["assignments"][number]) => boolean
+  ): AiSet => ({
+    key: stagingKey(s),
+    setId: setIdOf(s),
+    startsAt: s.startsAt,
+    durationMinutes: s.durationMinutes,
+    label: s.label,
+    teamId: s.teamId ?? null,
+    templateId: s.templateId ?? null,
+    requiresMD: s.requiresMD,
+    slotCapacities: s.slotCapacities,
+    seats: s.assignments.map((a) => ({ userId: a.userId, role: a.role, locked: locked(a) })),
+    guestSeats: s.guestSeats,
+    editable,
+    mdUserId: mdInfo(s).mdUserId,
+  });
+
+  // Changes the admin approved in the assistant's chat, staged like any other
+  // edit here. ⌘Z takes them back in one go, as it does a paste.
+  const applySuggestions = (suggestions: Suggestion<PlanAction>[]): string | null => {
+    const { sets: after, skipped } = applyPlanActions(
+      sets,
+      suggestions.map((s) => s.action),
+      stagingKey
+    );
+    const idx = sets.findIndex((s) => stagingKey(s) === suggestions[0].action.key);
+    setUndoStack((stack) => pushUndo(stack, { idx: Math.max(idx, 0), before: sets, after }));
+    setSets(after);
+    if (skipped === 0) return null;
+    return `Applied, except ${plural(skipped, "change")} to seats that have moved since.`;
+  };
+
   // Hand a freshly filled plan to the AI (POST /api/admin/ai-schedule), which
   // reads the org's AI rules and answers with seats to change. `draft` is
   // already on screen, so it is what stays if this is skipped, fails, or there
@@ -1260,24 +1298,7 @@ export default function StagedScheduleModal({
     try {
       const { edits, report } = await requestAiSchedule(
         orgId,
-        draft.map((s) => ({
-          key: stagingKey(s),
-          setId: setIdOf(s),
-          startsAt: s.startsAt,
-          durationMinutes: s.durationMinutes,
-          label: s.label,
-          teamId: s.teamId ?? null,
-          templateId: s.templateId ?? null,
-          requiresMD: s.requiresMD,
-          slotCapacities: s.slotCapacities,
-          seats: s.assignments.map((a) => ({
-            userId: a.userId,
-            role: a.role,
-            locked: kept(s, a),
-          })),
-          guestSeats: s.guestSeats,
-          editable: editable(s),
-        })),
+        draft.map((s) => aiSetOf(s, editable(s), (a) => kept(s, a))),
         abort.signal
       );
       if (abort.signal.aborted) return;
@@ -2489,6 +2510,14 @@ export default function StagedScheduleModal({
         of the confirmation rather than out of the review. */}
     {/* The guided tour. Opened by Help, and once on its own the first time this
         browser reaches this workspace. */}
+    <Assistant<PlanAction>
+      inModal
+      orgId={orgId}
+      view="plan"
+      context={() => ({ sets: sets.map((s) => aiSetOf(s, true, (a) => !!a.locked)) })}
+      onApply={applySuggestions}
+      examples={["Who is playing the most?", "Which sets still have open seats?"]}
+    />
     <ScheduleHelpModal open={helpOpen} preview={preview} ai={!!aiReady} onClose={closeHelp} />
 
     {/* The org's scheduling rules, over the plan they govern. The editor owns

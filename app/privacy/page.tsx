@@ -3,6 +3,7 @@
 // a URL only Google knows about.
 import type { Metadata } from "next";
 import LegalPage, { Section } from "@/components/LegalPage";
+import { aiSettings } from "@/lib/aiProviders";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 
 export const metadata: Metadata = {
@@ -10,7 +11,13 @@ export const metadata: Metadata = {
   description: "What Rotaly stores about you, why, and how to have it deleted.",
 };
 
+// Read per request, not baked in at build: the page names the AI company this
+// deployment sends to, and that is a setting (lib/aiProviders.ts).
+export const dynamic = "force-dynamic";
+
 export default function PrivacyPage() {
+  const ai = aiSettings();
+  const aiName = ai?.name ?? "Anthropic";
   return (
     <LegalPage
       title="Privacy Policy"
@@ -119,16 +126,28 @@ export default function PrivacyPage() {
       <Section title="Scheduling with AI">
         <p>
           Where AI scheduling is switched on, an administrator&rsquo;s Auto schedule
-          sends the plan to Anthropic, which provides the AI. That is the names of the
+          sends the plan to {aiName}, which provides the AI. That is the names of the
           team members who could serve, the roles they play, whether each is free for
           each date (never why, and no calendar event details), the dates they already
           serve, and the scheduling rules the administrator wrote. Email addresses,
           passwords and notes are not sent.
         </p>
         <p>
-          It is used only to suggest that schedule. Anthropic&rsquo;s business terms do
-          not let it train its models on this information. An administrator reviews
-          every suggestion before anything is saved.
+          An administrator can also ask an assistant about the schedule or the team.
+          Their messages are sent the same way, with the names, teams and roles on
+          that page, who is an administrator, and how many upcoming dates each
+          person has.
+        </p>
+        <p>
+          It is used only to answer them and to suggest changes.{" "}
+          {/* A promise only for the company whose terms were read. */}
+          {ai?.kind !== "compatible" && (
+            <>
+              Anthropic&rsquo;s business terms do not let it train its models on this
+              information.{" "}
+            </>
+          )}
+          An administrator reviews every suggestion before anything is saved.
         </p>
       </Section>
 

@@ -75,6 +75,8 @@ export interface AiSet {
   guestSeats?: { userId: string; role: string }[];
   /** False = context only (the other cards, when one card is being filled). */
   editable: boolean;
+  /** Who leads it. Only the assistant is told; the scheduling pass never moves it. */
+  mdUserId?: string | null;
 }
 
 export interface AiPerson extends SchedulerUser {
@@ -186,10 +188,10 @@ export interface AiAsk {
   people: Map<string, string>;
 }
 
-const catalogOf = (set: AiSet, ctx: AiContext) =>
+export const catalogOf = (set: AiSet, ctx: AiContext) =>
   (set.teamId ? ctx.catalogs.get(set.teamId) : null) ?? DEFAULT_TEAM_ROLES;
 
-const rolesOf = (p: SchedulerUser, teamId: string | null): string[] =>
+export const rolesOf = (p: SchedulerUser, teamId: string | null): string[] =>
   teamId ? (p.rolesByTeam[teamId] ?? []) : Object.values(p.rolesByTeam).flat();
 
 const asWindow = (set: AiSet) => ({
@@ -198,13 +200,13 @@ const asWindow = (set: AiSet) => ({
   durationMinutes: set.durationMinutes,
 });
 
-const freeFor = (userId: string, set: AiSet, ctx: AiContext) =>
+export const freeFor = (userId: string, set: AiSet, ctx: AiContext) =>
   isUserAvailable(userId, asWindow(set), ctx.unavailability);
 
 /** One line of text, whatever a name or label contains. */
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+export const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
-function dateLabel(at: Date, timeZone: string, withTime = false): string {
+export function dateLabel(at: Date, timeZone: string, withTime = false): string {
   return at.toLocaleString("en-US", {
     timeZone,
     weekday: "short",
@@ -214,8 +216,12 @@ function dateLabel(at: Date, timeZone: string, withTime = false): string {
   });
 }
 
-/** The draft and everything around it, as the message the model reads. */
-export function buildAiAsk(sets: AiSet[], ctx: AiContext): AiAsk {
+/**
+ * The draft and everything around it, as the message the model reads. `forChat`
+ * adds what only a conversation needs: who leads each set, and who plays a role
+ * but is busy (an admin may seat them anyway, or ask why they weren't).
+ */
+export function buildAiAsk(sets: AiSet[], ctx: AiContext, forChat = false): AiAsk {
   const tz = ctx.timeZone ?? APP_TZ;
   const setIds = new Map<string, string>();
   const personIds = new Map<string, string>();
@@ -271,6 +277,7 @@ export function buildAiAsk(sets: AiSet[], ctx: AiContext): AiAsk {
       set.label ? oneLine(set.label) : null,
       set.teamId ? oneLine(ctx.names.team(set.teamId)) : null,
       set.requiresMD ? "needs a musical director" : null,
+      forChat && set.mdUserId ? `led by ${who(set.mdUserId)}` : null,
       set.editable ? "can change" : "can't change",
     ].filter(Boolean);
     lines.push(`## ${title.join(" | ")}`);
@@ -282,13 +289,17 @@ export function buildAiAsk(sets: AiSet[], ctx: AiContext): AiAsk {
       for (let n = inRole.length; n < count; n++) seats.push("empty");
       let line = `${role.key} (${oneLine(role.label)}): ${seats.join(", ")}`;
       if (set.editable) {
-        const free = relevant.filter(
+        const others = relevant.filter(
           (p) =>
             rolesOf(p, set.teamId).includes(role.key) &&
-            !inRole.some((a) => a.userId === p.id) &&
-            freeFor(p.id, set, ctx)
+            !inRole.some((a) => a.userId === p.id)
         );
+        const free = others.filter((p) => freeFor(p.id, set, ctx));
         line += ` | free: ${free.map((p) => who(p.id)).join(", ") || "nobody else"}`;
+        if (forChat && free.length < others.length) {
+          const busy = others.filter((p) => !free.includes(p));
+          line += ` | busy: ${busy.map((p) => who(p.id)).join(", ")}`;
+        }
       }
       lines.push(line);
     }
@@ -368,7 +379,7 @@ export function withAiEdits<S extends { userId: string; role: string }>(
   return out;
 }
 
-const withSeats = (sets: AiSet[], edits: AiEdit[]): AiSet[] =>
+export const withSeats = (sets: AiSet[], edits: AiEdit[]): AiSet[] =>
   sets.map((set) => ({
     ...set,
     seats: withAiEdits<AiSeat>(
@@ -379,7 +390,7 @@ const withSeats = (sets: AiSet[], edits: AiEdit[]): AiSet[] =>
   }));
 
 /** The seats that break a REQUIRED rule, plus sets left with nobody to lead. */
-function requiredBreaks(sets: AiSet[], ctx: AiContext): Map<string, Set<string>> {
+export function requiredBreaks(sets: AiSet[], ctx: AiContext): Map<string, Set<string>> {
   // Off rules ride along: a role rule that is present but OFF means something
   // different from no rule at all (see resolveRoleBehavior).
   const rules = ctx.rules.filter((r) => r.tier === "REQUIRED");

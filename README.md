@@ -165,8 +165,11 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `APNS_BUNDLE_ID` | optional⁹ | optional⁹ | defaults to `com.tapworship.app`⁹ |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | only if not `<NEXTAUTH_URL>/api/google-calendar/callback`⁷ | unset | unset |
 | `GOOGLE_CALENDAR_WEBHOOK_URL` | your HTTPS tunnel's `…/api/google-calendar/webhook`⁷ | unset | unset |
-| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI scheduling¹⁰ |
-| `AI_MODEL` / `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6` / `30`¹⁰ |
+| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI scheduling with Claude¹⁰ |
+| `AI_BASE_URL` / `AI_API_KEY` / `AI_PROVIDER_NAME` | optional¹⁰ | optional¹⁰ | set to use another AI instead¹⁰ |
+| `AI_MODEL` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6`; required with `AI_BASE_URL`¹⁰ |
+| `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | schedules per org per day, default `30`¹⁰ |
+| `AI_CHAT_MODEL` / `AI_CHAT_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | the assistant's own model and messages per org per day¹⁰ |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
 | `SPOTIFY_CLIENT_ID` / `_SECRET` | optional⁵ | optional⁵ | set to enable playlists⁵ |
 | `SPOTIFY_DRY_RUN` | `1` (fake playlists) | `1` (optional) | unset (create for real) |
@@ -226,13 +229,8 @@ iOS, with the app's bundle id; a different client from the web's
 in the Apple Developer portal. Comma-separate several (a debug and a release
 build). Unset = that button's requests are refused with a 503.
 
-¹⁰ **AI scheduling** (`lib/aiClient.ts`, `lib/aiSchedule.ts`). With a key from
-the Claude Console (platform.claude.com), Auto schedule hands the rules' draft to
-Claude, which reads the org's rules, those typed in the admin's own words included, and suggests seats to change; every
-change is checked in code before it lands. Without a key nothing is sent, no
-AI wording shows anywhere, and Auto schedule works as it always has. Calls bill the key's Console account, so set a
-monthly spend limit there too. `AI_DAILY_LIMIT` caps runs per org per day (`0`
-pauses AI), and `ai_runs` records the tokens each run used.
+¹⁰ See [AI scheduling](#ai-scheduling). Unset = no AI anywhere in the app.
+
 ⁹ **iPhone push notifications** (`lib/push`). Every personal bot DM (cover,
 swap, roster, availability request, approval) is also pushed to the person's
 iPhone, even in an org with no Slack, under the same Org settings →
@@ -328,6 +326,97 @@ directly. Changing it takes effect on the next deploy.
   favicon and home-screen icon.
 - **Auth** — `lib/auth.ts` (NextAuth credentials + bcrypt). Pages are
   gated by `proxy.ts`; API routes return JSON 401s.
+
+## AI scheduling
+
+Optional. With an AI connected, **Auto schedule** has it look over the plan the
+scheduling rules just drafted and improve it. With none connected, nothing is
+sent anywhere, no AI wording or icon shows, and Auto schedule works on the rules
+alone.
+
+**What an admin sees**
+
+- A sparkle on the Generate and Auto schedule buttons.
+- **Your own words**, a kind in Org settings → Scheduling rules → Add rule: any
+  sentence ("keep new singers with an experienced leader"), Required or
+  Preference like every other rule, with the same sparkle in front.
+- **What AI considered**, a panel on the preview: each seat it changed, what it
+  compromised on, and what it couldn't do.
+- Skip, while it works, to keep the rules' draft.
+
+**How it works**
+
+1. `buildSchedule` (`lib/scheduler.ts`) drafts the plan from the rules.
+2. `POST /api/admin/ai-schedule` reads the people, availability, bookings and
+   rules from the database and asks the AI for *changes* to that draft
+   (`lib/aiSchedule.ts`).
+3. Every change is checked in code. One that moves a locked person, seats
+   someone who is busy or doesn't play that role, or adds a break of a required
+   rule is dropped and listed in the panel. A rule in someone's own words can't
+   be checked by code, so the AI is told to keep it and to say when it couldn't.
+4. Nothing is saved until the admin applies the preview. If the AI fails, the
+   rules' draft stays and a message says why.
+
+**The assistant.** A sparkle in the bottom right corner of the Team page and the
+schedule preview (computers only) opens a chat about that page: "put John on
+electric guitar on the 14th, but keep the guitarists spread out", "take Sam off
+Youth". It answers and lists the changes it suggests; nothing happens until the
+admin presses Apply.
+
+- On the preview a change is staged like a hand edit, and ⌘Z takes it back.
+- On the Team page it goes through the same admin routes as the page's own
+  controls. It can add, remove, rename and pause people and change their roles. It
+  can't grant admin access.
+- Each suggestion is checked and worded by `lib/assistant.ts`, not by the AI.
+  Someone who is busy or a broken rule is a warning, since rules never stop an
+  admin; a seat or person that doesn't exist is refused.
+- The route is `POST /api/admin/assistant`; it changes nothing itself. A new page
+  joins in by rendering `components/Assistant.tsx` with its own apply function.
+
+**What is sent:** names, roles, whether each person is free on each date (never
+why), the dates they already serve, and the rules; for the assistant, also the
+messages typed to it and, on the Team page, who is an admin and how many upcoming
+sets each person has. Never emails, passwords or notes. `/privacy` says so and names the provider in use.
+
+**Choosing the AI** (`lib/aiProviders.ts`). Set these on the server and redeploy.
+
+*Claude, the default:* a key from the Claude Console (platform.claude.com).
+
+```bash
+ANTHROPIC_API_KEY=...
+AI_MODEL=claude-sonnet-5-6   # optional; default claude-opus-5-6
+```
+
+*Any other:* a service that speaks OpenAI's chat completions format. It needs
+the URL and the model; `AI_API_KEY` can be left out for a local server.
+
+```bash
+AI_BASE_URL=https://api.openai.com/v1
+AI_MODEL=...                 # the model's id, as that service spells it
+AI_API_KEY=...
+AI_PROVIDER_NAME=OpenAI      # what the privacy page calls it; default: the host
+```
+
+| Service | `AI_BASE_URL` |
+| --- | --- |
+| OpenAI | `https://api.openai.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| OpenRouter (many models, one key) | `https://openrouter.ai/api/v1` |
+| Ollama (your own computer) | `http://localhost:11434/v1` |
+
+`AI_BASE_URL` wins when a Claude key is set too, so switching back is removing
+it. Set without `AI_MODEL`, AI is off rather than falling back to Claude. One
+provider is used at a time. Before switching, read the new provider's terms on
+training: the privacy page promises "no training" only for Anthropic. Smaller
+models follow long rule lists less well; the checks in step 3 still hold, so a
+weak answer means fewer useful changes, not a broken schedule.
+
+**Cost and limits.** Calls bill the key's own account, so set a monthly spend
+limit there. `AI_DAILY_LIMIT` caps schedules per org per day (default 30) and
+`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 100); `0` pauses either.
+The assistant uses `AI_CHAT_MODEL`: by default `claude-sonnet-5-6` with Claude,
+and `AI_MODEL` with any other service. The `ai_runs` table records the model and tokens of each run, never
+the question or the answer.
 
 ## Google Calendar
 
