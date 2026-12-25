@@ -2489,7 +2489,7 @@ export default function StagedScheduleModal({
         of the confirmation rather than out of the review. */}
     {/* The guided tour. Opened by Help, and once on its own the first time this
         browser reaches this workspace. */}
-    <ScheduleHelpModal open={helpOpen} preview={preview} onClose={closeHelp} />
+    <ScheduleHelpModal open={helpOpen} preview={preview} ai={!!aiReady} onClose={closeHelp} />
 
     {/* The org's scheduling rules, over the plan they govern. The editor owns
         its own loading and saving, so this is just a frame; closing it bumps

@@ -41,7 +41,6 @@ describe("tourSteps", () => {
       "filter",
       "hover",
       "actions",
-      "ai",
       "lock",
       "card",
       "clipboard",
@@ -101,10 +100,12 @@ describe("tourSteps", () => {
 
   it("says what the AI may and may not do, and where its reasons are", () => {
     for (const preview of [true, false]) {
-      const ai = tourSteps({ preview }).find((s) => s.id === "ai")!.body.join(" ");
+      const ai = tourSteps({ preview, ai: true }).find((s) => s.id === "ai")!.body.join(" ");
       expect(ai).toMatch(/What AI considered/);
       expect(ai).toMatch(/required rule/);
       expect(ai).toMatch(/Skip/);
+      // And not a word of it where no key is set.
+      expect(JSON.stringify(tourSteps({ preview }))).not.toMatch(/\bAI\b/);
     }
   });
 

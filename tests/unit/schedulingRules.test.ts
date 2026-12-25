@@ -273,11 +273,11 @@ describe("AI rules: the admin's own words", () => {
     expect(typeof parseRuleParams({ kind: "AI", text: "x".repeat(301) })).toBe("string");
   });
 
-  it("is always a preference, whatever was asked", () => {
-    const result = validateRules(
-      [{ tier: "REQUIRED", params: { kind: "AI", text: "Never break this" } }],
-      refs
-    );
-    expect(result).toMatchObject({ ok: true, rules: [{ tier: "PREFERENCE" }] });
+  it("may be required or a preference", () => {
+    for (const tier of ["REQUIRED", "PREFERENCE"]) {
+      expect(
+        validateRules([{ tier, params: { kind: "AI", text: "Mix it up" } }], refs)
+      ).toMatchObject({ ok: true, rules: [{ tier }] });
+    }
   });
 });

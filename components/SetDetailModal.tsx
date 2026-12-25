@@ -937,6 +937,13 @@ export default function SetDetailModal({
         const fresh = new Set(proposed.map((a) => a.id));
         const assignments = [...current.assignments];
         for (const e of edits) {
+          const at = assignments.findIndex(
+            (a) => fresh.has(a.id) && a.user.id === e.outUserId && a.role === e.role
+          );
+          if (e.inUserId === null) {
+            if (at >= 0) assignments.splice(at, 1);
+            continue;
+          }
           const user = users.find((u) => u.id === e.inUserId);
           if (!user) continue;
           const seat = {
@@ -947,9 +954,6 @@ export default function SetDetailModal({
             guestTeamId: null,
           };
           fresh.add(seat.id);
-          const at = assignments.findIndex(
-            (a) => fresh.has(a.id) && a.user.id === e.outUserId && a.role === e.role
-          );
           if (at >= 0) assignments[at] = seat;
           else assignments.push(seat);
         }

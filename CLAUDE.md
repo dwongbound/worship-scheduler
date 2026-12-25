@@ -496,8 +496,11 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   nothing: `buildSchedule` drafts first, the AI answers only with EDITS, and one
   that moves a locked person, seats someone busy or who doesn't play it, or adds
   a break of a REQUIRED rule is dropped and listed in the report. The kind `AI`
-  in `schedulingRules.ts` is the admin's own sentence: always a PREFERENCE,
-  ignored by `buildSchedule`, listed in the editor's third section. `aiClient.ts`
+  in `schedulingRules.ts` is the admin's own sentence ("Your own words" in Add
+  rule), REQUIRED or PREFERENCE like the rest, drawn with `AiIcon` in front and
+  ignored by `buildSchedule`. No code can check a required one: the AI is told
+  to keep it, may empty a seat for it, and reports when it couldn't. No key =
+  no trace of AI in the UI (kind, icons and tour step are all hidden). `aiClient.ts`
   is the only place that calls Claude (`askAi`: never throws, off without
   `ANTHROPIC_API_KEY`). UI: `StagedScheduleModal.runAi` (a fresh plan carries
   `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,

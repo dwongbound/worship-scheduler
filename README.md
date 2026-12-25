@@ -228,9 +228,9 @@ build). Unset = that button's requests are refused with a 503.
 
 ¹⁰ **AI scheduling** (`lib/aiClient.ts`, `lib/aiSchedule.ts`). With a key from
 the Claude Console (platform.claude.com), Auto schedule hands the rules' draft to
-Claude, which reads the org's "AI" rules and suggests seats to change; every
-change is checked in code before it lands. Without a key nothing is sent and Auto
-schedule works as it always has. Calls bill the key's Console account, so set a
+Claude, which reads the org's rules, those typed in the admin's own words included, and suggests seats to change; every
+change is checked in code before it lands. Without a key nothing is sent, no
+AI wording shows anywhere, and Auto schedule works as it always has. Calls bill the key's Console account, so set a
 monthly spend limit there too. `AI_DAILY_LIMIT` caps runs per org per day (`0`
 pauses AI), and `ai_runs` records the tokens each run used.
 ⁹ **iPhone push notifications** (`lib/push`). Every personal bot DM (cover,

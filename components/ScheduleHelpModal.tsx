@@ -18,14 +18,17 @@ import { tourSteps, type TourArt } from "@/lib/scheduleTour";
 export default function ScheduleHelpModal({
   open,
   preview,
+  ai,
   onClose,
 }: {
   open: boolean;
   // Preview Mode edits real sets, so its first and last steps differ.
   preview: boolean;
+  // AI is connected here, so the tour explains it.
+  ai: boolean;
   onClose: () => void;
 }) {
-  const steps = tourSteps({ preview });
+  const steps = tourSteps({ preview, ai });
   const [idx, setIdx] = useState(0);
   // Every opening starts at the beginning. Someone who closed the tour halfway
   // through and came back wants the tour, not the middle of it.

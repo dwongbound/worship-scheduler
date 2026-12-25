@@ -99,6 +99,7 @@ describe("buildAiAsk", () => {
       context({
         rules: [
           rule({ kind: "TOGETHER", userIds: ["amy", "bob"], mode: "NEVER" }),
+          rule({ kind: "AI", text: "Never seat Amy at Easter" }),
           rule({ kind: "AI", text: "Spread the guitarists out" }, "PREFERENCE"),
           { ...rule({ kind: "AI", text: "Switched off" }, "PREFERENCE"), enabled: false },
         ],
@@ -109,7 +110,9 @@ describe("buildAiAsk", () => {
     expect(prompt).toContain("KEYS (Keys): empty | free: p1, p3");
     expect(prompt).toContain("p3 | Cat Fox | 0 | Sun, Dec 27");
     expect(prompt).toContain("amy and bob never serve on the same set");
-    expect(prompt).toContain("1. Spread the guitarists out");
+    // The admin's own words sit in the same two lists as the other rules.
+    expect(prompt).toContain("2. [own words] Never seat Amy at Easter");
+    expect(prompt).toContain("1. [own words] Spread the guitarists out");
     expect(prompt).not.toContain("Switched off");
     // A role this set doesn't want isn't offered.
     expect(prompt).not.toContain("DRUMS");
@@ -142,6 +145,24 @@ describe("buildAiAsk", () => {
 });
 
 describe("applyAiAnswer", () => {
+  it("can leave a seat open to keep a required rule, but not a locked one", () => {
+    const takeOut = { set: "s1", role: "ELECTRIC_GUITAR", out: "p2", in: "" };
+    const open = run([makeSet({ key: "k1", seats: [bobOnGuitar] })], context(), [takeOut]);
+    expect(open.edits).toEqual([
+      { key: "k1", role: "ELECTRIC_GUITAR", outUserId: "bob", inUserId: null },
+    ]);
+    expect(open.report.changes[0]).toContain("Bob Ray taken out, slot left open");
+    expect(withAiEdits([bobOnGuitar], open.edits, (userId, role) => ({ userId, role }))).toEqual([]);
+
+    const locked = run(
+      [makeSet({ key: "k1", seats: [{ ...bobOnGuitar, locked: true }] })],
+      context(),
+      [takeOut]
+    );
+    expect(locked.edits).toEqual([]);
+    expect(locked.report.refused[0]).toContain("Bob Ray wasn't taken out");
+  });
+
   it("accepts a good change and says it in words", () => {
     const { edits, report } = run(
       [makeSet({ key: "k1", seats: [bobOnGuitar] })],
@@ -185,10 +206,10 @@ describe("applyAiAnswer", () => {
       ],
     });
     const sets = [makeSet({ key: "k1", seats: [bobOnGuitar] })];
-    expect(run(sets, busy, [ampForBob]).report.refused[0]).toContain("Amy Lee isn't free");
+    expect(run(sets, busy, [ampForBob]).report.refused[0]).toContain("they aren't free");
     expect(
       run(sets, context(), [{ set: "s1", role: "ELECTRIC_GUITAR", out: "p2", in: "p3" }]).report.refused[0]
-    ).toContain("Cat Fox doesn't play that here");
+    ).toContain("they don't play that here");
     expect(
       run(sets, context(), [{ set: "s1", role: "ELECTRIC_GUITAR", out: "", in: "p1" }]).report.refused[0]
     ).toContain("no open slot");

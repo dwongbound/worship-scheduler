@@ -65,17 +65,46 @@ test("when the AI fails, the plan is still there to use", async ({ page }) => {
   await expect(page.getByRole("button", { name: /What AI considered/ })).toHaveCount(0);
 });
 
-test("an AI rule is typed in plain words and listed under AI", async ({ page }) => {
+/** Org settings → Scheduling, with the Add rule form open. */
+async function openAddRule(page: Page) {
   await page.goto("/orgs");
   await page.getByRole("button", { name: "Scheduling", exact: true }).click();
-  await page.getByRole("button", { name: "+ Add AI rule" }).click();
-  const text = "Keep the drummers fresh over Easter.";
-  await page.getByLabel("AI rule").fill(text);
-  await page.getByRole("button", { name: "Add rule", exact: true }).click();
-  await expect(page.getByText(text)).toBeVisible();
+  await page.getByRole("button", { name: "+ Add rule" }).click();
+  await expect(page.getByText("What kind of rule?")).toBeVisible();
+}
 
-  // Saved, not just drawn.
+test("a rule in your own words is added like any other, as required", async ({ page }) => {
+  await mockAi(page, { status: 200, body: { edits: [], report: REPORT } });
+  await openAddRule(page);
+  await page.getByRole("dialog").getByRole("button", { name: /Your own words/ }).click();
+  // Unique per run: the same sentence twice counts as a duplicate rule.
+  const text = `Keep the drummers fresh, ${Date.now()}.`;
+  await page.getByRole("textbox", { name: "Your own words" }).fill(text);
+  await page.getByRole("dialog").getByText("Required", { exact: true }).click();
+  await page.getByRole("button", { name: "Add rule", exact: true }).click();
+
+  // Listed under Required, marked as an AI rule, and still there after a reload.
   await page.reload();
   await page.getByRole("button", { name: "Scheduling", exact: true }).click();
-  await expect(page.getByText(text)).toBeVisible();
+  const required = page.locator("section").filter({ hasText: /^Required/ }).last();
+  const row = required.getByRole("listitem").filter({ hasText: text });
+  await expect(row.getByRole("img", { name: "AI rule" })).toBeVisible();
+});
+
+test("without a key there is no sign of AI", async ({ page }) => {
+  await page.route("**/api/admin/ai-schedule", (route) =>
+    route.fulfill({ json: { ready: false } })
+  );
+  await openAddRule(page);
+  await expect(page.getByRole("button", { name: /Same player/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Your own words/ })).toHaveCount(0);
+
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("ai-schedule") && r.method() === "POST") asked.push(r.url());
+  });
+  await generate(page);
+  await expect(page.getByRole("button", { name: "Apply schedule" })).toBeEnabled();
+  await expect(page.getByText(/\bAI\b/)).toHaveCount(0);
+  expect(asked).toEqual([]);
 });

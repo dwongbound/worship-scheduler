@@ -39,9 +39,16 @@ export type TourStep = {
  * The tour, in order. `preview` picks the calendar's Preview Mode wording:
  * there is no draft to save there and the commit button is "Save Changes",
  * so the last step is a different step rather than the same one reworded.
+ * The AI step is only told where AI is connected: elsewhere there is none.
  */
-export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
-  return [
+export function tourSteps({
+  preview,
+  ai = false,
+}: {
+  preview: boolean;
+  ai?: boolean;
+}): TourStep[] {
+  const steps: TourStep[] = [
     {
       id: "overview",
       art: "overview",
@@ -107,9 +114,9 @@ export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
       art: "ai",
       title: "What AI does here",
       body: [
-        "A sparkle on Auto schedule means AI looks the plan over after the rules have filled it. It reads the AI rules you typed in your own words, under Scheduling rules, and moves people to fit them.",
-        "It never moves a locked person, seats someone who isn't free, or breaks a required rule. Press Skip while it works to keep the plan as the other rules made it.",
-        "What AI considered, near the top, opens to show each wish it followed, where it had to compromise, and every seat it changed.",
+        "A sparkle on Auto schedule means AI looks the plan over after the rules have filled it. It reads the rules you typed in your own words, marked with a sparkle under Scheduling rules, and moves people to fit them.",
+        "It never moves a locked person, seats someone who isn't free, or breaks the other required rules. Press Skip while it works to keep the plan as the other rules made it.",
+        "What AI considered, near the top, opens to show each rule it followed, where it had to compromise, and every seat it changed.",
       ],
     },
     {
@@ -178,4 +185,5 @@ export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
           ],
         },
   ];
+  return ai ? steps : steps.filter((s) => s.id !== "ai");
 }

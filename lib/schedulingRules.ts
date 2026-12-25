@@ -75,9 +75,9 @@ export type RuleParams =
   | { kind: "MAY_DOUBLE"; roles: [string, string] }
   // ── Plain words ────────────────────────────────────────────────────────
   // An "AI" rule: whatever the admin typed. `buildSchedule` can't read it and
-  // never looks at it; only the AI pass does (lib/aiSchedule.ts). Always a
-  // preference, because nothing here can PROVE a sentence was followed, and a
-  // required rule must never bend.
+  // never looks at it; only the AI pass does (lib/aiSchedule.ts). It may be
+  // REQUIRED, but that is an order to the AI: no code can prove a sentence was
+  // followed, so the report says whenever it wasn't.
   | { kind: "AI"; text: string };
 
 export type RuleKind = RuleParams["kind"];
@@ -122,6 +122,12 @@ export const RULE_KINDS: {
   // ONLY_IF_NEEDED can't be required (see the header).
   tiers: RuleTier[];
 }[] = [
+  {
+    kind: "AI",
+    title: "Your own words",
+    description: "Type anything. AI reads it when it schedules.",
+    tiers: ["REQUIRED", "PREFERENCE"],
+  },
   {
     kind: "ONLY_IF_NEEDED",
     title: "Only if needed",
@@ -171,12 +177,6 @@ export const RULE_KINDS: {
     title: "Can play both",
     description: "Two roles one person may hold on the same set.",
     tiers: ["REQUIRED"],
-  },
-  {
-    kind: "AI",
-    title: "Your own words",
-    description: "Type anything. AI weighs it when it schedules.",
-    tiers: ["PREFERENCE"],
   },
 ];
 
@@ -698,7 +698,9 @@ export function explainRule(p: RuleParams, tier: RuleTier, names: RuleNames): st
     case "MAY_DOUBLE":
       return `One person can hold both ${names.role(p.roles[0])} and ${names.role(p.roles[1])} on the same set. Every other pair of roles is one person each.`;
     case "AI":
-      return "AI reads this whenever you auto schedule, and tells you when it couldn't follow it. Required rules, locked people and availability always come first.";
+      return req
+        ? "AI must follow this whenever you auto schedule, even if a slot has to stay open. What AI considered tells you if it couldn't."
+        : "AI follows this when it can, and What AI considered tells you when it couldn't. Its place in the ranking counts.";
   }
 }
 

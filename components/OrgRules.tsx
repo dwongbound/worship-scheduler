@@ -3,15 +3,14 @@
 // schedule, on top of plain rotation. Admin-only, and keyed on orgId by the
 // parent so it remounts on an org switch.
 //
-// Three sections, each with its own count and its own scroll box (an org can
-// collect a lot of these): REQUIRED rules, which are never broken;
+// Two sections, each with its own count and its own scroll box (an org can
+// collect a lot of these): REQUIRED rules, which are never broken, and
 // PREFERENCES, a ranked list — drag by the grip or use ↑/↓, and the higher one
-// wins when two pull different ways; and AI rules, sentences only the AI pass
-// reads (lib/aiSchedule.ts). The vocabulary, the sentences and the
+// wins when two pull different ways. The vocabulary, the sentences and the
 // contradiction check all live in lib/schedulingRules.ts; this only draws them.
 //
 // Every change PUTs the whole list (required first, then preferences in rank
-// order, then AI). Toggles, deletes and reorders are optimistic and roll back if the
+// order). Toggles, deletes and reorders are optimistic and roll back if the
 // API refuses; the builder waits for the save so a refusal stays on screen
 // next to the rule it's about.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -177,19 +176,12 @@ function paramsFromDraft(d: Draft): RuleParams | string {
 
 const kindInfo = (kind: RuleKind) => RULE_KINDS.find((k) => k.kind === kind)!;
 
-// Which of the three sections a rule is listed in. AI rules are stored as
-// preferences, but they aren't ranked against the others, so they get a list
-// of their own.
-const sectionOf = (kind: RuleKind, tier: RuleTier) =>
-  kind === "AI" ? "ai" : tier === "REQUIRED" ? "required" : "preferences";
-
-// Required first, then preferences in rank order, then the AI rules: the shape
-// the list is always kept in, so a section's own order IS its slice of the array.
-const split = (rules: SchedulingRule[]) => {
-  const pick = (section: string) =>
-    rules.filter((r) => sectionOf(r.params.kind, r.tier) === section);
-  return { required: pick("required"), preferences: pick("preferences"), ai: pick("ai") };
-};
+// Required first, then preferences in rank order — the shape the list is
+// always kept in, so a section's own order IS its slice of the array.
+const split = (rules: SchedulingRule[]) => ({
+  required: rules.filter((r) => r.tier === "REQUIRED"),
+  preferences: rules.filter((r) => r.tier === "PREFERENCE"),
+});
 
 export default function OrgRules({ orgId }: { orgId: string }) {
   // null = not loaded yet.
@@ -312,14 +304,14 @@ export default function OrgRules({ orgId }: { orgId: string }) {
 
   function reorderPreferences(from: number, to: number) {
     if (!rules) return;
-    const { required, preferences, ai } = split(rules);
+    const { required, preferences } = split(rules);
     if (to < 0 || to >= preferences.length) return;
-    optimistic([...required, ...arrayMove(preferences, from, to), ...ai]);
+    optimistic([...required, ...arrayMove(preferences, from, to)]);
   }
 
   // The list as it would be with the builder's rule saved: an edit stays where
-  // it was unless it now belongs to another section, which moves it to the end
-  // of that one (the bottom of the preference ranking, if it became one).
+  // it was unless its tier changed, which moves it to the end of the other
+  // section (the bottom of the preference ranking, if it became one).
   function withDraft(
     params: RuleParams,
     tier: RuleTier,
@@ -335,13 +327,13 @@ export default function OrgRules({ orgId }: { orgId: string }) {
       params,
       teamId,
     };
-    const section = sectionOf(params.kind, tier);
-    if (current && sectionOf(current.params.kind, current.tier) === section) {
+    if (current && current.tier === tier) {
       return list.map((r) => (r.id === id ? rule : r));
     }
-    const rest = split(list.filter((r) => r.id !== id));
-    rest[section].push(rule);
-    return [...rest.required, ...rest.preferences, ...rest.ai];
+    const { required, preferences } = split(list.filter((r) => r.id !== id));
+    return tier === "REQUIRED"
+      ? [...required, rule, ...preferences]
+      : [...required, ...preferences, rule];
   }
 
   async function saveBuilder(
@@ -369,32 +361,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     );
   }
 
-  const { required, preferences, ai } = split(rules);
-
-  const addRule = (draft: Draft) => {
-    setBuilderError("");
-    setBuilder({ editingId: null, draft });
-  };
-  const editRule = (rule: SchedulingRule) => {
-    setBuilderError("");
-    setBuilder({ editingId: rule.id, draft: draftFromRule(rule) });
-  };
-  // The Required and AI sections draw their rows alike; only preferences drag.
-  const plainRows = (list: SchedulingRule[]) => (
-    <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
-      {list.map((rule) => (
-        <RuleRow
-          key={rule.id}
-          rule={rule}
-          names={names}
-          busy={busy}
-          onToggle={(on) => toggle(rule.id, on)}
-          onEdit={() => editRule(rule)}
-          onDelete={() => remove(rule.id)}
-        />
-      ))}
-    </ul>
-  );
+  const { required, preferences } = split(rules);
 
   return (
     <div>
@@ -404,7 +371,10 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           variant="secondary"
           size="sm"
           disabled={busy || !options}
-          onClick={() => addRule(EMPTY_DRAFT)}
+          onClick={() => {
+            setBuilderError("");
+            setBuilder({ editingId: null, draft: EMPTY_DRAFT });
+          }}
         >
           + Add rule
         </Button>
@@ -422,7 +392,22 @@ export default function OrgRules({ orgId }: { orgId: string }) {
         count={required.length}
         empty="No required rules yet."
       >
-        {plainRows(required)}
+        <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+          {required.map((rule) => (
+            <RuleRow
+              key={rule.id}
+              rule={rule}
+              names={names}
+              busy={busy}
+              onToggle={(on) => toggle(rule.id, on)}
+              onEdit={() => {
+                setBuilderError("");
+                setBuilder({ editingId: rule.id, draft: draftFromRule(rule) });
+              }}
+              onDelete={() => remove(rule.id)}
+            />
+          ))}
+        </ul>
       </RuleSection>
 
       <RuleSection
@@ -437,33 +422,12 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           busy={busy}
           onMove={reorderPreferences}
           onToggle={toggle}
-          onEdit={editRule}
+          onEdit={(rule) => {
+            setBuilderError("");
+            setBuilder({ editingId: rule.id, draft: draftFromRule(rule) });
+          }}
           onDelete={remove}
         />
-      </RuleSection>
-
-      <RuleSection
-        title="AI"
-        icon={<AiIcon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />}
-        hint={
-          aiReady !== false
-            ? "In your own words. AI follows them when it can and tells you when it couldn't."
-            : "In your own words. Saved now, and used once AI is connected."
-        }
-        count={ai.length}
-        empty="Try “Spread the electric guitarists out”."
-        action={
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy || !options}
-            onClick={() => addRule({ ...EMPTY_DRAFT, kind: "AI" })}
-          >
-            + Add AI rule
-          </Button>
-        }
-      >
-        {plainRows(ai)}
       </RuleSection>
 
       {builder && options && (
@@ -474,6 +438,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           names={names}
           busy={busy}
           error={builderError}
+          aiReady={aiReady}
           prospective={withDraft}
           onChange={(draft) => setBuilder({ ...builder, draft })}
           onClose={() => setBuilder(null)}
@@ -503,30 +468,21 @@ function RuleSection({
   hint,
   count,
   empty,
-  icon,
-  action,
   children,
 }: {
   title: string;
   hint: string;
   count: number;
   empty: string;
-  icon?: React.ReactNode;
-  // A button of the section's own, at the right of its header.
-  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="mb-4 rounded-lg border border-gray-200 dark:border-gray-700">
-      <header className="flex items-center justify-between gap-3 border-b border-gray-200 px-3 py-2 dark:border-gray-700">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-            {icon}
-            {title} ({count})
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
-        </div>
-        {action && <div className="shrink-0">{action}</div>}
+      <header className="border-b border-gray-200 px-3 py-2 dark:border-gray-700">
+        <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          {title} ({count})
+        </p>
+        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
       </header>
       {count === 0 ? (
         <p className="px-3 py-3 text-sm text-gray-400">{empty}</p>
@@ -536,6 +492,15 @@ function RuleSection({
         </div>
       )}
     </section>
+  );
+}
+
+// In front of a rule only the AI pass reads (lib/aiSchedule.ts).
+function AiMark() {
+  return (
+    <span role="img" aria-label="AI rule" title="AI rule" className="mr-1.5 inline-block align-[-2px]">
+      <AiIcon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+    </span>
   );
 }
 
@@ -584,6 +549,7 @@ function RuleRowBody({
           rule.enabled ? "" : "line-through opacity-50"
         }`}
       >
+        {rule.params.kind === "AI" && <AiMark />}
         <Sentence params={rule.params} names={names} />
         {rule.teamId && (
           // Only a SCOPED rule is badged: org-wide is the default, and badging
@@ -788,6 +754,7 @@ function RuleBuilder({
   names,
   busy,
   error,
+  aiReady,
   prospective,
   onChange,
   onClose,
@@ -799,6 +766,7 @@ function RuleBuilder({
   names: RuleNames;
   busy: boolean;
   error: string;
+  aiReady: boolean | null;
   prospective: (
     params: RuleParams,
     tier: RuleTier,
@@ -897,6 +865,9 @@ function RuleBuilder({
   // "Who can lead" by its wording rather than only by name.
   const [kindQuery, setKindQuery] = useState("");
   const matchingKinds = RULE_KINDS.filter((k) => {
+    // Without AI the kind isn't offered at all. An AI rule made while it was
+    // connected can still be opened, so its own form keeps it listed.
+    if (k.kind === "AI" && !aiReady && draft.kind !== "AI") return false;
     const q = kindQuery.trim().toLowerCase();
     return !q || `${k.title} ${k.description}`.toLowerCase().includes(q);
   });
@@ -1142,7 +1113,7 @@ function RuleBuilder({
       sentence = (
         <div className="w-full">
           <textarea
-            aria-label="AI rule"
+            aria-label="Your own words"
             value={draft.text}
             onChange={(e) => set({ text: e.target.value })}
             maxLength={AI_RULE_MAX_CHARS}
@@ -1261,8 +1232,8 @@ function RuleBuilder({
                 }`}
               >
                 <span className="flex items-center justify-between gap-1.5">
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    {k.kind === "AI" && <AiIcon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />}
+                  <span className="text-sm font-medium">
+                    {k.kind === "AI" && <AiMark />}
                     {k.title}
                   </span>
                   <InfoTooltip text={k.description} />
@@ -1305,40 +1276,37 @@ function RuleBuilder({
         {sentence}
       </div>
 
-      {/* An AI rule is always a wish, so there's nothing to choose. */}
-      {draft.kind !== "AI" && (
-        <>
-          <p className="mb-2 text-sm font-medium">How strict?</p>
-          <div className="mb-5">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <TierCard
-                selected={tier === "REQUIRED"}
-                disabled={!info.tiers.includes("REQUIRED")}
-                onClick={() => set({ tier: "REQUIRED" })}
-                title="Required"
-                hint={
-                  info.tiers.includes("REQUIRED")
-                    ? "Never broken. If it can't be met, the slot is left open for you to fill by hand."
-                    : "Not for this kind: a required last resort would just mean never. Mark them inactive instead."
-                }
-              />
-              <TierCard
-                selected={tier === "PREFERENCE"}
-                disabled={!info.tiers.includes("PREFERENCE")}
-                onClick={() => set({ tier: "PREFERENCE" })}
-                title="Preference"
-                hint={
-                  !info.tiers.includes("PREFERENCE")
-                    ? "Not for this kind: it describes what a role IS, so there's nothing for \u201cwhen possible\u201d to mean."
-                    : editing
-                      ? "Followed when possible, and ranked — the higher of two that disagree wins. Keeps its place in the ranking."
-                      : "Followed when possible, and ranked — the higher of two that disagree wins. Added at the bottom; drag it up to give it more weight."
-                }
-              />
-            </div>
-          </div>
-        </>
-      )}
+      <p className="mb-2 text-sm font-medium">How strict?</p>
+      <div className="mb-5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <TierCard
+            selected={tier === "REQUIRED"}
+            disabled={!info.tiers.includes("REQUIRED")}
+            onClick={() => set({ tier: "REQUIRED" })}
+            title="Required"
+            hint={
+              draft.kind === "AI"
+                ? "AI must follow it, and leaves the slot open if it can't. Nothing else checks it, so read What AI considered."
+                : info.tiers.includes("REQUIRED")
+                ? "Never broken. If it can't be met, the slot is left open for you to fill by hand."
+                : "Not for this kind: a required last resort would just mean never. Mark them inactive instead."
+            }
+          />
+          <TierCard
+            selected={tier === "PREFERENCE"}
+            disabled={!info.tiers.includes("PREFERENCE")}
+            onClick={() => set({ tier: "PREFERENCE" })}
+            title="Preference"
+            hint={
+              !info.tiers.includes("PREFERENCE")
+                ? "Not for this kind: it describes what a role IS, so there's nothing for \u201cwhen possible\u201d to mean."
+                : editing
+                  ? "Followed when possible, and ranked — the higher of two that disagree wins. Keeps its place in the ranking."
+                  : "Followed when possible, and ranked — the higher of two that disagree wins. Added at the bottom; drag it up to give it more weight."
+            }
+          />
+        </div>
+      </div>
 
       {ready ? (
         <div className="rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">
@@ -1346,6 +1314,11 @@ function RuleBuilder({
             What this does
           </p>
           <p className="text-gray-700 dark:text-gray-300">{explainRule(params, tier, names)}</p>
+          {draft.kind === "AI" && aiReady === false && (
+            <p className="mt-1 text-gray-500 dark:text-gray-400">
+              AI isn&rsquo;t connected yet, so this is saved but not used.
+            </p>
+          )}
         </div>
       ) : (
         <p className="text-sm text-gray-400">{params}</p>
