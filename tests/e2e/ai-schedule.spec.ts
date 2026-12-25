@@ -1,7 +1,7 @@
 import { Page, expect, test } from "@playwright/test";
 import { login } from "./helpers";
 
-// AI scheduling. The answer from Claude is mocked at our own route: the prompt
+// AI scheduling. The answer from the AI is mocked at our own route: the prompt
 // and the checks on every edit are unit-tested (tests/unit/aiSchedule.test.ts),
 // and no test should bill anyone.
 
