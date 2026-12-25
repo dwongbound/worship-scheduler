@@ -205,6 +205,9 @@ export default function OrgRules({ orgId }: { orgId: string }) {
   // null = not loaded yet.
   const [rules, setRules] = useState<SchedulingRule[] | null>(null);
   const [options, setOptions] = useState<RuleOptions | null>(null);
+  // Can this server schedule with AI? No key = "Tell the AI" isn't offered,
+  // so a deployment without one never shows anything AI.
+  const [aiConfigured, setAiConfigured] = useState(false);
   // The fingerprint of the list as the server last gave it to us. Sent with
   // every save: these rules are the ORG's, so another admin may have changed
   // them since, and a save built on this copy would revert their work. The
@@ -233,6 +236,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
         setRules(data.rules ?? []);
         setVersion(typeof data.version === "string" ? data.version : null);
         setOptions(data.options ?? null);
+        setAiConfigured(data.aiConfigured === true);
       })
       .catch(() => !cancelled && setError("Could not load the rules."));
     return () => {
@@ -465,6 +469,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           editing={builder.editingId !== null}
           draft={builder.draft}
           options={options}
+          aiConfigured={aiConfigured}
           names={names}
           busy={busy}
           error={builderError}
@@ -782,6 +787,7 @@ export const setLabel = (s: RuleOptions["sets"][number]) =>
 // already on the list, why it can't be saved.
 function RuleBuilder({
   editing,
+  aiConfigured,
   draft,
   options,
   names,
@@ -792,6 +798,7 @@ function RuleBuilder({
   onClose,
   onSave,
 }: {
+  aiConfigured: boolean;
   editing: boolean;
   draft: Draft;
   options: RuleOptions;
@@ -896,6 +903,9 @@ function RuleBuilder({
   // "Who can lead" by its wording rather than only by name.
   const [kindQuery, setKindQuery] = useState("");
   const matchingKinds = RULE_KINDS.filter((k) => {
+    // AI notes only where AI can run — or when editing one that already
+    // exists (a key removed later), so it can still be changed.
+    if (k.kind === "AI_NOTE" && !aiConfigured && draft.kind !== "AI_NOTE") return false;
     const q = kindQuery.trim().toLowerCase();
     return !q || `${k.title} ${k.description}`.toLowerCase().includes(q);
   });

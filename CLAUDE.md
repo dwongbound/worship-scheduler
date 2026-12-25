@@ -526,7 +526,10 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   either side). ✅tested
 - `aiSchedule.ts` / `aiScheduleClient.ts` / `aiScheduleRun.ts` — **Schedule
   with AI** (the Generate dialog's switch, on whenever `ANTHROPIC_API_KEY` is
-  set; `GET /api/admin/ai-status` tells the UI). The rotation fill runs FIRST
+  set; `GET /api/admin/ai-status` and the rules GET's `aiConfigured` tell the
+  UI). **Without a key it is invisible** (Dylan): no switch, no sparkle on the
+  Generate button, no "Tell the AI" kind in Add rule (unless editing an
+  existing note), and the tour never mentions it. The rotation fill runs FIRST
   and is the baseline; `runAiSchedule` sends Claude each set's slots with only
   the free + eligible people per role (short refs `p1`/`s1`, never ids), the
   rules as sentences (stored ones PLUS the built-in role rules no stored rule

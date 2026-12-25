@@ -16,6 +16,7 @@
 //   nothing is written.
 // Org admins only. See lib/schedulingRules.ts.
 import { NextRequest, NextResponse } from "next/server";
+import { aiSchedulingConfigured } from "@/lib/aiScheduleClient";
 import { requireOrgAdminFor } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import {
@@ -109,6 +110,9 @@ export async function GET(
     rules: list,
     version: await orgRulesVersion(id),
     options: await ruleEditorOptions(id),
+    // Whether this server can schedule with AI. Without a key the editor
+    // doesn't offer "Tell the AI" at all, so nothing AI shows anywhere.
+    aiConfigured: aiSchedulingConfigured(),
   });
 }
 

@@ -57,8 +57,7 @@ export default function GenerateModal({
   busy: boolean;
   // Message from a failed run, shown in place so the dialog stays open.
   error: string;
-  // Whether the server has an AI key. Off = the switch is shown but locked,
-  // with the reason, so the feature is discoverable rather than invisible.
+  // Whether the server has an AI key. Off = no AI switch at all.
   aiConfigured: boolean;
   // Colours ride alongside the options rather than inside them: they're a
   // preview-only reading aid and never reach the API.
@@ -284,6 +283,9 @@ export default function GenerateModal({
         />
 
         {/* ── AI ─────────────────────────────────────────────────────── */}
+        {/* Only where the server has a key: without one the dialog is
+            exactly as it was, with nothing AI in it. */}
+        {aiConfigured && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2.5 dark:border-violet-500/30 dark:bg-violet-500/10">
           <div className="min-w-0">
             <p className="flex items-center gap-1.5 text-sm font-medium text-violet-900 dark:text-violet-100">
@@ -291,19 +293,19 @@ export default function GenerateModal({
               Schedule with AI
             </p>
             <p className="mt-0.5 text-xs text-violet-800/80 dark:text-violet-200/80">
-              {aiConfigured
-                ? "The AI weighs your rules, your AI notes and fairness together, then lists what it traded off. Required rules still always win. Takes up to a minute or two."
-                : "Not set up on this server yet: it needs an Anthropic API key (ANTHROPIC_API_KEY)."}
+              The AI weighs your rules, your AI notes and fairness together,
+              then lists what it traded off. Required rules still always win.
+              Takes up to a minute or two.
             </p>
           </div>
           <Toggle
             checked={useAi && aiConfigured}
             onChange={setUseAi}
-            disabled={!aiConfigured}
             label="Schedule with AI"
             hideLabel
           />
         </div>
+        )}
 
         {error && (
           <p className="text-sm font-medium text-rose-600 dark:text-rose-400">

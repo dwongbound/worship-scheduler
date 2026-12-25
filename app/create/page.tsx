@@ -772,8 +772,9 @@ function CreateView() {
                 }
               >
                 {/* The AI mark leads the label: this is where a schedule gets
-                    made with AI (the dialog has the switch). */}
-                <SparkleIcon className="h-4 w-4" />
+                    made with AI (the dialog has the switch). Only where the
+                    server has a key — without one nothing AI shows. */}
+                {aiConfigured && <SparkleIcon className="h-4 w-4" />}
                 Generate New Schedule
               </Button>
               {/* Only when there's something to open: an empty Drafts list is a
