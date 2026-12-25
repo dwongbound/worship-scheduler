@@ -116,6 +116,22 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Scheduling with AI">
+        <p>
+          Where AI scheduling is switched on, an administrator&rsquo;s Auto schedule
+          sends the plan to Anthropic, which provides the AI. That is the names of the
+          team members who could serve, the roles they play, whether each is free for
+          each date (never why, and no calendar event details), the dates they already
+          serve, and the scheduling rules the administrator wrote. Email addresses,
+          passwords and notes are not sent.
+        </p>
+        <p>
+          It is used only to suggest that schedule. Anthropic&rsquo;s business terms do
+          not let it train its models on this information. An administrator reviews
+          every suggestion before anything is saved.
+        </p>
+      </Section>
+
       <Section title="How long it is kept, and deleting it">
         <p>
           Your information is kept while your account exists. Ask an administrator of

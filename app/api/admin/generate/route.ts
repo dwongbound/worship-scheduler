@@ -22,6 +22,7 @@
 //      sets and attach its proposals as each set's roster.
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrgAdmin } from "@/lib/org";
+import { aiConfigured } from "@/lib/aiClient";
 import { prisma } from "@/lib/prisma";
 import { schedulableRolesByTeam } from "@/lib/roster";
 import { buildSchedule, teamKey } from "@/lib/scheduler";
@@ -377,6 +378,9 @@ export async function POST(req: NextRequest) {
   const plan: StagedPlan = {
     sets,
     skipped,
+    // This is the rules' own draft. With an AI connected, the review modal
+    // hands it on as soon as it opens (POST /api/admin/ai-schedule).
+    ...(aiConfigured() ? { aiPending: true } : {}),
     // Hand the review modal the same starting tallies this fill used, so its
     // "Auto schedule all" reproduces this run rather than a from-zero one.
     baseline: {
