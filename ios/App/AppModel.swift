@@ -233,6 +233,13 @@ final class AppModel {
   var adminPushed: Bool { adminSection == .approvals && !approvalsPath.isEmpty }
   /// The Team list's search field is open in place of its team chips.
   var teamSearchOpen = false
+  /// A member's page is pushed over the Team list (the assistant steps aside).
+  var teamPushed = false
+  /// The server has an AI to ask (GET /api/admin/ai-schedule), for the
+  /// assistant's button. False on an older server.
+  var assistantReady = false
+  /// The assistant's chat sheet is open (the page it's on presents it).
+  var assistantOpen = false
 
   var isAdminAnywhere: Bool {
     if let adminOrgs { return !adminOrgs.isEmpty }
