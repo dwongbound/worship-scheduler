@@ -1,6 +1,7 @@
 // Which AI answers, and how to talk to it (server only). Two ways in:
 //
 //   Claude        ANTHROPIC_API_KEY. The default. AI_MODEL is optional.
+//                 AI_CHAT_MODEL is the assistant's own (either way in).
 //   Anything else AI_BASE_URL + AI_MODEL (+ AI_API_KEY unless it's a local
 //                 server that wants none): any service that speaks OpenAI's
 //                 chat completions, which is OpenAI itself, Gemini, OpenRouter,
@@ -11,10 +12,15 @@
 // daily cap and the wording of failures, the same for every provider.
 import Anthropic from "@anthropic-ai/sdk";
 
-const DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
-// Thinking counts toward this too. It is also the ceiling on what one run can
-// cost: 32k tokens out is about $0.64 on the default model.
-const MAX_TOKENS = 32_000;
+/**
+ * What the AI is for. A schedule is one big careful answer; a chat message is
+ * small and there are many of them, so it gets a cheaper model.
+ */
+export type AiUse = "schedule" | "chat";
+const DEFAULT_CLAUDE_MODEL: Record<AiUse, string> = {
+  schedule: "claude-opus-5-6",
+  chat: "claude-sonnet-5-6",
+};
 
 const env = (name: string) => process.env[name]?.trim() || null;
 
@@ -23,26 +29,29 @@ export type AiSettings =
   | { kind: "compatible"; name: string; model: string; baseUrl: string; apiKey: string | null };
 
 /** The AI this deployment uses, or null when none is set up. */
-export function aiSettings(): AiSettings | null {
+export function aiSettings(use: AiUse = "schedule"): AiSettings | null {
   const baseUrl = env("AI_BASE_URL");
-  const model = env("AI_MODEL");
+  const mainModel = env("AI_MODEL");
+  const chatModel = use === "chat" ? env("AI_CHAT_MODEL") : null;
   if (baseUrl) {
     // Half set up counts as off, never as "use Claude instead": people's names
     // must not go to a company the admin thought they had switched away from.
-    if (!model || !URL.canParse(baseUrl)) {
+    if (!mainModel || !URL.canParse(baseUrl)) {
       console.warn("[ai] off: AI_BASE_URL needs to be a full URL, with AI_MODEL set too");
       return null;
     }
     return {
       kind: "compatible",
       name: env("AI_PROVIDER_NAME") ?? new URL(baseUrl).hostname,
-      model,
+      model: chatModel ?? mainModel,
       baseUrl: baseUrl.replace(/\/+$/, ""),
       apiKey: env("AI_API_KEY"),
     };
   }
   if (!env("ANTHROPIC_API_KEY")) return null;
-  return { kind: "claude", name: "Anthropic", model: model ?? DEFAULT_CLAUDE_MODEL };
+  // AI_MODEL is the scheduling model, so it doesn't quietly make chat dearer.
+  const model = use === "chat" ? chatModel : mainModel;
+  return { kind: "claude", name: "Anthropic", model: model ?? DEFAULT_CLAUDE_MODEL[use] };
 }
 
 export interface AiQuestion {
@@ -52,6 +61,8 @@ export interface AiQuestion {
   schema: Record<string, unknown>;
   signal: AbortSignal;
   timeoutMs: number;
+  /** Thinking counts toward this too, so it is also the ceiling on the cost. */
+  maxTokens: number;
 }
 
 export interface AiReply {
@@ -83,7 +94,7 @@ async function askClaude(model: string, q: AiQuestion): Promise<AiReply> {
       .stream(
         {
           model,
-          max_tokens: MAX_TOKENS,
+          max_tokens: q.maxTokens,
           output_config: {
             effort: "medium",
             format: { type: "json_schema", schema: q.schema },
@@ -140,7 +151,7 @@ async function askCompatible(
       },
       body: JSON.stringify({
         model,
-        [capField]: MAX_TOKENS,
+        [capField]: q.maxTokens,
         messages: [
           // The shape is spelled out as well as enforced: some services accept
           // `response_format` and then ignore it.

@@ -1083,7 +1083,7 @@ model AiRun {
   id           String   @id @default(cuid())
   orgId        String
   org          Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  // What it was for: "schedule" is the only one so far.
+  // What it was for: "schedule" or "chat". Each has its own daily cap.
   kind         String
   model        String
   // Null until the call finishes, and on one that failed.

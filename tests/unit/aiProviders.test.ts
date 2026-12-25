@@ -39,7 +39,7 @@ beforeEach(() => {
   seen = [];
   answers = [];
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  for (const k of ["ANTHROPIC_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_PROVIDER_NAME"])
+  for (const k of ["ANTHROPIC_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_CHAT_MODEL", "AI_PROVIDER_NAME"])
     vi.stubEnv(k, "");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -50,6 +50,17 @@ describe("aiSettings", () => {
   it("is Claude with just a Claude key", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "k");
     expect(aiSettings()).toEqual({ kind: "claude", name: "Anthropic", model: "claude-opus-5-6" });
+  });
+
+  it("gives chat its own cheaper model, whatever scheduling uses", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "k");
+    vi.stubEnv("AI_MODEL", "big");
+    expect(aiSettings()?.model).toBe("big");
+    expect(aiSettings("chat")?.model).toBe("claude-sonnet-5-6");
+    vi.stubEnv("AI_BASE_URL", "https://ai.example.com/v1");
+    expect(aiSettings("chat")?.model).toBe("big");
+    vi.stubEnv("AI_CHAT_MODEL", "small");
+    expect(aiSettings("chat")?.model).toBe("small");
   });
 
   it("is the other service when both are set", () => {
@@ -81,7 +92,7 @@ describe("an OpenAI-compatible service", () => {
   const ask = (signal = AbortSignal.timeout(5000), apiKey: string | null = "secret") =>
     askProvider(
       { kind: "compatible", name: "x", model: "m1", baseUrl: base, apiKey },
-      { system: "sys", prompt: "hello", schema, signal, timeoutMs: 5000 }
+      { system: "sys", prompt: "hello", schema, signal, timeoutMs: 5000, maxTokens: 32000 }
     );
   const said = (content: string | null, over: object = {}) => ({
     body: {

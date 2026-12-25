@@ -168,7 +168,8 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI scheduling with Claude¹⁰ |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_PROVIDER_NAME` | optional¹⁰ | optional¹⁰ | set to use another AI instead¹⁰ |
 | `AI_MODEL` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6`; required with `AI_BASE_URL`¹⁰ |
-| `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | AI runs per org per day, default `30`¹⁰ |
+| `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | schedules per org per day, default `30`¹⁰ |
+| `AI_CHAT_MODEL` / `AI_CHAT_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | the assistant's own model and messages per org per day¹⁰ |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
 | `SPOTIFY_CLIENT_ID` / `_SECRET` | optional⁵ | optional⁵ | set to enable playlists⁵ |
 | `SPOTIFY_DRY_RUN` | `1` (fake playlists) | `1` (optional) | unset (create for real) |
@@ -356,9 +357,26 @@ alone.
 4. Nothing is saved until the admin applies the preview. If the AI fails, the
    rules' draft stays and a message says why.
 
+**The assistant.** A sparkle in the bottom right corner of the Team page and the
+schedule preview (computers only) opens a chat about that page: "put John on
+electric guitar on the 14th, but keep the guitarists spread out", "take Sam off
+Youth". It answers and lists the changes it suggests; nothing happens until the
+admin presses Apply.
+
+- On the preview a change is staged like a hand edit, and ⌘Z takes it back.
+- On the Team page it goes through the same admin routes as the page's own
+  controls. It can add, remove, rename and pause people and change their roles. It
+  can't grant admin access.
+- Each suggestion is checked and worded by `lib/assistant.ts`, not by the AI.
+  Someone who is busy or a broken rule is a warning, since rules never stop an
+  admin; a seat or person that doesn't exist is refused.
+- The route is `POST /api/admin/assistant`; it changes nothing itself. A new page
+  joins in by rendering `components/Assistant.tsx` with its own apply function.
+
 **What is sent:** names, roles, whether each person is free on each date (never
-why), the dates they already serve, and the rules. Never emails, passwords or
-notes. `/privacy` says so and names the provider in use.
+why), the dates they already serve, and the rules; for the assistant, also the
+messages typed to it and, on the Team page, who is an admin and how many upcoming
+sets each person has. Never emails, passwords or notes. `/privacy` says so and names the provider in use.
 
 **Choosing the AI** (`lib/aiProviders.ts`). Set these on the server and redeploy.
 
@@ -394,8 +412,10 @@ models follow long rule lists less well; the checks in step 3 still hold, so a
 weak answer means fewer useful changes, not a broken schedule.
 
 **Cost and limits.** Calls bill the key's own account, so set a monthly spend
-limit there. `AI_DAILY_LIMIT` caps runs per org per day (default 30, `0` pauses
-AI), and the `ai_runs` table records the model and tokens of each run, never
+limit there. `AI_DAILY_LIMIT` caps schedules per org per day (default 30) and
+`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 100); `0` pauses either.
+The assistant uses `AI_CHAT_MODEL`: by default `claude-sonnet-5-6` with Claude,
+and `AI_MODEL` with any other service. The `ai_runs` table records the model and tokens of each run, never
 the question or the answer.
 
 ## Google Calendar
