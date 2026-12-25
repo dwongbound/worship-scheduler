@@ -1,4 +1,4 @@
-// The one door to Claude: off without a key, capped per org, and every way it
+// The one door to AI: off without a key, capped per org, and every way it
 // can fail comes back as a sentence rather than a crash.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -87,6 +87,7 @@ describe("askAi", () => {
     [401, "key was refused"],
     [429, "busy right now"],
     [400, "credit and settings"],
+    [404, "wasn't found"],
     [500, "couldn't be reached"],
   ])("puts a %i into words", async (status, words) => {
     const err = Anthropic.APIError.generate(status, {}, "secret detail", new Headers());

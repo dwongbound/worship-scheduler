@@ -197,7 +197,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   order = the preference ranking), `params: Json` (the kind + its ids; see
   `lib/schedulingRules.ts`). Rules naming something since deleted are dropped
   on load. Edited in Org settings → Scheduling rules (`components/OrgRules.tsx`).
-- **AiRun** — one call to Claude (`orgId`, `kind`, `model`, token counts; never
+- **AiRun** — one call to the AI (`orgId`, `kind`, `model`, token counts; never
   the question or the answer). Written before the call: a day's rows are the
   org's cap (`AI_DAILY_LIMIT`).
 - **Unavailability** — `RECURRING` (dayOfWeek + startMinute/endMinute, plus an
@@ -501,8 +501,11 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   ignored by `buildSchedule`. No code can check a required one: the AI is told
   to keep it, may empty a seat for it, and reports when it couldn't. No key =
   no trace of AI in the UI (kind, icons and tour step are all hidden). `aiClient.ts`
-  is the only place that calls Claude (`askAi`: never throws, off without
-  `ANTHROPIC_API_KEY`). UI: `StagedScheduleModal.runAi` (a fresh plan carries
+  is the only door to AI (`askAi`: never throws; the daily cap and the failure
+  wording) and `aiProviders.ts` is which AI: Claude (`ANTHROPIC_API_KEY`), or any
+  OpenAI-compatible service (`AI_BASE_URL` + `AI_MODEL`, wins when both are set;
+  half set = off, never Claude). Nothing else may name a provider; /privacy reads
+  it from `aiSettings()`. UI: `StagedScheduleModal.runAi` (a fresh plan carries
   `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,
   `AiWorking` (blocking, Skip keeps the draft), `AiConsidered` (the panel),
   `useAiReady`, `common/AiIcon`. ✅tested
