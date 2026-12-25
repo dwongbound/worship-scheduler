@@ -42,18 +42,24 @@ describe("AI_NOTE rules", () => {
     expect(typeof parseRuleParams({ kind: "AI_NOTE", text: "x".repeat(AI_NOTE_MAX + 1) })).toBe("string");
   });
 
-  it("is always the AI tier, whatever tier was asked for", () => {
-    const v = validateRules([{ tier: "REQUIRED", params: { kind: "AI_NOTE", text: "hi" } }], refs);
-    expect(v.ok && v.rules[0].tier).toBe("AI");
+  it("can be Required or a Preference, like any rule", () => {
+    const v = validateRules(
+      [
+        { tier: "REQUIRED", params: { kind: "AI_NOTE", text: "hi" } },
+        { tier: "PREFERENCE", params: { kind: "AI_NOTE", text: "there" } },
+      ],
+      refs
+    );
+    expect(v.ok && v.rules.map((r) => r.tier)).toEqual(["REQUIRED", "PREFERENCE"]);
     const stored = parseStoredRules([
-      { id: "r1", tier: "PREFERENCE", enabled: true, params: { kind: "AI_NOTE", text: "hi" }, teamId: null },
+      { id: "r1", tier: "REQUIRED", enabled: true, params: { kind: "AI_NOTE", text: "hi" }, teamId: null },
     ]);
-    expect(stored[0].tier).toBe("AI");
+    expect(stored[0].tier).toBe("REQUIRED");
   });
 
   it("never contradicts anything and never marks a seat", () => {
-    const note = { id: "n", tier: "AI" as const, enabled: true, params: { kind: "AI_NOTE" as const, text: "never pair a and b" } };
-    expect(findContradiction([note, { ...note, id: "m" }])).toBeNull();
+    const note = { id: "n", tier: "REQUIRED" as const, enabled: true, params: { kind: "AI_NOTE" as const, text: "never pair a and b" } };
+    expect(findContradiction([note, { ...note, id: "m", params: { kind: "AI_NOTE" as const, text: "always pair a and b" } }])).toBeNull();
     const w = ruleWarnings(
       [{ key: "k", startsAt: new Date(), seats: [{ userId: "a", role: "KEYS" }] }],
       [note]
@@ -68,7 +74,7 @@ const input: AiScheduleInput = {
     { ref: "p1", userId: "user-1", name: "Priya", isMD: true, alreadyBooked: 2 },
     { ref: "p2", userId: "user-2", name: "Hannah", isMD: false, alreadyBooked: 0 },
   ],
-  rules: { required: [], preferences: [], notes: ["Keep Priya fresh"] },
+  rules: { required: [], preferences: ["Note: Keep Priya fresh"] },
   sets: [
     {
       ref: "s1",

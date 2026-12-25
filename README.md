@@ -579,8 +579,9 @@ No environment variables. The migration is `20261113000000_access_keys`.
 
 "Generate New Schedule" can hand the plan to Claude after the ordinary
 rotation fill has run. Admins write free-text **AI notes** in Org settings →
-Scheduling (a third section under Required and Preferences); the AI weighs
-them with every rule and with fairness, and the preview opens with a
+Scheduling (+ Add rule → "Tell the AI"). A note is Required or a Preference
+like any rule and shows in that list with a sparkle in front; the AI weighs
+it with every other rule and with fairness, and the preview opens with a
 **What the AI weighed** row listing its trade-offs.
 
 The AI only ever chooses among people the app already allows (on the team,

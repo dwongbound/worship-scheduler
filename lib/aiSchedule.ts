@@ -54,11 +54,10 @@ export interface AiPersonInput {
 }
 
 export interface AiRulesInput {
+  /** Every required rule as a sentence; admins' own notes are prefixed "Note:". */
   required: string[];
-  /** In rank order — the first wins a disagreement. */
+  /** In rank order — the first wins a disagreement. Notes prefixed the same. */
   preferences: string[];
-  /** The admins' free-text AI notes. */
-  notes: string[];
 }
 
 export interface AiScheduleInput {
@@ -148,7 +147,7 @@ export const AI_OUTPUT_SCHEMA = {
  * The stable instructions. Identical on every call (the plan itself goes in
  * the user turn), so it caches.
  */
-export const AI_SYSTEM_PROMPT = `You schedule volunteers for a church worship team. You are given a plan: a list of upcoming sets (services), each with role slots to fill, and for each slot the ONLY people who may take it (they are on that team, play that role, and have said they are free). You also get the team's scheduling rules and free-text notes from the admins.
+export const AI_SYSTEM_PROMPT = `You schedule volunteers for a church worship team. You are given a plan: a list of upcoming sets (services), each with role slots to fill, and for each slot the ONLY people who may take it (they are on that team, play that role, and have said they are free). You also get the team's scheduling rules. Some rules are free-text notes the admins wrote in their own words; they start with "Note:" and count exactly like any other rule of their tier.
 
 Your job: choose who sits in every slot, then explain the trade-offs you made.
 
@@ -156,16 +155,15 @@ Hard limits — an answer that breaks these is thrown away:
 - Pick people only from that slot's candidates. Never invent a person or a role.
 - Never put more people in a role than its count.
 - Never put the same person in the same role twice on one set. Avoid giving one person two roles on a set unless a required rule says those roles may be doubled.
-- Obey every REQUIRED rule. If a required rule makes a slot impossible to fill, leave it empty rather than break the rule.
+- Obey every REQUIRED rule, notes included. If a required rule makes a slot impossible to fill, leave it empty rather than break the rule. If a required note can't be met at all, say so in a "compromise" consideration.
 
 Then, in this order of importance:
 1. Fill every slot that has candidates.
-2. Follow the PREFERENCES, earlier ones winning over later ones.
-3. Follow the admins' AI NOTES as far as the rules above allow.
-4. Share the load fairly: count each person's sets in this plan plus "alreadyBooked", and spread each person's sets out over the plan rather than bunching them in consecutive weeks.
-5. A set marked requiresMD needs at least one person marked isMD on it when any candidate is one.
+2. Follow the PREFERENCES (notes included), earlier ones winning over later ones.
+3. Share the load fairly: count each person's sets in this plan plus "alreadyBooked", and spread each person's sets out over the plan rather than bunching them in consecutive weeks.
+4. A set marked requiresMD needs at least one person marked isMD on it when any candidate is one.
 
-A baseline roster made by a simple fair-rotation algorithm is included for each set. It already satisfies the hard limits; start from it and change what the preferences, notes or fairness call for. Keeping a baseline seat is fine.
+A baseline roster made by a simple fair-rotation algorithm is included for each set. It already satisfies the hard limits except the notes, which it cannot read; start from it and change what the rules, notes or fairness call for. Keeping a baseline seat is fine.
 
 Return every set in the plan, with its full roster (not just the changes).
 
@@ -177,7 +175,6 @@ export function aiUserPrompt(input: AiScheduleInput): string {
     rules: {
       required: input.rules.required,
       preferences: input.rules.preferences,
-      aiNotes: input.rules.notes,
     },
     people: input.people.map((p) => ({
       ref: p.ref,

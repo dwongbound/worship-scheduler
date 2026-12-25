@@ -28,12 +28,14 @@
 //   TOGETHER        two people ALWAYS or NEVER serve on the same set.
 //   LIMIT           at most N sets a WEEK (Mon–Sun) or calendar MONTH.
 //
-// Plus a third tier, AI, which holds one kind:
+// Plus one kind that's prose rather than a shape:
 //   AI_NOTE         a free-text instruction ("keep the Lee siblings on the
-//                   same Sunday when we can"). The rotation fill can't read
-//                   prose, so it IGNORES these entirely; only the AI pass
-//                   (lib/aiSchedule.ts) reads them, alongside every other
-//                   rule. Never a contradiction, never a seat warning.
+//                   same Sunday when we can"), Required or Preference like any
+//                   other rule. The rotation fill can't read prose, so it
+//                   IGNORES these entirely; only the AI pass
+//                   (lib/aiSchedule.ts) reads them, at their tier. Never a
+//                   contradiction, never a seat warning — there's nothing a
+//                   program could check.
 //
 // Weeks and months are read on the app's clock (lib/appTz.ts), for the same
 // reason availability is: "the same week" has to mean the church's week.
@@ -41,7 +43,7 @@
 import { APP_TZ } from "./appTz";
 import { zonedParts } from "./dates";
 
-export type RuleTier = "REQUIRED" | "PREFERENCE" | "AI";
+export type RuleTier = "REQUIRED" | "PREFERENCE";
 export type RulePeriod = "WEEK" | "MONTH";
 
 export type RuleParams =
@@ -80,7 +82,6 @@ export type RuleParams =
   // These two roles may be held by the SAME person on one set. Everything
   // else is one role per person.
   | { kind: "MAY_DOUBLE"; roles: [string, string] }
-  // ── AI tier ────────────────────────────────────────────────────────────
   // A plain-language instruction for the AI pass. See the header.
   | { kind: "AI_NOTE"; text: string };
 
@@ -180,7 +181,7 @@ export const RULE_KINDS: {
     kind: "AI_NOTE",
     title: "Tell the AI",
     description: "Anything, in your own words. Only AI scheduling reads it.",
-    tiers: ["AI"],
+    tiers: ["REQUIRED", "PREFERENCE"],
   },
 ];
 
@@ -704,7 +705,9 @@ export function explainRule(p: RuleParams, tier: RuleTier, names: RuleNames): st
     case "MAY_DOUBLE":
       return `One person can hold both ${names.role(p.roles[0])} and ${names.role(p.roles[1])} on the same set. Every other pair of roles is one person each.`;
     case "AI_NOTE":
-      return "Only AI scheduling reads this. The AI weighs it alongside your other rules, but never above a required one, and the preview lists what it gave up to follow it.";
+      return req
+        ? "Only AI scheduling reads this: the AI treats it as a must, alongside your other required rules, and says so in the preview if it couldn't. Plain Auto schedule can't read prose, so it skips it, and the app can't check it for you."
+        : "Only AI scheduling reads this: the AI follows it when it can, ranked with your other preferences, and the preview lists what it gave up. Plain Auto schedule can't read prose, so it skips it.";
   }
 }
 

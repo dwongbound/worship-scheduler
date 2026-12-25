@@ -170,7 +170,7 @@ export async function runAiSchedule(
   const isMD = new Map(args.users.map((u) => [u.id, u.isMD]));
   const input: AiScheduleInput = {
     people: [],
-    rules: { required: [], preferences: [], notes: [] },
+    rules: { required: [], preferences: [] },
     sets: args.sets.map((s, i) => {
       const catalog = catalogOf(s);
       const shape = resolveTeamCapacities(catalog, s.capacities);
@@ -228,9 +228,9 @@ export async function runAiSchedule(
   for (const r of builtIns) input.rules.required.push(scoped({ params: r.params, teamId: null }));
   for (const r of args.schedulingRules) {
     if (!r.enabled) continue;
-    if (r.tier === "REQUIRED") input.rules.required.push(scoped(r));
-    else if (r.tier === "PREFERENCE") input.rules.preferences.push(scoped(r));
-    else if (r.tier === "AI") input.rules.notes.push(scoped(r));
+    const line = r.params.kind === "AI_NOTE" ? `Note: ${scoped(r)}` : scoped(r);
+    if (r.tier === "REQUIRED") input.rules.required.push(line);
+    else input.rules.preferences.push(line);
   }
 
   // ── 2. Ask ──────────────────────────────────────────────────────────────

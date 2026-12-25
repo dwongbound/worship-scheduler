@@ -530,16 +530,18 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   and is the baseline; `runAiSchedule` sends Claude each set's slots with only
   the free + eligible people per role (short refs `p1`/`s1`, never ids), the
   rules as sentences (stored ones PLUS the built-in role rules no stored rule
-  governs, or it'd break rules it was never told) and the org's `AI_NOTE`
-  rules. Its answer is TRUSTED ONLY AFTER: `sanitizeAiRosters` drops
+  governs, or it'd break rules it was never told) including the org's
+  `AI_NOTE` rules. Its answer is TRUSTED ONLY AFTER: `sanitizeAiRosters` drops
   non-candidates/overfill/unknowns, `buildSchedule` re-runs with the AI's seats
   as `preAssigned` to fill what it left open, and `setsToRevert` puts any set
   with MORE required-rule warnings (`ruleWarnings`) than its baseline back on
   the baseline. Every failure = baseline + `StagedPlan.ai.status "skipped"`
   with a reason. `StagedPlan.ai.considerations` feed
-  `components/AiConsiderations.tsx` ("What the AI weighed"). `AI_NOTE` is the
-  rules' third tier, `"AI"` (a String column, no migration): free text, forced
-  tier, ignored by `buildSchedule`, `findContradiction` and `ruleWarnings`.
+  `components/AiConsiderations.tsx` ("What the AI weighed"). `AI_NOTE` is a
+  rule kind of free text, REQUIRED or PREFERENCE like any other (Dylan: no
+  separate AI section — it lives in those lists with a sparkle in front),
+  sent to the AI as "Note: …" in its tier, and ignored by `buildSchedule`,
+  `findContradiction` and `ruleWarnings` since nothing can check prose.
   The preview's own Auto schedule buttons are still rotation-only. ✅tested
 - `roster.ts` — the per-team `active` rule: `schedulableRolesByTeam()` (drops
   inactive memberships, so the auto-fill can't propose them) +

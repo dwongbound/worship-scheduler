@@ -194,13 +194,11 @@ function paramsFromDraft(d: Draft): RuleParams | string {
 
 const kindInfo = (kind: RuleKind) => RULE_KINDS.find((k) => k.kind === kind)!;
 
-// Required first, then preferences in rank order, then the AI notes — the
-// shape the list is always kept in, so a section's own order IS its slice of
-// the array.
+// Required first, then preferences in rank order — the shape the list is
+// always kept in, so a section's own order IS its slice of the array.
 const split = (rules: SchedulingRule[]) => ({
   required: rules.filter((r) => r.tier === "REQUIRED"),
   preferences: rules.filter((r) => r.tier === "PREFERENCE"),
-  ai: rules.filter((r) => r.tier === "AI"),
 });
 
 export default function OrgRules({ orgId }: { orgId: string }) {
@@ -336,9 +334,9 @@ export default function OrgRules({ orgId }: { orgId: string }) {
 
   function reorderPreferences(from: number, to: number) {
     if (!rules) return;
-    const { required, preferences, ai } = split(rules);
+    const { required, preferences } = split(rules);
     if (to < 0 || to >= preferences.length) return;
-    optimistic([...required, ...arrayMove(preferences, from, to), ...ai]);
+    optimistic([...required, ...arrayMove(preferences, from, to)]);
   }
 
   // The list as it would be with the builder's rule saved: an edit stays where
@@ -362,12 +360,10 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     if (current && current.tier === tier) {
       return list.map((r) => (r.id === id ? rule : r));
     }
-    const { required, preferences, ai } = split(list.filter((r) => r.id !== id));
+    const { required, preferences } = split(list.filter((r) => r.id !== id));
     return tier === "REQUIRED"
-      ? [...required, rule, ...preferences, ...ai]
-      : tier === "PREFERENCE"
-        ? [...required, ...preferences, rule, ...ai]
-        : [...required, ...preferences, ...ai, rule];
+      ? [...required, rule, ...preferences]
+      : [...required, ...preferences, rule];
   }
 
   async function saveBuilder(
@@ -395,7 +391,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     );
   }
 
-  const { required, preferences, ai } = split(rules);
+  const { required, preferences } = split(rules);
 
   return (
     <div>
@@ -462,31 +458,6 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           }}
           onDelete={remove}
         />
-      </RuleSection>
-
-      <RuleSection
-        title="AI"
-        icon={<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />}
-        hint="Anything, in your own words. Only AI scheduling reads these: the AI weighs them with the rules above, never above a required one, and the preview lists what it gave up to follow them."
-        count={ai.length}
-        empty="No AI notes yet. Try “Keep the Lee siblings on the same Sunday when we can.”"
-      >
-        <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
-          {ai.map((rule) => (
-            <RuleRow
-              key={rule.id}
-              rule={rule}
-              names={names}
-              busy={busy}
-              onToggle={(on) => toggle(rule.id, on)}
-              onEdit={() => {
-                setBuilderError("");
-                setBuilder({ editingId: rule.id, draft: draftFromRule(rule) });
-              }}
-              onDelete={() => remove(rule.id)}
-            />
-          ))}
-        </ul>
       </RuleSection>
 
       {builder && options && (
@@ -601,6 +572,11 @@ function RuleRowBody({
           rule.enabled ? "" : "line-through opacity-50"
         }`}
       >
+        {/* An AI note sits in its tier like any rule; the sparkle is what
+            says only AI scheduling reads it. */}
+        {rule.params.kind === "AI_NOTE" && (
+          <SparkleIcon className="mr-1.5 inline-block h-4 w-4 -translate-y-px align-middle text-violet-500" />
+        )}
         <Sentence params={rule.params} names={names} />
         {rule.teamId && (
           // Only a SCOPED rule is badged: org-wide is the default, and badging
@@ -1288,7 +1264,12 @@ function RuleBuilder({
                 }`}
               >
                 <span className="flex items-center justify-between gap-1.5">
-                  <span className="text-sm font-medium">{k.title}</span>
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+                    {k.kind === "AI_NOTE" && (
+                      <SparkleIcon className="h-3.5 w-3.5 text-violet-500" />
+                    )}
+                    {k.title}
+                  </span>
                   <InfoTooltip text={k.description} />
                 </span>
               </button>
@@ -1319,7 +1300,7 @@ function RuleBuilder({
       </div>
 
       <p className="mb-2 text-sm font-medium">
-        {tier === "AI" ? "In your own words" : "Fill in the blanks"}
+        {draft.kind === "AI_NOTE" ? "In your own words" : "Fill in the blanks"}
       </p>
       {/* `items-baseline` keeps the glue words sitting on the controls' text
           rather than floating mid-box, and the blanks share one width (see
@@ -1329,16 +1310,16 @@ function RuleBuilder({
         {sentence}
       </div>
 
-      {tier === "AI" ? (
+      {draft.kind === "AI_NOTE" && (
         <p className="mb-5 flex items-start gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800 dark:bg-violet-500/10 dark:text-violet-200">
           <SparkleIcon className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Read only when you schedule with AI. Plain Auto schedule can’t
-            read prose, so it skips these.
+            read prose, so it skips these. Required means the AI must follow
+            it; Preference means it follows it when it can.
           </span>
         </p>
-      ) : (
-      <>
+      )}
       <p className="mb-2 text-sm font-medium">How strict?</p>
       <div className="mb-5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1368,8 +1349,6 @@ function RuleBuilder({
           />
         </div>
       </div>
-      </>
-      )}
 
       {ready ? (
         <div className="rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">
