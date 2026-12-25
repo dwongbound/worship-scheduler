@@ -41,6 +41,7 @@ describe("tourSteps", () => {
       "filter",
       "hover",
       "actions",
+      "ai",
       "lock",
       "card",
       "clipboard",
@@ -95,6 +96,15 @@ describe("tourSteps", () => {
       expect(actions).toMatch(/Lock all/);
       expect(actions).toMatch(/Unlock all/);
       expect(actions).toMatch(/Scheduling rules/);
+    }
+  });
+
+  it("says what the AI may and may not do, and where its reasons are", () => {
+    for (const preview of [true, false]) {
+      const ai = tourSteps({ preview }).find((s) => s.id === "ai")!.body.join(" ");
+      expect(ai).toMatch(/What AI considered/);
+      expect(ai).toMatch(/required rule/);
+      expect(ai).toMatch(/Skip/);
     }
   });
 

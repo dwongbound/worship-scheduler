@@ -24,7 +24,7 @@
 // There's no activity log here: a set's history is part of the org-wide Team
 // Activity view (components/TeamActivityModal.tsx, on the admin Team tab),
 // which is filterable and covers every set rather than one.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   DndContext,
   closestCenter,
@@ -42,6 +42,10 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import AiConsidered from "./AiConsidered";
+import AiWorking from "./AiWorking";
+import { useAiReady } from "./useAiReady";
+import AiIcon from "./common/AiIcon";
 import Modal from "./common/Modal";
 import Button from "./common/Button";
 import Dropdown from "./common/Dropdown";
@@ -110,6 +114,8 @@ import {
 } from "@/lib/setDraft";
 import { buildPlayerOptions } from "@/lib/playerOptions";
 import { describeNotesChange, noteTextFromDetail } from "@/lib/setNotes";
+import type { AiReport } from "@/lib/aiSchedule";
+import { requestAiSchedule } from "@/lib/aiScheduleClient";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
 import { isUnbounded, openSeats } from "@/lib/guestTeams";
 import GuestTeamsModal, { type GuestTeamDraft } from "./GuestTeamsModal";
@@ -327,6 +333,27 @@ export default function SetDetailModal({
       cancelled = true;
     };
   }, [guestDraft, orgTeams, set?.org?.id]);
+
+  // The AI's look over an Auto schedule here (runAi, below). Dropped when
+  // another set opens: its answer was about this one.
+  const aiReady = useAiReady(isAdmin ? set?.org?.id : null);
+  const [aiWorking, setAiWorking] = useState(false);
+  const [aiReport, setAiReport] = useState<AiReport | null>(null);
+  const [aiNotice, setAiNotice] = useState("");
+  const aiAbort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setAiReport(null);
+    setAiNotice("");
+    return () => {
+      aiAbort.current?.abort();
+      setAiWorking(false);
+    };
+  }, [openSetId]);
+  const skipAi = useCallback(() => {
+    aiAbort.current?.abort();
+    setAiWorking(false);
+    setAiNotice("AI was skipped. These picks use your other rules only.");
+  }, []);
 
   // The org's scheduling rules plus what "Auto schedule" needs to obey them for
   // THIS set (the sets around it, a month of bookings either side). Admins
@@ -864,6 +891,86 @@ export default function SetDetailModal({
         mdUserId: needsNewMD ? defaultMDId(roster) : current.mdUserId,
       };
     });
+    if (aiReady) void runAi(seats);
+  };
+
+  // Let the AI look over the seats a fill just proposed (never the people who
+  // were already here). They are on screen already, so they're what stays if
+  // it's skipped or can't answer.
+  const runAi = async (proposed: ApiSet["assignments"]) => {
+    const orgId = set.org?.id;
+    if (!orgId) return;
+    const abort = new AbortController();
+    aiAbort.current = abort;
+    setAiReport(null);
+    setAiNotice("");
+    setAiWorking(true);
+    try {
+      const { edits, report } = await requestAiSchedule(
+        orgId,
+        [
+          {
+            key: set.id,
+            setId: set.id,
+            startsAt: calcSet.startsAt.toISOString(),
+            durationMinutes: calcSet.durationMinutes,
+            label: set.label,
+            teamId: set.teamId ?? set.team?.id ?? null,
+            templateId:
+              ruleData?.fixedSets.find((f) => f.setId === set.id)?.templateId ?? null,
+            requiresMD: set.requiresMD,
+            slotCapacities: capacities,
+            seats: [
+              ...ownAssignments.map((a) => ({ userId: a.user.id, role: a.role, locked: true })),
+              ...proposed.map((a) => ({ userId: a.user.id, role: a.role })),
+            ],
+            guestSeats: set.assignments
+              .filter((a) => a.guestTeamId)
+              .map((a) => ({ userId: a.user.id, role: a.role })),
+            editable: true,
+          },
+        ],
+        abort.signal
+      );
+      if (abort.signal.aborted) return;
+      patchDraft((current) => {
+        const fresh = new Set(proposed.map((a) => a.id));
+        const assignments = [...current.assignments];
+        for (const e of edits) {
+          const user = users.find((u) => u.id === e.inUserId);
+          if (!user) continue;
+          const seat = {
+            id: newLocalId(),
+            role: e.role,
+            status: "PENDING" as const,
+            user: { id: user.id, name: user.name, isMD: user.isMD },
+            guestTeamId: null,
+          };
+          fresh.add(seat.id);
+          const at = assignments.findIndex(
+            (a) => fresh.has(a.id) && a.user.id === e.outUserId && a.role === e.role
+          );
+          if (at >= 0) assignments[at] = seat;
+          else assignments.push(seat);
+        }
+        const roster = assignments.map(mdSeat);
+        const needsNewMD =
+          supportsMD && current.requiresMD && !isValidMD(current.mdUserId, roster);
+        return {
+          ...current,
+          assignments,
+          mdUserId: needsNewMD ? defaultMDId(roster) : current.mdUserId,
+        };
+      });
+      setAiReport(report);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      setAiNotice(
+        `${err instanceof Error ? err.message : "AI couldn't be reached."} These picks use your other rules only.`
+      );
+    } finally {
+      if (aiAbort.current === abort) setAiWorking(false);
+    }
   };
 
   // Fill ONE borrowed team's empty seats, and only those — each guest block has
@@ -1422,6 +1529,7 @@ export default function SetDetailModal({
                 onClick={autoScheduleOwnRoster}
                 disabled={busy}
               >
+                {aiReady && <AiIcon />}
                 Auto schedule
               </Button>
               <InfoTooltip
@@ -1622,6 +1730,21 @@ export default function SetDetailModal({
           after a few seconds, so it floats over the modal instead of pushing
           this content around. */}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
+
+      {aiWorking && <AiWorking sets={1} onSkip={skipAi} />}
+      {aiReport && (
+        <div className="mb-4">
+          <AiConsidered report={aiReport} />
+        </div>
+      )}
+      {aiNotice && (
+        <p
+          role="status"
+          className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+        >
+          {aiNotice}
+        </p>
+      )}
 
       {/* Amber warning while a required-MD set still has no musical director;
           nothing once an MD is on the team (the * MD marker says enough). */}

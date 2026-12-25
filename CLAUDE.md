@@ -197,6 +197,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   order = the preference ranking), `params: Json` (the kind + its ids; see
   `lib/schedulingRules.ts`). Rules naming something since deleted are dropped
   on load. Edited in Org settings → Scheduling rules (`components/OrgRules.tsx`).
+- **AiRun** — one call to Claude (`orgId`, `kind`, `model`, token counts; never
+  the question or the answer). Written before the call: a day's rows are the
+  org's cap (`AI_DAILY_LIMIT`).
 - **Unavailability** — `RECURRING` (dayOfWeek + startMinute/endMinute, plus an
   optional startDate/endDate bounding the span it repeats over — the /schedule
   form's Repeats: Forever · N weeks · Until a date · Time Range),
@@ -448,6 +451,9 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   `practices` — a weekday + window list that REPLACES the whole set, like the
   rules PUT; omitting the field on a PATCH leaves the existing ones alone, so
   renaming a time can't wipe them),
+  `admin/ai-schedule` (GET `{ready}` = a key is set, what puts the sparkle on
+  the buttons; POST `{sets}` = the rules' draft → `{edits, report}`; writes no
+  roster; people, availability and rules are read here, never taken from the body),
   `admin/generate(+/apply)`, `admin/availability-request`,
   `admin/drafts(+/[id])` (saved previews — GET lists them WITHOUT
   their plan payloads, `[id]` GET is what carries one back. `?mode=` /
@@ -485,6 +491,19 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   · `ics.ts` ✅ (`buildIcs`) · `stats.ts` ✅ (serve-count windows/ranges).
   `shortDateTimeCompact` ("8/20/26 10PM") is THE date every chat message names
   a set by — short enough that a swap can name two sets in one sentence.
+- `aiSchedule.ts` — the AI half of Auto schedule, pure: `buildAiAsk` (the
+  prompt, people and sets under short aliases) and `applyAiAnswer`, which trusts
+  nothing: `buildSchedule` drafts first, the AI answers only with EDITS, and one
+  that moves a locked person, seats someone busy or who doesn't play it, or adds
+  a break of a REQUIRED rule is dropped and listed in the report. The kind `AI`
+  in `schedulingRules.ts` is the admin's own sentence: always a PREFERENCE,
+  ignored by `buildSchedule`, listed in the editor's third section. `aiClient.ts`
+  is the only place that calls Claude (`askAi`: never throws, off without
+  `ANTHROPIC_API_KEY`). UI: `StagedScheduleModal.runAi` (a fresh plan carries
+  `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,
+  `AiWorking` (blocking, Skip keeps the draft), `AiConsidered` (the panel),
+  `useAiReady`, `common/AiIcon`. ✅tested
+- `ruleNames.ts` — `RuleOptions`, `ruleNamesFrom`: a rule's ids as words.
 - `schedulingRules.ts` — the Rules vocabulary: five person-shaped kinds
   (ONLY_IF_NEEDED, PREFER, SAME_PLAYER weekly-by-set-type or two specific sets,
   TOGETHER always/never, LIMIT per Mon–Sun week or month — `userId` null caps

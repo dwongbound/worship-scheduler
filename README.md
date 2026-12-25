@@ -165,6 +165,8 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `APNS_BUNDLE_ID` | optional⁹ | optional⁹ | defaults to `com.tapworship.app`⁹ |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | only if not `<NEXTAUTH_URL>/api/google-calendar/callback`⁷ | unset | unset |
 | `GOOGLE_CALENDAR_WEBHOOK_URL` | your HTTPS tunnel's `…/api/google-calendar/webhook`⁷ | unset | unset |
+| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI scheduling¹⁰ |
+| `AI_MODEL` / `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6` / `30`¹⁰ |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
 | `SPOTIFY_CLIENT_ID` / `_SECRET` | optional⁵ | optional⁵ | set to enable playlists⁵ |
 | `SPOTIFY_DRY_RUN` | `1` (fake playlists) | `1` (optional) | unset (create for real) |
@@ -224,6 +226,13 @@ iOS, with the app's bundle id; a different client from the web's
 in the Apple Developer portal. Comma-separate several (a debug and a release
 build). Unset = that button's requests are refused with a 503.
 
+¹⁰ **AI scheduling** (`lib/aiClient.ts`, `lib/aiSchedule.ts`). With a key from
+the Claude Console (platform.claude.com), Auto schedule hands the rules' draft to
+Claude, which reads the org's "AI" rules and suggests seats to change; every
+change is checked in code before it lands. Without a key nothing is sent and Auto
+schedule works as it always has. Calls bill the key's Console account, so set a
+monthly spend limit there too. `AI_DAILY_LIMIT` caps runs per org per day (`0`
+pauses AI), and `ai_runs` records the tokens each run used.
 ⁹ **iPhone push notifications** (`lib/push`). Every personal bot DM (cover,
 swap, roster, availability request, approval) is also pushed to the person's
 iPhone, even in an org with no Slack, under the same Org settings →

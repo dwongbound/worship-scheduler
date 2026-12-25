@@ -52,6 +52,8 @@ import { fetchJsonArray, orgHeaders } from "@/lib/api";
 import { requestAudienceFor } from "@/lib/availabilityTargets";
 import { fetchSlackStatus } from "@/lib/slackStatus";
 import { useOrgs } from "@/components/OrgProvider";
+import { useAiReady } from "@/components/useAiReady";
+import AiIcon from "@/components/common/AiIcon";
 import type {
   ApiAdminUser,
   ApiAvailabilityRequest,
@@ -178,6 +180,7 @@ function CreateView() {
   // Everything on this page operates on ONE org: the navbar switcher's admin
   // selection. Every admin API call names it via the x-org-id header.
   const { adminOrgId, isAdminAny } = useOrgs();
+  const aiReady = useAiReady(adminOrgId);
 
   // Whether this org has Slack connected — gates the "Remind on Slack" button
   // (a reminder DMs members through the org's bot, so it's useless without one).
@@ -744,6 +747,7 @@ function CreateView() {
                     : undefined
                 }
               >
+                {aiReady && <AiIcon />}
                 Generate New Schedule
               </Button>
               {/* Only when there's something to open: an empty Drafts list is a
@@ -1187,6 +1191,7 @@ function CreateView() {
         error={generateResult}
         onGenerate={generate}
         onClose={() => setGenerateOpen(false)}
+        aiReady={aiReady === true}
       />
 
       <Modal

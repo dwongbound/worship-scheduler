@@ -6,6 +6,7 @@ import type {
   SetHistoryEventType,
   SlotCapacityMap,
 } from "./constants";
+import type { AiReport } from "./aiSchedule";
 import type { TeamRoleDef } from "./teamRoles";
 import type { GuestRoleSpec } from "./guestTeams";
 
@@ -481,6 +482,13 @@ export interface StagedPlan {
   sets: StagedSet[];
   // Sets in the window we left untouched because they're already staffed.
   skipped: number;
+  // Fresh from the generator with an AI to hand it to: the review modal runs
+  // the AI pass over it on arrival. Never saved with a draft, or reopening one
+  // would pay for the same answer again.
+  aiPending?: boolean;
+  // What the AI weighed up the last time it ran on this plan. Rides along in a
+  // saved draft, so the reasons are still there when it's reopened.
+  ai?: AiReport;
   // The balancing state the server's fill started from, shipped so the review
   // modal's "Auto schedule all" can re-run the SAME pure algorithm over the
   // SAME inputs (see lib/scheduler.ts). Without it a client-side re-fill would

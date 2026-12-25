@@ -11,6 +11,7 @@
 // The words live in lib/scheduleTour.ts; this file is layout only.
 import { useEffect, useState } from "react";
 import Modal from "./common/Modal";
+import AiIcon from "./common/AiIcon";
 import Button from "./common/Button";
 import { tourSteps, type TourArt } from "@/lib/scheduleTour";
 
@@ -245,6 +246,24 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
               </span>
             )
           )}
+        </div>
+      )}
+
+      {art === "ai" && (
+        <div className="w-52 rounded-md border border-indigo-200 bg-indigo-50 p-2 text-[10px] text-gray-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-gray-200">
+          <p className="flex items-center gap-1 font-medium">
+            <AiIcon className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
+            What AI considered
+          </p>
+          {[
+            ["bg-emerald-500", "Guitarists are spread out"],
+            ["bg-amber-500", "Dave plays twice in May"],
+          ].map(([dot, text]) => (
+            <p key={text} className="mt-1 flex items-center gap-1.5">
+              <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+              {text}
+            </p>
+          ))}
         </div>
       )}
 

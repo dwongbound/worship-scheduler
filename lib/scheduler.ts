@@ -791,6 +791,8 @@ export function buildSchedule(
           case "LEADS_FROM":
           case "ROLE_HOST":
           case "MAY_DOUBLE":
+          // Plain words: only the AI pass reads those (lib/aiSchedule.ts).
+          case "AI":
             return 0;
         }
       });

@@ -74,12 +74,12 @@ import {
 } from "react";
 import Modal from "./common/Modal";
 import InfoTooltip from "./common/InfoTooltip";
-import OrgRules, {
-  setLabel,
-  templateLabel,
-  type RuleOptions,
-} from "./OrgRules";
+import AiConsidered from "./AiConsidered";
+import AiWorking from "./AiWorking";
+import OrgRules from "./OrgRules";
 import ScheduleHelpModal from "./ScheduleHelpModal";
+import { useAiReady } from "./useAiReady";
+import AiIcon from "./common/AiIcon";
 import Button from "./common/Button";
 import Input from "./common/Input";
 import Badge from "./common/Badge";
@@ -169,6 +169,9 @@ import {
   warningTierLabel,
   type SeatWarning,
 } from "@/lib/ruleWarnings";
+import { withAiEdits, type AiReport } from "@/lib/aiSchedule";
+import { requestAiSchedule } from "@/lib/aiScheduleClient";
+import { setLabel, templateLabel, type RuleOptions } from "@/lib/ruleNames";
 import type { ApiAdminUser, ApiTeam, StagedPlan, StagedSet } from "@/lib/types";
 
 interface StagedScheduleModalProps {
@@ -459,6 +462,15 @@ export default function StagedScheduleModal({
   // supported way to adjust state when a prop changes: it re-runs this
   // component immediately, before anything is committed to the DOM, so the
   // empty in-between state is never painted at all.
+  // The AI pass over the plan (runAi, below): how many sets it is looking at
+  // right now (null = not running), what it said last time, and why the last
+  // try came to nothing.
+  const aiReady = useAiReady(orgId);
+  const [aiWorking, setAiWorking] = useState<number | null>(null);
+  const [aiReport, setAiReport] = useState<AiReport | null>(plan?.ai ?? null);
+  const [aiNotice, setAiNotice] = useState("");
+  const aiAbort = useRef<AbortController | null>(null);
+
   const [adoptedPlan, setAdoptedPlan] = useState(plan);
   if (plan !== adoptedPlan) {
     setAdoptedPlan(plan);
@@ -466,6 +478,8 @@ export default function StagedScheduleModal({
     setConfirmDiscard(false);
     // A filter naming people from the last plan would hide most of this one.
     setFilterUserIds([]);
+    setAiReport(plan?.ai ?? null);
+    setAiNotice("");
   }
 
   const nameOf = useMemo(() => {
@@ -527,8 +541,15 @@ export default function StagedScheduleModal({
   // and never reached a save at all.
   const saveDraftRef = useRef(onSaveDraft);
   saveDraftRef.current = onSaveDraft;
+  // The plan as a draft keeps it: with the AI's reasons, and without the "run
+  // AI on arrival" mark, which would run (and bill) it again on every reopen.
+  const planToSave = ({ aiPending: _done, ...rest }: StagedPlan): StagedPlan => ({
+    ...rest,
+    sets,
+    ai: aiReport ?? undefined,
+  });
   const autosavePlanRef = useRef<StagedPlan | null>(null);
-  autosavePlanRef.current = plan ? { ...plan, sets } : null;
+  autosavePlanRef.current = plan ? planToSave(plan) : null;
   // Preview Mode only: whether anything has actually been edited. Assigned
   // further down, where `dirty` is computed — the interval reads it at the
   // moment it fires, so order in the render doesn't matter.
@@ -1174,10 +1195,114 @@ export default function StagedScheduleModal({
   // Empty every roster in one go: the plan keeps its sets, dates and shapes but
   // nobody on them — placeholder sets an admin fills in later. The MD goes with
   // them, since an MD has to be one of the assignees.
-  const clearAllPeople = () =>
+  const clearAllPeople = () => {
     setSets((prev) =>
       prev.map((s) => ({ ...s, assignments: [], mdUserId: null }))
     );
+    // Its reasons were about rosters that are gone now.
+    setAiReport(null);
+  };
+
+  // Hand a freshly filled plan to the AI (POST /api/admin/ai-schedule), which
+  // reads the org's AI rules and answers with seats to change. `draft` is
+  // already on screen, so it is what stays if this is skipped, fails, or there
+  // is no AI connected. `editable` picks the sets it may touch and `kept` the
+  // seats in them it may not.
+  const runAi = async (
+    draft: StagedSet[],
+    editable: (s: StagedSet) => boolean,
+    kept: (s: StagedSet, a: StagedSet["assignments"][number]) => boolean
+  ) => {
+    if (!orgId) return;
+    const canMove = draft.filter((s) => {
+      if (!editable(s)) return false;
+      if (s.assignments.some((a) => !kept(s, a))) return true;
+      const slots = Object.values(resolveTeamCapacities(catalogFor(s), s.slotCapacities));
+      return slots.reduce((sum, n) => sum + n, 0) > s.assignments.length;
+    });
+    // Everyone locked and every slot taken: nothing to ask, so nothing to pay for.
+    if (canMove.length === 0) {
+      setAiNotice("Everyone is locked in, so there was nothing for AI to change.");
+      return;
+    }
+    aiAbort.current?.abort();
+    const abort = new AbortController();
+    aiAbort.current = abort;
+    setAiNotice("");
+    setAiWorking(canMove.length);
+    try {
+      const { edits, report } = await requestAiSchedule(
+        orgId,
+        draft.map((s) => ({
+          key: stagingKey(s),
+          setId: setIdOf(s),
+          startsAt: s.startsAt,
+          durationMinutes: s.durationMinutes,
+          label: s.label,
+          teamId: s.teamId ?? null,
+          templateId: s.templateId ?? null,
+          requiresMD: s.requiresMD,
+          slotCapacities: s.slotCapacities,
+          seats: s.assignments.map((a) => ({
+            userId: a.userId,
+            role: a.role,
+            locked: kept(s, a),
+          })),
+          guestSeats: s.guestSeats,
+          editable: editable(s),
+        })),
+        abort.signal
+      );
+      if (abort.signal.aborted) return;
+      setSets(
+        redesignateMDs(
+          draft.map((s) => ({
+            ...s,
+            assignments: withAiEdits(
+              s.assignments,
+              edits.filter((e) => e.key === stagingKey(s)),
+              (userId, role) => ({ userId, role })
+            ),
+          }))
+        )
+      );
+      setAiReport(report);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      setAiReport(null);
+      setAiNotice(
+        `${err instanceof Error ? err.message : "AI couldn't be reached."} This schedule uses your other rules only.`
+      );
+    } finally {
+      if (aiAbort.current === abort) setAiWorking(null);
+    }
+  };
+  const skipAi = useCallback(() => {
+    aiAbort.current?.abort();
+    setAiWorking(null);
+    setAiReport(null);
+    setAiNotice("AI was skipped. This schedule uses your other rules only.");
+  }, []);
+
+  // A freshly generated plan goes to the AI as soon as it's on screen. On the
+  // next tick, so that an effect React runs twice in development asks once.
+  useEffect(() => {
+    if (!plan?.aiPending || plan.sets.length === 0) return;
+    const start = setTimeout(() => {
+      void runAi(
+        plan.sets,
+        () => true,
+        (_s, a) => !!a.locked
+      );
+    }, 0);
+    return () => {
+      clearTimeout(start);
+      aiAbort.current?.abort();
+      setAiWorking(null);
+    };
+    // Once per plan: everything else runAi reads belongs to that plan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan]);
 
   // Re-run the fill over the CURRENT plan. This is the same pure function the
   // server ran (lib/scheduler.ts), fed the same starting tallies via
@@ -1248,20 +1373,27 @@ export default function StagedScheduleModal({
       bySet.set(pr.setId, roster);
     }
 
-    setSets((prev) =>
-      prev.map((s) => {
+    // Re-derive MDs over the WHOLE list, in date order: each set's pick has to
+    // see the one before it to avoid the same person leading twice running,
+    // which a per-set map can't do. A kept pick that's still eligible survives.
+    const draft = redesignateMDs(
+      sets.map((s) => ({
+        ...s,
         // Locked picks first (they kept their slots), then the fresh proposals.
-        const merged = [
+        assignments: [
           ...(keptBySet.get(stagingKey(s)) ?? []),
           ...(bySet.get(stagingKey(s)) ?? []),
-        ];
-        return { ...s, assignments: merged };
-      })
+        ],
+      }))
     );
-    // Re-derive MDs in a SECOND pass, in date order: each set's pick has to see
-    // the one before it to avoid the same person leading twice running, which a
-    // per-set map can't do. A kept pick that's still eligible survives.
-    setSets((list) => redesignateMDs(list));
+    setSets(draft);
+    if (aiReady) {
+      void runAi(
+        draft,
+        () => true,
+        (_s, a) => !!a.locked
+      );
+    }
   };
 
   // Fill ONE card's empty slots and nothing else — the ⟳ button on a set.
@@ -1345,25 +1477,34 @@ export default function StagedScheduleModal({
       ruleOptions(idx)
     );
 
-    updateSet(idx, (s) => {
-      const merged = [
-        ...s.assignments,
-        ...proposals.map((p) => ({ userId: p.userId, role: p.role })),
-      ];
-      const a = mdRoster(merged);
-      return {
-        ...s,
-        assignments: merged,
-        // Re-derive the MD the way a full run does: a still-eligible pick
-        // survives, otherwise the best of the newly-complete roster — passing
-        // over whoever led the set before this one on the same team.
-        mdUserId: s.requiresMD
-          ? isValidMD(s.mdUserId, a)
-            ? s.mdUserId
-            : defaultMDId(a, previousMDFor(sets.slice(0, idx), s.teamId))
-          : null,
-      };
-    });
+    const merged = [
+      ...set.assignments,
+      ...proposals.map((p) => ({ userId: p.userId, role: p.role })),
+    ];
+    const roster = mdRoster(merged);
+    const filled: StagedSet = {
+      ...set,
+      assignments: merged,
+      // Re-derive the MD the way a full run does: a still-eligible pick
+      // survives, otherwise the best of the newly-complete roster — passing
+      // over whoever led the set before this one on the same team.
+      mdUserId: set.requiresMD
+        ? isValidMD(set.mdUserId, roster)
+          ? set.mdUserId
+          : defaultMDId(roster, previousMDFor(sets.slice(0, idx), set.teamId))
+        : null,
+    };
+    const draft = sets.map((s, i) => (i === idx ? filled : s));
+    setSets(draft);
+    // This button only ever fills holes, so everyone who was already here is
+    // off limits to the AI too, locked or not.
+    if (aiReady) {
+      void runAi(
+        draft,
+        (s) => s === filled,
+        (_s, a) => set.assignments.includes(a)
+      );
+    }
   };
 
   // Pick (or clear, with "") a staged set's designated MD.
@@ -1668,6 +1809,18 @@ export default function StagedScheduleModal({
         </p>
       )}
 
+      {/* What the AI weighed up, folded away; or why it had nothing to say. */}
+      {aiReport && <AiConsidered report={aiReport} />}
+      {aiNotice && (
+        <p
+          role="status"
+          className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+        >
+          {aiNotice}
+        </p>
+      )}
+      {aiWorking !== null && <AiWorking sets={aiWorking} onSkip={skipAi} />}
+
       {/* ── Team load: who's playing how often, full width ─────────────
           The selector switches what the bars MEASURE: this plan, or the sets
           each person is already on over a past/upcoming window. The people
@@ -1776,6 +1929,7 @@ export default function StagedScheduleModal({
               : "Run the scheduler over every set again"
           }
         >
+          {aiReady && <AiIcon />}
           {preview
             ? "Auto schedule"
             : totalAssignments === 0
@@ -2373,7 +2527,7 @@ export default function StagedScheduleModal({
               setDraftBusy(true);
               setDraftError(null);
               try {
-                await onSaveDraft({ ...plan, sets }, draftName.trim() || null, false);
+                await onSaveDraft(planToSave(plan), draftName.trim() || null, false);
                 setSavingDraft(false);
                 // The plan is on the server now, so there is nothing left to
                 // lose by leaving — close the whole workspace rather than
