@@ -10,7 +10,7 @@
 import { getProviders, signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
@@ -19,6 +19,7 @@ import Logo from "@/components/Logo";
 import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import RevealRoot from "@/components/RevealRoot";
+import SigningInCover from "@/components/SigningInCover";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { REVEAL_STAGGER_CLASS } from "@/lib/reveal";
 import {
@@ -50,6 +51,10 @@ export default function LoginPage() {
   );
 }
 
+// Passwords report their own failures in place, so an ?error= is only ever
+// Google's.
+const GOOGLE_FAILED = "Google sign-in didn't go through. Try again.";
+
 function LoginForm() {
   const router = useRouter();
   // Where to go after a successful login. proxy.ts appends ?callbackUrl when it
@@ -78,6 +83,7 @@ function LoginForm() {
   // no org yet is bounced to /join before it can reach anything, and that gate
   // is what consumes it (otherwise it just expires).
   const goAfterLogin = () => {
+    setLeaving(true);
     router.push(callbackUrl);
     router.refresh();
   };
@@ -85,6 +91,22 @@ function LoginForm() {
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // On the way out (to Google, or into the app): the loading screen covers the
+  // form until the next page replaces it, so it never looks like nothing
+  // happened.
+  const [leaving, setLeaving] = useState(false);
+  const comeBack = useCallback(() => {
+    setLeaving(false);
+    setSubmitting(false);
+  }, []);
+  const goToGoogle = () => {
+    setError("");
+    setLeaving(true);
+    signIn("google", { callbackUrl }).catch(() => {
+      comeBack();
+      setError(GOOGLE_FAILED);
+    });
+  };
 
   // Sign-in fields
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
@@ -140,6 +162,18 @@ function LoginForm() {
     );
   }, [searchParams, rawCallback]);
 
+  // NextAuth sends a sign-in that fell over (or was refused at Google) back
+  // here with ?error=…. Say so, or it reads as the button doing nothing.
+  useEffect(() => {
+    if (!searchParams.get("error")) return;
+    setError(GOOGLE_FAILED);
+    replaceUrl(
+      rawCallback
+        ? `/login?callbackUrl=${encodeURIComponent(rawCallback)}`
+        : "/login"
+    );
+  }, [searchParams, rawCallback]);
+
   function switchMode(next: "signin" | "signup") {
     setMode(next);
     setError("");
@@ -182,7 +216,7 @@ function LoginForm() {
       setError("Couldn't continue with Google — sign up with a password instead.");
       return;
     }
-    signIn("google", { callbackUrl });
+    goToGoogle();
   }
 
   async function onSignIn(e: FormEvent) {
@@ -265,6 +299,7 @@ function LoginForm() {
 
   return (
     <div className="relative flex min-h-[70vh] items-center justify-center">
+      {leaving && <SigningInCover onBack={comeBack} />}
       {/* The same soft wash the home page opens on, so arriving here from
           "Sign in" doesn't drop you onto flat grey. Decorative and inert: it
           takes no space and is hidden from the accessibility tree. */}
@@ -301,7 +336,7 @@ function LoginForm() {
                   type="button"
                   variant="secondary"
                   className="w-full"
-                  onClick={() => signIn("google", { callbackUrl })}
+                  onClick={goToGoogle}
                 >
                   Continue with Google
                 </Button>
