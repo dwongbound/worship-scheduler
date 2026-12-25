@@ -453,15 +453,6 @@ export default function StagedScheduleModal({
   // Preview only: the "you're about to save N changes across K sets" step.
   const [confirmSave, setConfirmSave] = useState(false);
 
-  // Adopt a new plan DURING RENDER, not in an effect.
-  //
-  // As an effect this ran one render too late, so the first paint after a plan
-  // arrived still measured the previous (empty) `sets` — which is what put a
-  // fully-drawn "0 sets · 0 assignments" workspace on screen between the
-  // skeleton and the real thing. Setting state during render is React's
-  // supported way to adjust state when a prop changes: it re-runs this
-  // component immediately, before anything is committed to the DOM, so the
-  // empty in-between state is never painted at all.
   // The AI pass over the plan (runAi, below): how many sets it is looking at
   // right now (null = not running), what it said last time, and why the last
   // try came to nothing.
@@ -471,6 +462,42 @@ export default function StagedScheduleModal({
   const [aiNotice, setAiNotice] = useState("");
   const aiAbort = useRef<AbortController | null>(null);
 
+  const skipAi = useCallback(() => {
+    aiAbort.current?.abort();
+    setAiWorking(null);
+    setAiReport(null);
+    setAiNotice("AI was skipped. This schedule uses your other rules only.");
+  }, []);
+
+  // A freshly generated plan goes to the AI as soon as it's on screen. On the
+  // next tick, so that an effect React runs twice in development asks once.
+  useEffect(() => {
+    if (!plan?.aiPending || plan.sets.length === 0) return;
+    const start = setTimeout(() => {
+      void runAi(
+        plan.sets,
+        () => true,
+        (_s, a) => !!a.locked
+      );
+    }, 0);
+    return () => {
+      clearTimeout(start);
+      aiAbort.current?.abort();
+      setAiWorking(null);
+    };
+    // Once per plan: everything else runAi reads belongs to that plan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan]);
+
+  // Adopt a new plan DURING RENDER, not in an effect.
+  //
+  // As an effect this ran one render too late, so the first paint after a plan
+  // arrived still measured the previous (empty) `sets` — which is what put a
+  // fully-drawn "0 sets · 0 assignments" workspace on screen between the
+  // skeleton and the real thing. Setting state during render is React's
+  // supported way to adjust state when a prop changes: it re-runs this
+  // component immediately, before anything is committed to the DOM, so the
+  // empty in-between state is never painted at all.
   const [adoptedPlan, setAdoptedPlan] = useState(plan);
   if (plan !== adoptedPlan) {
     setAdoptedPlan(plan);
@@ -1277,33 +1304,6 @@ export default function StagedScheduleModal({
       if (aiAbort.current === abort) setAiWorking(null);
     }
   };
-  const skipAi = useCallback(() => {
-    aiAbort.current?.abort();
-    setAiWorking(null);
-    setAiReport(null);
-    setAiNotice("AI was skipped. This schedule uses your other rules only.");
-  }, []);
-
-  // A freshly generated plan goes to the AI as soon as it's on screen. On the
-  // next tick, so that an effect React runs twice in development asks once.
-  useEffect(() => {
-    if (!plan?.aiPending || plan.sets.length === 0) return;
-    const start = setTimeout(() => {
-      void runAi(
-        plan.sets,
-        () => true,
-        (_s, a) => !!a.locked
-      );
-    }, 0);
-    return () => {
-      clearTimeout(start);
-      aiAbort.current?.abort();
-      setAiWorking(null);
-    };
-    // Once per plan: everything else runAi reads belongs to that plan.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan]);
-
   // Re-run the fill over the CURRENT plan. This is the same pure function the
   // server ran (lib/scheduler.ts), fed the same starting tallies via
   // plan.baseline — so on a plan with no locks it reproduces the original
