@@ -13,7 +13,7 @@
 // comes back is checked by lib/aiSchedule.ts sanitizeAiRosters regardless,
 // so a looser provider can only ever produce fewer usable seats, never a bad
 // roster.
-import { parseJsonAnswer, type AiCallResult, type AiRequest } from "./types";
+import { cutOffReason, parseJsonAnswer, type AiCallResult, type AiRequest } from "./types";
 
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 
@@ -37,6 +37,7 @@ export function chatBody(
 ): {
   model: string;
   messages: { role: string; content: string }[];
+  max_tokens?: number;
   response_format?: Record<string, unknown>;
 } {
   const system =
@@ -45,10 +46,8 @@ export function chatBody(
       : `${req.system}\n\nAnswer with ONLY a JSON object (no prose, no code fence) matching this JSON Schema:\n${JSON.stringify(req.schema)}`;
   return {
     model,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: req.user },
-    ],
+    messages: [{ role: "system", content: system }, ...req.messages],
+    ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
     ...(format === "json_schema"
       ? {
           response_format: {
@@ -90,7 +89,7 @@ export async function callOpenAiCompatible(
         ok: false,
         reason:
           err instanceof Error && err.name === "TimeoutError"
-            ? "The AI took too long to answer. Try a shorter window."
+            ? `The AI took too long to answer.${req.tooLongHint ? ` ${req.tooLongHint}` : ""}`
             : "Couldn't reach the AI service.",
       };
     }
@@ -119,10 +118,10 @@ export async function callOpenAiCompatible(
     const choice = data?.choices?.[0];
     if (!choice) return { ok: false, reason: "The AI sent back an empty answer." };
     if (choice.message?.refusal || choice.finish_reason === "content_filter") {
-      return { ok: false, reason: "The AI declined to make this schedule." };
+      return { ok: false, reason: "The AI declined this request." };
     }
     if (choice.finish_reason === "length") {
-      return { ok: false, reason: "The plan was too long for the AI to finish. Try a shorter window." };
+      return { ok: false, reason: cutOffReason(req) };
     }
     const output = parseJsonAnswer(choice.message?.content ?? "");
     if (output === undefined) return { ok: false, reason: "The AI's answer couldn't be read." };

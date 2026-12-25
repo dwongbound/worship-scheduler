@@ -3,7 +3,7 @@
 // Env: ANTHROPIC_API_KEY (the SDK reads it), model from AI_MODEL /
 // AI_SCHEDULE_MODEL, default claude-opus-5-6.
 import Anthropic from "@anthropic-ai/sdk";
-import { parseJsonAnswer, type AiCallResult, type AiRequest } from "./types";
+import { cutOffReason, parseJsonAnswer, type AiCallResult, type AiRequest } from "./types";
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-6";
 
@@ -14,20 +14,20 @@ export async function callAnthropic(req: AiRequest, model: string): Promise<AiCa
     // request that runs past the SDK's timeout fails outright.
     const stream = client.beta.messages.stream({
       model,
-      max_tokens: 32000,
+      max_tokens: req.maxTokens ?? 32000,
       // If the model declines (a safety refusal), the API retries on a
       // fallback model it picks, instead of handing us an empty answer.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      // A schedule is a judgement call over many constraints; medium is the
-      // model's default and a good balance of quality and cost here.
+      // Scheduling and chat are both judgement calls over many constraints;
+      // medium is the model's default and a good balance of quality and cost.
       output_config: {
         effort: "medium",
         format: { type: "json_schema", schema: req.schema },
       },
       // The instructions never change between calls, so they cache.
       system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: req.user }],
+      messages: req.messages,
     });
     const message = await stream.finalMessage();
 
@@ -43,9 +43,9 @@ export async function callAnthropic(req: AiRequest, model: string): Promise<AiCa
       case "end_turn":
         break;
       case "refusal":
-        return { ok: false, reason: "The AI declined to make this schedule." };
+        return { ok: false, reason: "The AI declined this request." };
       case "max_tokens":
-        return { ok: false, reason: "The plan was too long for the AI to finish. Try a shorter window." };
+        return { ok: false, reason: cutOffReason(req) };
       case "schema_enforcement_failed":
         return { ok: false, reason: "The AI's answer came back in the wrong shape." };
       default:

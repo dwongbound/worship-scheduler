@@ -16,11 +16,13 @@
 //   AI_MODEL            the model. Defaults to claude-opus-5-6 on Anthropic;
 //                       REQUIRED on any other provider. (AI_SCHEDULE_MODEL is
 //                       read as an older name for it.)
+//   AI_ASSISTANT_MODEL  optional: a different model for the chat assistant
+//                       (e.g. a faster, cheaper one). Defaults to AI_MODEL.
 // Nothing set = AI scheduling is off and the UI shows nothing AI.
 import { AI_OUTPUT_SCHEMA, AI_SYSTEM_PROMPT, aiUserPrompt, type AiScheduleInput } from "./aiSchedule";
 import { callAnthropic, DEFAULT_ANTHROPIC_MODEL } from "./aiProviders/anthropic";
 import { callOpenAiCompatible, DEFAULT_OPENAI_BASE_URL } from "./aiProviders/openaiCompatible";
-import type { AiCallResult } from "./aiProviders/types";
+import type { AiCallResult, AiRequest } from "./aiProviders/types";
 
 export type { AiCallResult } from "./aiProviders/types";
 
@@ -71,17 +73,30 @@ export function aiSchedulingConfigured(): boolean {
   return resolveAiConfig().provider !== null;
 }
 
+/**
+ * Send one request to the configured AI. `purpose` picks the model: the chat
+ * assistant may run on its own (AI_ASSISTANT_MODEL). Never throws.
+ */
+export async function callAi(
+  req: AiRequest,
+  purpose: "schedule" | "assistant" = "schedule",
+  env: Env = process.env
+): Promise<AiCallResult> {
+  const config = resolveAiConfig(env);
+  if (config.provider === null) return { ok: false, reason: config.reason };
+  const model = (purpose === "assistant" && env.AI_ASSISTANT_MODEL) || config.model;
+  return config.provider === "anthropic"
+    ? callAnthropic(req, model)
+    : callOpenAiCompatible(req, { ...config, model });
+}
+
 /** Ask the configured AI for a schedule. Never throws. */
 export async function callAiScheduler(input: AiScheduleInput): Promise<AiCallResult> {
-  const config = resolveAiConfig();
-  if (config.provider === null) return { ok: false, reason: config.reason };
-  const req = {
+  return callAi({
     system: AI_SYSTEM_PROMPT,
-    user: aiUserPrompt(input),
+    messages: [{ role: "user", content: aiUserPrompt(input) }],
     schema: AI_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
     schemaName: "schedule",
-  };
-  return config.provider === "anthropic"
-    ? callAnthropic(req, config.model)
-    : callOpenAiCompatible(req, config);
+    tooLongHint: "Try a shorter window.",
+  });
 }

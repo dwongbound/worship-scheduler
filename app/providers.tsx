@@ -6,6 +6,7 @@
 // confirmed (no chrome flash for logged-out / ghost sessions).
 import { SessionProvider } from "next-auth/react";
 import { ReactNode } from "react";
+import AssistantProvider from "@/components/AssistantProvider";
 import AuthGate from "@/components/AuthGate";
 import LoadingProvider from "@/components/LoadingProvider";
 import MeProvider from "@/components/MeProvider";
@@ -20,7 +21,11 @@ export default function Providers({ children }: { children: ReactNode }) {
               shared profile so the profile/org-settings pages read it instead
               of refetching. */}
           <MeProvider>
-            <AuthGate>{children}</AuthGate>
+            {/* The AI assistant's corner button; it shows only on screens
+                that offer it, for admins, when AI is configured. */}
+            <AssistantProvider>
+              <AuthGate>{children}</AuthGate>
+            </AssistantProvider>
           </MeProvider>
         </OrgProvider>
       </LoadingProvider>

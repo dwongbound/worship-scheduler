@@ -110,7 +110,18 @@ import {
   type FixedSet,
   type ScheduleOptions,
   type UnavailabilityRule,
+  isUserAvailable,
 } from "@/lib/scheduler";
+import { useAssistantView } from "./AssistantProvider";
+import {
+  PREVIEW_ABOUT,
+  PREVIEW_ACTIONS,
+  PREVIEW_EXAMPLES,
+  applyPreviewActions,
+  describePreviewAction,
+  previewSnapshot,
+  type PreviewContext,
+} from "@/lib/assistantPreview";
 import {
   ruleSentence,
   type RuleNames,
@@ -942,6 +953,48 @@ export default function StagedScheduleModal({
         : 0,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sets, schedulerUsers, rules, catalogs, hasRequiredRules, heldOptions]
+  );
+
+  // The AI assistant's view of this workspace (lib/assistantPreview.ts). Its
+  // edits are the same staged edits the cards make, so nothing is saved until
+  // Apply / Save Changes. Read through a ref so a proposal applied later lands
+  // on the plan as it is THEN, not as it was when the question was asked.
+  const setsRef = useRef(sets);
+  setsRef.current = sets;
+  const assistantCtx: PreviewContext = {
+    people: users,
+    teamName: (id) => teams.find((t) => t.id === id)?.name ?? "the whole org",
+    catalogFor,
+    isAvailable: (userId, set) =>
+      isUserAvailable(
+        userId,
+        { id: stagingKey(set), startsAt: new Date(set.startsAt), durationMinutes: set.durationMinutes },
+        rules
+      ),
+    canLead: (set, userId) => isValidMD(userId, mdRoster(set.assignments)),
+  };
+  useAssistantView(
+    plan
+      ? {
+          key: `schedule-${mode}`,
+          title: preview ? "Schedule preview" : "Generated schedule",
+          about: PREVIEW_ABOUT,
+          examples: PREVIEW_EXAMPLES,
+          actions: PREVIEW_ACTIONS,
+          snapshot: () => {
+            const { state, refs } = previewSnapshot(setsRef.current, assistantCtx);
+            return {
+              state,
+              describe: (a) => describePreviewAction(a, setsRef.current, refs, assistantCtx),
+              apply: async (actions) => {
+                const out = applyPreviewActions(setsRef.current, actions, refs, assistantCtx);
+                setSets(out.sets);
+                return out.results;
+              },
+            };
+          },
+        }
+      : null
   );
 
   // Nothing to show yet. While a run is in flight that's the skeleton; the rest

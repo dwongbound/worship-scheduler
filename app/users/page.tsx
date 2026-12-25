@@ -39,6 +39,17 @@ import { STAT_RANGES, rangeForDays } from "@/lib/stats";
 import type { UserStats } from "@/app/api/admin/users/stats/route";
 import type { ApiAdminUser, ApiTeam } from "@/lib/types";
 import { fetchSlackStatus } from "@/lib/slackStatus";
+import { useAssistantView } from "@/components/AssistantProvider";
+import {
+  TEAM_ABOUT,
+  TEAM_ACTIONS,
+  TEAM_EXAMPLES,
+  afterTeamRequest,
+  describeTeamAction,
+  teamRequest,
+  teamSnapshot,
+  type TeamPagePerson,
+} from "@/lib/assistantTeam";
 
 // Fixed-width right column of a user card: how many sets they're on in the
 // selected range, broken down by set type (e.g. "Sunday Worship (3)").
@@ -565,6 +576,59 @@ function UsersPageInner() {
       setTeamBusy(false);
     }
   }
+
+  // The AI assistant on this page (lib/assistantTeam.ts). Each approved action
+  // is one call to the same admin route the page's own controls use, so the
+  // server's checks apply unchanged; the page reloads once at the end.
+  const teamDataRef = useRef({ users, teams });
+  teamDataRef.current = { users, teams };
+  useAssistantView(
+    isAdmin && users && teams && adminOrgId
+      ? {
+          key: `team-${adminOrgId}`,
+          title: "Team",
+          about: TEAM_ABOUT,
+          examples: TEAM_EXAMPLES,
+          actions: TEAM_ACTIONS,
+          snapshot: () => {
+            const people = teamDataRef.current.users ?? [];
+            const allTeams = teamDataRef.current.teams ?? [];
+            const { state, refs } = teamSnapshot(people, allTeams, myId);
+            return {
+              state,
+              describe: (a) => describeTeamAction(a, people, allTeams, refs),
+              apply: async (actions) => {
+                let working: TeamPagePerson[] = teamDataRef.current.users ?? people;
+                const results: string[] = [];
+                for (const a of actions) {
+                  const label = describeTeamAction(a, working, allTeams, refs);
+                  const req = teamRequest(a, working, allTeams, refs, myId);
+                  if (!req.ok) {
+                    results.push(`Couldn't ${label.charAt(0).toLowerCase()}${label.slice(1)}: ${req.error}.`);
+                    continue;
+                  }
+                  const res = await fetch(`/api/admin/users/${req.userId}`, {
+                    method: req.method,
+                    headers: { "Content-Type": "application/json", ...orgHeaders(adminOrgId) },
+                    ...(req.body ? { body: JSON.stringify(req.body) } : {}),
+                  }).catch(() => null);
+                  if (!res?.ok) {
+                    const data = await res?.json().catch(() => ({}));
+                    results.push(`Couldn't ${label.charAt(0).toLowerCase()}${label.slice(1)}: ${data?.error ?? "the server refused"}.`);
+                    continue;
+                  }
+                  working = afterTeamRequest(working, req);
+                  results.push(`${label}.`);
+                }
+                load();
+                window.dispatchEvent(new Event(TEAMS_CHANGED_EVENT));
+                return results;
+              },
+            };
+          },
+        }
+      : null
+  );
 
   usePageLoading(
     status === "loading" ||

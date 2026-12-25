@@ -52,7 +52,13 @@ describe("resolveAiConfig", () => {
   });
 });
 
-const req = { system: "SYS", user: "PLAN", schema: { type: "object" }, schemaName: "schedule" };
+const req = {
+  system: "SYS",
+  messages: [{ role: "user" as const, content: "PLAN" }],
+  schema: { type: "object" },
+  schemaName: "schedule",
+  tooLongHint: "Try a shorter window.",
+};
 
 describe("chatBody", () => {
   it("asks for strict JSON Schema first", () => {
@@ -121,7 +127,7 @@ describe("callOpenAiCompatible (fetch stubbed)", () => {
 
   it("turns a cut-off or unauthorised answer into a reason", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok("{", "length")));
-    expect(await callOpenAiCompatible(req, config)).toMatchObject({ ok: false, reason: expect.stringMatching(/too long/) });
+    expect(await callOpenAiCompatible(req, config)).toMatchObject({ ok: false, reason: expect.stringMatching(/cut off.*shorter window/) });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 401 })));
     expect(await callOpenAiCompatible(req, config)).toMatchObject({ ok: false, reason: expect.stringMatching(/AI_API_KEY/) });
   });
