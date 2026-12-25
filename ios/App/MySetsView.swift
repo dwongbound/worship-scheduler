@@ -398,7 +398,7 @@ struct SetSeatsView: View {
                   Button { run(seat, .confirm) } label: {
                     seatButtonLabel("Confirm", systemImage: "checkmark", spinning: busy == seat.id)
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                 }
                 HStack(spacing: 8) {
                 if actions.contains(.requestSwap) {

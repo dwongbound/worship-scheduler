@@ -235,7 +235,7 @@ struct AvailabilityView: View {
             Button { submitting = request } label: {
               Text("Submit").frame(minWidth: 56)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(FilledButtonStyle())
           }
         }
       }
@@ -831,7 +831,7 @@ struct DayDrawer: View {
                   } label: {
                     if saving { ProgressView() } else { Text("Add") }
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                   .controlSize(.small)
                   .disabled(saving || minutes(from) >= minutes(to))
                 }
