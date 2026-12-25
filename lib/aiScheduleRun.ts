@@ -1,11 +1,11 @@
 // AI scheduling, the glue: given the plan the generate route has already
-// filled the ordinary way, ask Claude for better rosters and return them only
+// filled the ordinary way, ask the AI for better rosters and return them only
 // after they pass the same checks the app holds everyone to. See
 // lib/aiSchedule.ts for the trust model; this file is the steps in order.
 //
 //   1. Describe the plan (sets, slots, each slot's free + eligible people,
 //      rules as sentences, AI notes) with short refs instead of ids.
-//   2. One Claude call (lib/aiScheduleClient.ts).
+//   2. One AI call, to whichever provider is configured (lib/aiScheduleClient.ts).
 //   3. Drop anything in the answer the app wouldn't allow (sanitizeAiRosters).
 //   4. Re-run the rotation fill with the AI's seats LOCKED, so a slot it left
 //      open is still filled the usual way.

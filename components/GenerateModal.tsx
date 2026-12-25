@@ -34,7 +34,7 @@ export interface GenerateOptions {
   // Omitted when every template is picked — the endpoint reads "all" from an
   // absent list, so the common case sends nothing extra.
   templateIds?: string[];
-  // Let Claude improve on the rotation fill (lib/aiScheduleRun.ts).
+  // Let the AI improve on the rotation fill (lib/aiScheduleRun.ts).
   ai?: boolean;
 }
 

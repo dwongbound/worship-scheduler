@@ -525,12 +525,16 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   `schedulingRuleStore.ts` (`ruleContext` = nearby sets + a month of bookings
   either side). ✅tested
 - `aiSchedule.ts` / `aiScheduleClient.ts` / `aiScheduleRun.ts` — **Schedule
-  with AI** (the Generate dialog's switch, on whenever `ANTHROPIC_API_KEY` is
-  set; `GET /api/admin/ai-status` and the rules GET's `aiConfigured` tell the
-  UI). **Without a key it is invisible** (Dylan): no switch, no sparkle on the
+  with AI** (the Generate dialog's switch). **Provider-agnostic** (Dylan):
+  `resolveAiConfig` picks Anthropic (`ANTHROPIC_API_KEY`, SDK) or any
+  OpenAI-compatible API (`AI_API_KEY`/`AI_BASE_URL`/`AI_MODEL`, plain fetch,
+  steps json_schema → json_object → none) — adapters in `lib/aiProviders/`,
+  same `AiRequest` in / `AiCallResult` out, never throwing. README "Schedule
+  with AI" is the setup doc. `GET /api/admin/ai-status` and the rules GET's
+  `aiConfigured` tell the UI. **Without a key it is invisible** (Dylan): no switch, no sparkle on the
   Generate button, no "Tell the AI" kind in Add rule (unless editing an
   existing note), and the tour never mentions it. The rotation fill runs FIRST
-  and is the baseline; `runAiSchedule` sends Claude each set's slots with only
+  and is the baseline; `runAiSchedule` sends the AI each set's slots with only
   the free + eligible people per role (short refs `p1`/`s1`, never ids), the
   rules as sentences (stored ones PLUS the built-in role rules no stored rule
   governs, or it'd break rules it was never told) including the org's

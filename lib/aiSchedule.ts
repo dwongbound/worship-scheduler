@@ -1,4 +1,4 @@
-// AI scheduling, the pure half: what we tell Claude about a plan, the shape
+// AI scheduling, the pure half: what we tell the AI about a plan, the shape
 // we make it answer in, and the checks its answer has to pass before any of
 // it reaches the preview. The network call lives in lib/aiScheduleClient.ts;
 // the generate route (app/api/admin/generate) wires the two together.
@@ -6,7 +6,7 @@
 // How the pieces fit, so the trust boundary is obvious:
 //   1. The ordinary rotation fill (lib/scheduler.ts) runs first, exactly as it
 //      always has. Its rosters are the BASELINE.
-//   2. Claude gets the plan's sets, each role's slot count, and — per set and
+//   2. The AI gets the plan's sets, each role's slot count, and — per set and
 //      role — the people who are on that team, play that role AND are free.
 //      It never sees anyone else, so it can't pick someone who's away.
 //   3. Its answer is checked here (`sanitizeAiRosters`): unknown people,

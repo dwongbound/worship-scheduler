@@ -171,8 +171,10 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `CRON_SECRET` | optional⁶ | `openssl rand -base64 24` (unique) | `openssl rand -base64 24` (unique, ≠ staging)⁶ |
 | `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL` | optional⁸ | optional⁸ | the address on /privacy + /terms⁸ |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | optional⁹ | optional⁹ | the address on the home page⁹ |
-| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to offer **Schedule with AI**¹⁰ |
-| `AI_SCHEDULE_MODEL` | optional¹⁰ | optional¹⁰ | defaults to `claude-opus-5-6`¹⁰ |
+| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to offer **Schedule with AI** on Claude¹⁰ |
+| `AI_PROVIDER` | optional¹⁰ | optional¹⁰ | `anthropic` or `openai` (any OpenAI-compatible API); picked from the keys when unset¹⁰ |
+| `AI_API_KEY` / `AI_BASE_URL` | optional¹⁰ | optional¹⁰ | a non-Anthropic provider's key and base URL¹⁰ |
+| `AI_MODEL` | optional¹⁰ | optional¹⁰ | defaults to `claude-opus-5-6` on Anthropic; required elsewhere¹⁰ |
 | `SUPERADMIN_EMAILS` | your email | your email | your email (create orgs, rotate keys)⁴ |
 | `POSTGRES_USER` / `_PASSWORD` / `_DB` | local Docker db creds | n/a (managed by Neon) | n/a (managed by Neon) |
 
@@ -577,36 +579,117 @@ No environment variables. The migration is `20261113000000_access_keys`.
 
 ## Schedule with AI
 
-"Generate New Schedule" can hand the plan to Claude after the ordinary
-rotation fill has run. Admins write free-text **AI notes** in Org settings →
-Scheduling (+ Add rule → "Tell the AI"). A note is Required or a Preference
-like any rule and shows in that list with a sparkle in front; the AI weighs
-it with every other rule and with fairness, and the preview opens with a
-**What the AI weighed** row listing its trade-offs.
+An optional AI step on **Generate New Schedule**, for orgs that want more than
+fair rotation. It works with Claude (Anthropic) or with any provider that
+speaks the OpenAI-compatible Chat Completions API: OpenAI, Google Gemini,
+Groq, Mistral, OpenRouter, or a model on your own machine through Ollama or LM
+Studio. **With no AI configured, nothing about it shows anywhere**: there's
+no switch, no sparkle and no "Tell the AI" rule kind, and Generate works
+exactly as it always has.
 
-The AI only ever chooses among people the app already allows (on the team,
-playing the role, free that day), its answer is checked before use, any slot
-it leaves open is filled by the usual rotation, and any set where it would
-break a **required** rule keeps the rotation roster. If the key is missing or
-the call fails, the plan is the ordinary fill and the preview says why. Code:
-`lib/aiSchedule.ts` (prompt + checks), `lib/aiScheduleClient.ts` (the call),
-`lib/aiScheduleRun.ts` (the steps), used by `POST /api/admin/generate`
-with `{ ai: true }`.
+### What admins see
 
-¹⁰ Set `ANTHROPIC_API_KEY` in Vercel's env for the deployment (Settings →
-Environment Variables). For a local run:
+- **AI notes as rules.** Org settings → Scheduling → **+ Add rule** →
+  **Tell the AI**: anything in plain words, up to 500 characters ("give newer
+  drummers a set with an experienced bassist"). It's **Required** or a
+  **Preference** like any other rule, sits in that list with a sparkle in
+  front, and ranks with the other preferences. Plain Auto schedule can't read
+  prose, so it skips these; only the AI reads them.
+- **The switch.** The Generate dialog has **Schedule with AI**, on by
+  default, and the button wears a sparkle. An AI run takes up to a minute or
+  two, and the loading screen says so.
+- **What the AI weighed.** The preview opens with a violet row listing the
+  trade-offs it made (a note it couldn't fully honour, someone booked more
+  than usual) and what it followed. If the AI couldn't run, the row is amber,
+  says why, and the plan is the ordinary rotation fill.
+
+### Why it can't make a bad roster
+
+1. The ordinary rotation fill runs first. That roster is the **baseline**.
+2. The AI is shown each set's role slots and, per role, **only** the people
+   on that team who play it and are free that day. It's also given every rule
+   as a sentence (including the built-in role rules), the AI notes and each
+   person's existing load. People go as short refs (`p1`), never ids, emails
+   or availability.
+3. Its answer is checked before any of it is used: unknown people, roles the
+   set doesn't have, people outside a role's candidate list and overfilled
+   roles are dropped. Then the rotation fill runs again with the AI's seats
+   locked, so any slot it left empty still gets filled.
+4. Any set where the AI's picks break a **Required** rule more than the
+   baseline did goes back to the baseline.
+5. Any failure falls back to the baseline, with the reason shown: no key, a
+   network error, a refusal, a cut-off answer or an unreadable one.
+
+Nothing is saved until the admin applies the preview, as before.
+
+### Setting it up
+
+Set these in Vercel → Settings → Environment Variables (and in
+`env/dev.env` to try it locally). Restart or redeploy afterwards.
+
+**Claude (Anthropic):** this is the default when its key is set.
+
+```bash
+ANTHROPIC_API_KEY=...          # from the Claude Console
+AI_MODEL=claude-opus-5-6       # optional; this is the default
+```
+
+For a local run you can sign in instead of making a key, but note the app
+only turns the feature on when `ANTHROPIC_API_KEY` itself is set:
 
 ```bash
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-Note the app reads only `ANTHROPIC_API_KEY` to decide whether to show the AI
-switch, so set the key for local runs too. One generate is one request; a
-three-month plan is roughly 30–60k input and 5–15k output tokens (about
-$0.20–$0.60 on Claude Opus 5.6). Claude Opus 5.6 needs 30-day data retention
-on the Anthropic account; under zero data retention set
-`AI_SCHEDULE_MODEL=claude-opus-5-5`. Refusals fall back to another model on
-the server side (`fallbacks: "default"`).
+Claude Opus 5.6 needs 30-day data retention on the Anthropic account. Under
+zero data retention, use `AI_MODEL=claude-opus-5-5`. Refusals are retried on
+another model on Anthropic's side (`fallbacks: "default"`), and the
+instructions are prompt-cached.
+
+**Any OpenAI-compatible provider:**
+
+```bash
+AI_PROVIDER=openai             # optional when only AI_API_KEY is set
+AI_API_KEY=...                 # that provider's key (OPENAI_API_KEY also works)
+AI_BASE_URL=https://api.openai.com/v1   # the provider's OpenAI-compatible URL
+AI_MODEL=...                   # required: the provider's own model name
+```
+
+`AI_BASE_URL` examples: OpenAI `https://api.openai.com/v1` (the default);
+Gemini `https://generativelanguage.googleapis.com/v1beta/openai`; Groq
+`https://api.groq.com/openai/v1`; OpenRouter `https://openrouter.ai/api/v1`;
+local Ollama `http://localhost:11434/v1` (no key needed). The adapter asks
+for strict JSON Schema output and steps down to plain JSON if a provider
+doesn't support it. The checks above apply either way, so a weaker model
+gives a less clever schedule, never an invalid one.
+
+If both `ANTHROPIC_API_KEY` and `AI_API_KEY` are set, Anthropic wins unless
+`AI_PROVIDER` says otherwise. `AI_SCHEDULE_MODEL` is still read as an older
+name for `AI_MODEL`.
+
+### Cost
+
+One AI generate is one request. A three-month plan is roughly 30–60k input
+tokens and 5–15k output tokens. On Claude that's about $0.20–$0.60 with Opus
+5.6, about half that with Sonnet 5.6 (`AI_MODEL=claude-sonnet-5-6`), and well
+under a cent with Haiku 5.5. Other providers bill at their own rates. The
+plan's token count is shown at the bottom of "What the AI weighed".
+
+### Where the code is
+
+| File | What it does |
+| --- | --- |
+| `lib/aiSchedule.ts` | The prompt, the answer's JSON Schema, and the checks (pure, unit-tested) |
+| `lib/aiScheduleRun.ts` | The steps above, called by `POST /api/admin/generate` with `{ ai: true }` |
+| `lib/aiScheduleClient.ts` | Picks the provider from env (`resolveAiConfig`) and calls it |
+| `lib/aiProviders/anthropic.ts` | Claude, through `@anthropic-ai/sdk` |
+| `lib/aiProviders/openaiCompatible.ts` | Every other provider, through plain `fetch` |
+| `components/AiConsiderations.tsx` | The "What the AI weighed" row |
+| `GET /api/admin/ai-status` | Tells the UI whether to show anything AI |
+
+To add a provider with its own non-OpenAI API, add an adapter beside the two
+in `lib/aiProviders/` (same `AiRequest` in, `AiCallResult` out) and one branch
+in `resolveAiConfig`.
 
 ## Timezones
 

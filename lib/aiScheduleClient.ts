@@ -1,116 +1,87 @@
-// AI scheduling, the network half: one Claude call that turns a plan into
-// rosters + the trade-offs it made. Everything about WHAT is sent and how the
-// answer is checked lives in lib/aiSchedule.ts; this file only talks to the
-// API and turns every failure into a sentence the admin can read, so the
-// generate route can always fall back to the ordinary rotation fill.
+// AI scheduling, the network half: which "brain" to ask, and asking it. What
+// is sent and how the answer is checked live in lib/aiSchedule.ts; each
+// provider's own API lives in lib/aiProviders/. Every failure comes back as a
+// sentence, so the generate route can always fall back to the rotation fill.
 //
 // Configuration (server env only, never sent to the browser):
-//   ANTHROPIC_API_KEY   required. Unset = AI scheduling is simply off.
-//   AI_SCHEDULE_MODEL   optional. Defaults to claude-opus-5-6.
-import Anthropic from "@anthropic-ai/sdk";
-import {
-  AI_OUTPUT_SCHEMA,
-  AI_SYSTEM_PROMPT,
-  aiUserPrompt,
-  type AiScheduleInput,
-} from "./aiSchedule";
+//   AI_PROVIDER         "anthropic" or "openai" (= any OpenAI-compatible
+//                       Chat Completions API). Optional: with it unset,
+//                       ANTHROPIC_API_KEY picks Anthropic, else AI_API_KEY /
+//                       AI_BASE_URL picks the OpenAI-compatible adapter.
+//   ANTHROPIC_API_KEY   the Anthropic key.
+//   AI_API_KEY          the key for an OpenAI-compatible provider
+//                       (OPENAI_API_KEY is read too). Optional for a local
+//                       server such as Ollama.
+//   AI_BASE_URL         that provider's base URL; default OpenAI's.
+//   AI_MODEL            the model. Defaults to claude-opus-5-6 on Anthropic;
+//                       REQUIRED on any other provider. (AI_SCHEDULE_MODEL is
+//                       read as an older name for it.)
+// Nothing set = AI scheduling is off and the UI shows nothing AI.
+import { AI_OUTPUT_SCHEMA, AI_SYSTEM_PROMPT, aiUserPrompt, type AiScheduleInput } from "./aiSchedule";
+import { callAnthropic, DEFAULT_ANTHROPIC_MODEL } from "./aiProviders/anthropic";
+import { callOpenAiCompatible, DEFAULT_OPENAI_BASE_URL } from "./aiProviders/openaiCompatible";
+import type { AiCallResult } from "./aiProviders/types";
 
-export const DEFAULT_AI_MODEL = "claude-opus-5-6";
+export type { AiCallResult } from "./aiProviders/types";
+
+export type AiConfig =
+  | { provider: "anthropic"; model: string }
+  | { provider: "openai"; model: string; baseUrl: string; apiKey: string | null }
+  | { provider: null; reason: string };
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Which provider and model the env describes, or why none. Pure (env passed
+ * in) so the unit tests can pin every combination.
+ */
+export function resolveAiConfig(env: Env = process.env): AiConfig {
+  const model = env.AI_MODEL || env.AI_SCHEDULE_MODEL || "";
+  const openAiKey = env.AI_API_KEY || env.OPENAI_API_KEY || null;
+  const asked = (env.AI_PROVIDER || "").trim().toLowerCase();
+  const provider =
+    asked === "anthropic" || asked === "claude"
+      ? "anthropic"
+      : asked
+        ? "openai" // any other name: it's an OpenAI-compatible endpoint
+        : env.ANTHROPIC_API_KEY
+          ? "anthropic"
+          : openAiKey || env.AI_BASE_URL
+            ? "openai"
+            : null;
+
+  if (provider === "anthropic") {
+    if (!env.ANTHROPIC_API_KEY) return { provider: null, reason: "AI_PROVIDER is anthropic but ANTHROPIC_API_KEY isn't set." };
+    return { provider, model: model || DEFAULT_ANTHROPIC_MODEL };
+  }
+  if (provider === "openai") {
+    const baseUrl = env.AI_BASE_URL || DEFAULT_OPENAI_BASE_URL;
+    // A hosted service needs a key; a local server (Ollama, LM Studio) doesn't.
+    if (!openAiKey && baseUrl === DEFAULT_OPENAI_BASE_URL) {
+      return { provider: null, reason: "Set AI_API_KEY for the AI provider." };
+    }
+    if (!model) return { provider: null, reason: "Set AI_MODEL to the provider's model name." };
+    return { provider, model, baseUrl, apiKey: openAiKey };
+  }
+  return { provider: null, reason: "AI scheduling isn't set up on this server." };
+}
 
 /** Whether this deployment can run AI scheduling at all. */
 export function aiSchedulingConfigured(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY;
+  return resolveAiConfig().provider !== null;
 }
 
-export type AiCallResult =
-  | {
-      ok: true;
-      output: unknown;
-      model: string;
-      usage: { inputTokens: number; outputTokens: number };
-    }
-  | { ok: false; reason: string };
-
-/**
- * Ask Claude for a schedule. Never throws: an API error, a refusal, a cut-off
- * answer or a schema failure all come back as `{ ok: false, reason }`.
- */
+/** Ask the configured AI for a schedule. Never throws. */
 export async function callAiScheduler(input: AiScheduleInput): Promise<AiCallResult> {
-  if (!aiSchedulingConfigured()) {
-    return { ok: false, reason: "AI scheduling isn't set up on this server (no ANTHROPIC_API_KEY)." };
-  }
-  const model = process.env.AI_SCHEDULE_MODEL || DEFAULT_AI_MODEL;
-  const client = new Anthropic();
-
-  try {
-    // Streamed because a long plan is a long answer, and a non-streamed
-    // request that runs past the SDK's timeout fails outright.
-    const stream = client.beta.messages.stream({
-      model,
-      max_tokens: 32000,
-      // If the model declines (a safety refusal), the API retries on a
-      // fallback model it picks, instead of handing us an empty answer.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      // A schedule is a judgement call over many constraints; medium is the
-      // model's default and a good balance of quality and cost here.
-      output_config: {
-        effort: "medium",
-        format: { type: "json_schema", schema: AI_OUTPUT_SCHEMA as unknown as Record<string, unknown> },
-      },
-      // The instructions never change between calls, so they cache.
-      system: [{ type: "text", text: AI_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: aiUserPrompt(input) }],
-    });
-    const message = await stream.finalMessage();
-
-    const usage = {
-      inputTokens:
-        message.usage.input_tokens +
-        (message.usage.cache_read_input_tokens ?? 0) +
-        (message.usage.cache_creation_input_tokens ?? 0),
-      outputTokens: message.usage.output_tokens,
-    };
-
-    switch (message.stop_reason) {
-      case "end_turn":
-        break;
-      case "refusal":
-        return { ok: false, reason: "The AI declined to make this schedule." };
-      case "max_tokens":
-        return { ok: false, reason: "The plan was too long for the AI to finish. Try a shorter window." };
-      case "schema_enforcement_failed":
-        return { ok: false, reason: "The AI's answer came back in the wrong shape." };
-      default:
-        return { ok: false, reason: `The AI stopped early (${message.stop_reason ?? "unknown"}).` };
-    }
-
-    const text = message.content
-      .flatMap((b) => (b.type === "text" ? [b.text] : []))
-      .join("");
-    let output: unknown;
-    try {
-      output = JSON.parse(text);
-    } catch {
-      return { ok: false, reason: "The AI's answer couldn't be read." };
-    }
-    return { ok: true, output, model: message.model, usage };
-  } catch (err) {
-    // Typed SDK errors, most specific first. The admin sees a short reason;
-    // the server log keeps the detail.
-    console.error("[ai-schedule]", err);
-    if (err instanceof Anthropic.AuthenticationError) {
-      return { ok: false, reason: "The AI key was rejected. Check ANTHROPIC_API_KEY." };
-    }
-    if (err instanceof Anthropic.RateLimitError) {
-      return { ok: false, reason: "The AI is rate-limited right now. Try again in a minute." };
-    }
-    if (err instanceof Anthropic.APIError && err.status === 402) {
-      return { ok: false, reason: "The AI account is out of credit." };
-    }
-    if (err instanceof Anthropic.APIConnectionError) {
-      return { ok: false, reason: "Couldn't reach the AI service." };
-    }
-    return { ok: false, reason: "The AI request failed." };
-  }
+  const config = resolveAiConfig();
+  if (config.provider === null) return { ok: false, reason: config.reason };
+  const req = {
+    system: AI_SYSTEM_PROMPT,
+    user: aiUserPrompt(input),
+    schema: AI_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
+    schemaName: "schedule",
+  };
+  return config.provider === "anthropic"
+    ? callAnthropic(req, config.model)
+    : callOpenAiCompatible(req, config);
 }

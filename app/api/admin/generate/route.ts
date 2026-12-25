@@ -5,7 +5,7 @@
 //       { templateIds?: string[] } narrows which recurring sets are expanded
 //       (omitted/empty = all of them), so an admin can schedule just the
 //       Sunday services without touching midweek prayer.
-//       { ai?: true } lets Claude improve on the rotation fill afterwards
+//       { ai?: true } lets the AI improve on the rotation fill afterwards
 //       (lib/aiScheduleRun.ts); the plan then carries `ai` — what it weighed,
 //       or why it fell back to the ordinary fill.
 //
@@ -39,7 +39,7 @@ import type { StagedPlan, StagedSet } from "@/lib/types";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-// "Generate with AI" waits on a Claude call, which for a three-month plan can
+// "Generate with AI" waits on an AI call, which for a three-month plan can
 // take a minute or two — well past the default function limit.
 export const maxDuration = 300;
 
