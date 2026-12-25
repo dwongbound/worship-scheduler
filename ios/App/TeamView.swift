@@ -43,6 +43,8 @@ struct TeamView: View {
             teams: teams
           )
           .pausesTabSwipe()
+          .onAppear { model.teamPushed = true }
+          .onDisappear { model.teamPushed = false }
         }
         // The bar is hidden at the root (Admin's switch sits above both
         // halves), so the search box lives at the top of the page instead.
@@ -89,6 +91,14 @@ struct TeamView: View {
           }
         }
         .sheet(isPresented: $inviting) { InviteSheet() }
+        // The assistant's chat, opened from its sparkle (AssistantButton).
+        .sheet(isPresented: Bindable(model).assistantOpen) { Group {
+          AssistantSheet(
+            page: .team,
+            examples: ["Who isn't on a team?", "Who has no roles yet?"],
+            users: users
+          ) { await load() }
+        }.backdropFocus() }
     }
   }
 

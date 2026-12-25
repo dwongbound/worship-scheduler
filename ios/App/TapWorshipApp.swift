@@ -152,6 +152,13 @@ struct MainTabView: View {
         // its sections sat far apart. One small, even rhythm instead.
         .contentMargins(.top, 8, for: .scrollContent)
         .listSectionSpacing(20)
+      // The AI assistant's sparkle, bottom left across from the page's +
+      // (Dylan 2026-12-25, option A). It fades with the page it serves.
+      AssistantButton(onAdminTab: selection == .admin)
+        .padding(.leading, 20)
+        .padding(.bottom, 104)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .allowsHitTesting(!swiping)
       AppTabBar(items: tabItems, selection: $selection, compact: model.tabBarCompact)
         // Redrawn in the new colour when the org's accent changes.
         .id(model.brandColor)
@@ -178,6 +185,11 @@ struct MainTabView: View {
     }
     // The web's page color behind everything, the clock's strip included.
     .background(Color.twPage.ignoresSafeArea())
+    // Whether the assistant can be offered: asked again on an org switch.
+    .task(id: model.adminOrgID) {
+      guard let orgId = model.adminOrgID, model.isAdminAnywhere else { model.assistantReady = false; return }
+      model.assistantReady = AssistantDemo.on ? true : await model.api.assistantReady(orgId: orgId)
+    }
   }
 
   /// All the tabs side by side, as one strip: the one on screen and its

@@ -1268,6 +1268,70 @@ check("tour: never says \"set\", one short sentence each",
           && step.sentence.count <= 52 && !step.sentence.contains(".")
       })
 
+
+// ── AI assistant ────────────────────────────────────────────────────────
+section("assistant")
+
+check("the button shows on Admin › Team only",
+      AssistantPlacement.page(onAdminTab: true, adminSection: "team", pushed: false, searching: false, readOnly: false, ready: true) == .team)
+check("no button on another section, pushed, searching, read-only or without AI",
+      [
+        AssistantPlacement.page(onAdminTab: true, adminSection: "approvals", pushed: false, searching: false, readOnly: false, ready: true),
+        AssistantPlacement.page(onAdminTab: false, adminSection: "team", pushed: false, searching: false, readOnly: false, ready: true),
+        AssistantPlacement.page(onAdminTab: true, adminSection: "team", pushed: true, searching: false, readOnly: false, ready: true),
+        AssistantPlacement.page(onAdminTab: true, adminSection: "team", pushed: false, searching: true, readOnly: false, ready: true),
+        AssistantPlacement.page(onAdminTab: true, adminSection: "team", pushed: false, searching: false, readOnly: true, ready: true),
+        AssistantPlacement.page(onAdminTab: true, adminSection: "team", pushed: false, searching: false, readOnly: false, ready: false),
+      ].allSatisfy { $0 == nil })
+
+let assistantJSON = """
+{ "reply": "Sam can join Youth.",
+  "suggestions": [
+    { "label": "Add Sam to Youth as Keys", "action": { "do": "join", "userId": "u_s", "teamId": "t_y", "roles": ["KEYS"] } },
+    { "label": "Remove Lee from the org", "danger": true, "warning": "Lee is on 2 upcoming sets", "action": { "do": "remove", "userId": "u_l" } },
+    { "label": "Something newer", "action": { "do": "teleport", "userId": "u_s" } },
+    { "label": "Sam plays Bass too", "action": { "do": "roles", "userId": "u_s", "teamId": "t_y", "add": ["BASS"], "remove": [] } }
+  ],
+  "refused": ["Granting admin stays a button."] }
+"""
+let assistantReply = try? TapWorship.makeDecoder().decode(AssistantReply.self, from: Data(assistantJSON.utf8))
+check("an assistant answer decodes", assistantReply?.reply == "Sam can join Youth.")
+check("an unknown change is skipped, not fatal", assistantReply?.suggestions.count == 3)
+check("danger and warning come through",
+      assistantReply?.suggestions[1].danger == true && assistantReply?.suggestions[1].warning == "Lee is on 2 upcoming sets")
+check("refused comes through", assistantReply?.refused == ["Granting admin stays a button."])
+
+let sam = ApiAdminUser(id: "u_s", name: "Sam", username: "sam", isMD: false, isAdmin: false,
+                       teams: [ApiMemberTeam(id: "t_a", name: "Sunday", roles: ["VOX"], active: true)])
+let steps = AssistantApply.steps(
+  [
+    .join(userId: "u_s", teamId: "t_y", roles: ["KEYS"]),
+    .roles(userId: "u_s", teamId: "t_y", add: ["BASS", "KEYS"], remove: []),
+    .leave(userId: "u_s", teamId: "t_a"),
+    .director(userId: "u_s", on: true),
+    .remove(userId: "u_l"),
+  ],
+  users: [sam])
+check("join sends that team's roles", steps[0] == .update(userId: "u_s", patch: .init(teamRoles: ["t_y": ["KEYS"]])))
+check("roles builds on what the earlier join gave them, each once",
+      steps[1] == .update(userId: "u_s", patch: .init(teamRoles: ["t_y": ["KEYS", "BASS"]])))
+check("leave sends the whole list left, joined team included",
+      steps[2] == .update(userId: "u_s", patch: .init(teamIds: ["t_y"])))
+check("director and remove", steps[3] == .update(userId: "u_s", patch: .init(isMD: true)) && steps[4] == .remove(userId: "u_l"))
+
+check("the assistant gets 120 s, other writes keep 60",
+      APIClient.timeout(method: "POST", path: "/api/admin/assistant") == 120
+        && APIClient.timeout(method: "POST", path: "/api/admin/users/u") == 60)
+if let req = try? signedIn.makeRequest(
+  "POST", "/api/admin/assistant",
+  body: AssistantAsk(view: "team", turns: [AssistantTurn(from: .admin, text: "Who?")]), orgId: "o_1"),
+   let body = req.httpBody.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) {
+  check("the ask names the page and the turns",
+        body["view"] as? String == "team" && (body["turns"] as? [[String: Any]])?.first?["from"] as? String == "admin")
+} else {
+  check("the ask encodes", false)
+}
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 
