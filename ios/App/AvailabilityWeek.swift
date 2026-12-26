@@ -68,6 +68,10 @@ struct AvailabilityWeekGrid: View {
   }
 
   var body: some View {
+    // Looked up once for the whole grid, not once per day and per hour.
+    let days = self.days
+    let today = self.today
+    let clock = Availability.phoneUses24Hour
     VStack(spacing: 8) {
       HStack {
         Button { shift(-1) } label: { Image(systemName: "chevron.left") }
@@ -112,7 +116,7 @@ struct AvailabilityWeekGrid: View {
       HStack(alignment: .top, spacing: 0) {
         VStack(alignment: .trailing, spacing: 0) {
           ForEach(0..<hours, id: \.self) { h in
-            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60) : "")
+            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60, twentyFourHour: clock) : "")
               // A text style, so it grows with the person's text size.
               .font(TW.caption2)
               .lineLimit(1)
@@ -126,7 +130,7 @@ struct AvailabilityWeekGrid: View {
         .padding(.trailing, 4)
 
         ForEach(days, id: \.self) { day in
-          dayColumn(day)
+          dayColumn(day, today: today, twentyFourHour: clock)
         }
       }
       .frame(height: CGFloat(hours) * hourHeight)
@@ -153,7 +157,7 @@ struct AvailabilityWeekGrid: View {
     return path
   }
 
-  private func dayColumn(_ day: Date) -> some View {
+  private func dayColumn(_ day: Date, today: String, twentyFourHour: Bool) -> some View {
     let ymd = SetCalendar.ymd(day, calendar: calendar)
     let blocks = WeekView.clipped(WeekView.dayBlocks(entries, on: ymd, calendar: calendar))
     return GeometryReader { proxy in
@@ -186,16 +190,16 @@ struct AvailabilityWeekGrid: View {
     }
     .opacity(ymd < today ? 0.45 : 1)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityText(day, blocks.map(\.block)))
+    .accessibilityLabel(accessibilityText(day, blocks.map(\.block), twentyFourHour: twentyFourHour))
     .accessibilityAddTraits(.isButton)
   }
 
-  private func accessibilityText(_ day: Date, _ blocks: [WeekView.Block]) -> String {
+  private func accessibilityText(_ day: Date, _ blocks: [WeekView.Block], twentyFourHour: Bool) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     if blocks.isEmpty { return "\(day.formatted(style)), free" }
     let times = WeekView.busyRanges(blocks).map { $0.start == 0 && $0.end >= Availability.fullDay
-      ? "all day" : "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
+      ? "all day" : "\(Availability.timeLabel($0.start, twentyFourHour: twentyFourHour)) to \(Availability.timeLabel($0.end, twentyFourHour: twentyFourHour))" }
     return "\(day.formatted(style)), unavailable \(times.joined(separator: ", "))"
   }
 

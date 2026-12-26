@@ -13,15 +13,20 @@ struct SessionStore: Sendable {
   private let service = "com.tapworship.session"
   private let account = "current"
 
-  /// The session this launch signed in with, held in memory as well. If the
-  /// Keychain write fails (an unsigned build, or a locked keychain) the app
-  /// still has its token until it quits, instead of signing in and then
-  /// 401ing on every request.
+  /// The session in use, held in memory as well: every request asks for its
+  /// token, and the Keychain is a trip to another process plus a decode. It
+  /// also covers a Keychain write that failed (an unsigned build, or a locked
+  /// keychain): the app still has its token until it quits, instead of
+  /// signing in and then 401ing on every request.
   private static let memory = MemoryCopy()
 
   func load() -> MobileSession? {
-    keychainLoad() ?? Self.memory.value
+    Self.memory.value ?? keychainLoad()
   }
+
+  /// Keeps the session found at launch in memory. Only launch calls this: a
+  /// request doing it could bring a session back just after signing out.
+  func remember(_ session: MobileSession) { Self.memory.value = session }
 
   private func keychainLoad() -> MobileSession? {
     var query = baseQuery

@@ -27,7 +27,6 @@ struct CalendarView: View {
   private var sets: [ApiSet] {
     (loaded[monthKey] ?? []).filter { OrgFilter.shows(orgId: $0.org?.id, selected: model.viewOrgID) }
   }
-  private var byDay: [String: [ApiSet]] { SetCalendar.byDay(sets, calendar: calendar) }
   private var allSets: [ApiSet] { loaded.values.flatMap { $0 } }
   private var myID: String? { model.session?.user.id }
 
@@ -99,18 +98,26 @@ struct CalendarView: View {
   }
 
   private var loadedList: some View {
-      List { Group {
+      // Grouped once for the whole page, not once per day of the grid.
+      let byDay = SetCalendar.byDay(sets, calendar: calendar)
+      return List { Group {
         Section {
           MonthGrid(month: $month, calendar: calendar, onToday: onToday) { date in
-            dayCell(date)
+            let ymd = SetCalendar.ymd(date, calendar: calendar)
+            dayCell(date, ymd: ymd, sets: byDay[ymd] ?? [])
           }
+          // Drawn on the GPU (2026-12-25): changing month or day animates
+          // every number in the grid, and drawn the default way each frame of
+          // that crossfade re-rasterised the whole grid's text on the main
+          // thread (CGDrawingLayer, about a third of a month change).
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
           // The month title, Today and seven columns share a phone's width.
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
         } footer: {
           CalendarLegend()
         }
-        daySection
+        daySection(byDay[selected] ?? [])
       }
 .listRowBackground(Color.twCard)
 }
@@ -118,9 +125,7 @@ struct CalendarView: View {
       .twList(clearsAdd: true)
   }
 
-  private func dayCell(_ date: Date) -> some View {
-    let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let daySets = byDay[ymd] ?? []
+  private func dayCell(_ date: Date, ymd: String, sets daySets: [ApiSet]) -> some View {
     let mine = daySets.contains { !SetCalendar.seats(of: myID, on: $0).isEmpty }
     return Button {
       withAnimation(.snappy(duration: 0.25)) { selected = ymd }
@@ -156,8 +161,7 @@ struct CalendarView: View {
     return mine ? "\(day), \(count), you're on one" : "\(day), \(count)"
   }
 
-  @ViewBuilder private var daySection: some View {
-    let daySets = byDay[selected] ?? []
+  private func daySection(_ daySets: [ApiSet]) -> some View {
     Section {
       switch phase {
       case .failed(let message) where loaded[monthKey] == nil:
@@ -183,7 +187,9 @@ struct CalendarView: View {
       }
     } header: {
       if let date = SetCalendar.date(ymd: selected, calendar: calendar) {
-        Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
+        // A plain string: Text(date, format:) builds an attributed string
+        // on every tap, and this header changes with every tap.
+        Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
       }
     }
   }
@@ -226,9 +232,14 @@ struct CalendarView: View {
     if loaded[key] == nil { phase = .loading }
     do {
       let fresh = try await model.api.sets(from: start, to: end, calendar: calendar)
-      withAnimation(.easeInOut(duration: 0.35)) {
-        loaded[key] = fresh
-        phase = .loaded
+      // A month already fetched (the one either side, usually) comes back
+      // the same: writing it again redrew the whole page a second time
+      // after every month change, for nothing.
+      if loaded[key] != fresh || phase != .loaded {
+        withAnimation(.easeInOut(duration: 0.35)) {
+          loaded[key] = fresh
+          phase = .loaded
+        }
       }
       // The months either side, quietly, so flipping to them is instant.
       for step in [-1, 1] {
