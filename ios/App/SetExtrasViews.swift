@@ -198,7 +198,8 @@ struct PracticeFreeView: View {
           }
         } else if let error {
           BrandedEmpty(title: "Couldn't load", systemImage: "wifi.exclamationmark", message: error) {
-            Button("Try again") { Task { await load() } }
+            Button("Try Again") { Task { await load() } }
+              .buttonStyle(.borderedProminent)
           }
         } else {
           List { Group {
