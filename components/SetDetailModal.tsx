@@ -1763,7 +1763,8 @@ export default function SetDetailModal({
           const filled = ownAssignments.filter((a) => a.role === role);
           const capacity = capacities[role];
           const openSlots = Math.max(0, capacity - filled.length);
-          const options = eligibleFor(role);
+          // Asked for when a list opens, not for every seat on every render.
+          const options = () => eligibleFor(role);
 
           // Roles this set doesn't want (capacity 0) and has nobody in are
           // hidden entirely — no point showing an empty "0/0" row.
@@ -1968,7 +1969,7 @@ export default function SetDetailModal({
                     ? 1
                     : 0
                   : openSeats(spec, filled.length);
-                const options = guestOptionsFor(guest, spec.role);
+                const options = () => guestOptionsFor(guest, spec.role);
 
                 return (
                   <li key={spec.role}>

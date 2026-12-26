@@ -93,8 +93,10 @@ interface PlayerSelectProps {
     tag?: ReactNode;
   } | null;
   // Assignable candidates (excludes whoever is already in `selected`), already
-  // sorted available-first by the caller.
-  options: PlayerOption[];
+  // sorted available-first by the caller. A function is asked only while the
+  // list is open: working out who is free is the slow part of a roster, and a
+  // screen of closed controls has no use for the answer.
+  options: PlayerOption[] | (() => PlayerOption[]);
   // What window the ×n counts were measured over, named for the badge's
   // title. The caller owns the window, so it owns the words too.
   countWindow?: string;
@@ -256,9 +258,14 @@ export default function PlayerSelect({
   // caller already sorted them (least-scheduled / available first), so we keep
   // that order.
   const q = query.trim().toLowerCase();
+  const candidates = useMemo(() => {
+    if (!open) return [];
+    return typeof options === "function" ? options() : options;
+  }, [open, options]);
   const filtered = useMemo(
-    () => (q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options),
-    [options, q]
+    () =>
+      q ? candidates.filter((o) => o.name.toLowerCase().includes(q)) : candidates,
+    [candidates, q]
   );
 
   // The open list, portaled to the body so no scrolling ancestor can clip it.
