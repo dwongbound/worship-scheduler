@@ -472,8 +472,16 @@ public enum AssistantChat {
 
   /// The conversation as the server reads it.
   public static func turns(_ messages: [AssistantMessage]) -> [AssistantChatTurn] {
-    messages.suffix(turnsSent).compactMap { m in
-      if m.from == .person { return AssistantChatTurn(from: "person", text: m.text) }
+    let recent = Array(messages.suffix(turnsSent))
+    return recent.indices.compactMap { i in
+      let m = recent[i]
+      if m.from == .person {
+        // A question whose answer failed with nothing to show is left out
+        // with its answer, or the next question arrives glued to it.
+        if i + 1 < recent.count, recent[i + 1].from == .assistant,
+           recent[i + 1].state == .failed, recent[i + 1].items.isEmpty { return nil }
+        return AssistantChatTurn(from: "person", text: m.text)
+      }
       if m.state == .failed && m.items.isEmpty { return nil }
       let text = m.parts
         .map { $0.kind == .text ? $0.text.trimmingCharacters(in: .whitespacesAndNewlines) : "[\($0.text)]" }

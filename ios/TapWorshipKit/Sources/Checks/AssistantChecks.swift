@@ -97,6 +97,9 @@ func checkAssistant(signedIn: APIClient) {
   answer.parts.append(AssistantPart(kind: .move, text: "Opened My Schedule", moveState: .done))
   let turns = AssistantChat.turns([.person("When do I serve?"), settled[0].with(parts: answer.parts), failed])
   check("the server hears both sides, failed answers left out", turns.map(\.from) == ["person", "assistant"])
+  let afterFailure = AssistantChat.turns([.person("busy"), failed, .person("When do I serve?")])
+  check("a failed question isn't sent again with the next one",
+        afterFailure.map(\.text) == ["When do I serve?"])
   check("moves are told in brackets", turns.last?.text.hasSuffix("[Opened My Schedule]") == true)
   check("what became of each card goes along",
         turns.last?.changes?.map(\.outcome) == ["applied", "dismissed", "dismissed"])
