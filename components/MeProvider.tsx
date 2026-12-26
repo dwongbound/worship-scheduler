@@ -15,6 +15,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useEarlyFetch } from "@/components/useEarlyFetch";
 import type { ApiMe } from "@/lib/types";
 
 interface MeContextValue {
@@ -35,8 +36,10 @@ export function useMe(): MeContextValue {
 export default function MeProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<ApiMe | null>(null);
 
+  const fetchMe = useEarlyFetch("/api/me");
+
   const refreshMe = useCallback(async () => {
-    const res = await fetch("/api/me");
+    const res = await fetchMe();
     if (!res.ok) {
       // A failed refetch keeps what we had (a page mid-edit shouldn't lose its
       // data to one bad reply); only a 401, a session that's gone, clears it.
@@ -46,7 +49,7 @@ export default function MeProvider({ children }: { children: ReactNode }) {
     const body = (await res.json().catch(() => null)) as ApiMe | null;
     setMe(body);
     return { status: res.status, me: body };
-  }, []);
+  }, [fetchMe]);
 
   const value = useMemo<MeContextValue>(() => ({ me, refreshMe }), [me, refreshMe]);
 
