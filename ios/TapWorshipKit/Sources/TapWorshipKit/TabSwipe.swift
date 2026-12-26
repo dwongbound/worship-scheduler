@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The tab swipe's rules, kept apart from the view so the Checks can pin
