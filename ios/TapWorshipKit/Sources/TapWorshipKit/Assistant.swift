@@ -465,8 +465,13 @@ public enum AssistantChat {
     }
   }
 
-  /// How many past messages go along with a question (the web's TURNS_SENT).
-  public static let turnsSent = 24
+  /// How many past messages go along with a question: the server reads only
+  /// its last 12 (lib/assistant/request.ts MAX_TURNS), so sending more is
+  /// just a bigger request.
+  public static let turnsSent = 12
+  /// The longest question the server reads (MAX_ASKED); the box stops there
+  /// rather than have the end of a long message quietly dropped.
+  public static let maxAsk = 1_000
   /// Enough to scroll back through without keeping everything.
   public static let kept = 60
 

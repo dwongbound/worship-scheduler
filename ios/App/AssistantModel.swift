@@ -63,7 +63,9 @@ final class AssistantModel {
   /// The latest changes applied, while they can still be taken back.
   private(set) var undoable: Undoable?
   /// What's typed but not sent, kept while the chat is closed.
-  var draft = ""
+  var draft = "" {
+    didSet { if draft.count > AssistantChat.maxAsk { draft = String(draft.prefix(AssistantChat.maxAsk)) } }
+  }
   /// Bumps on every word, so the chat can follow the end of the answer.
   private(set) var tick = 0
 
