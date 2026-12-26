@@ -45,7 +45,7 @@
     "dotenv": "^16.4.5",
     "dotenv-cli": "^11.1.0",
     "postcss": "^8.4.39",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "tailwindcss": "^4.3.2",
     "tsx": "^4.16.2",
     "typescript": "^6.0.3",
