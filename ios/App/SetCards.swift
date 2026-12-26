@@ -65,16 +65,19 @@ struct DateTile: View {
 }
 
 /// A person's initials in a soft accent circle. Grows with the text up to
-/// 44pt, and the letters shrink to fit rather than turning into "…".
+/// half again its size, and the letters shrink to fit rather than turning
+/// into "…" or spilling out of the circle.
 struct InitialsAvatar: View {
   let name: String
   var dimmed = false
-  @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 30
+  var size: CGFloat = 30
+  var font: Font = TW.caption.weight(.semibold)
+  @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
 
   var body: some View {
-    let side = min(size, 44)
+    let side = min(size * scale, size * 1.5)
     Text(TeamList.initials(name))
-      .font(TW.caption.weight(.semibold))
+      .font(font)
       .lineLimit(1)
       .minimumScaleFactor(0.5)
       .padding(3)
