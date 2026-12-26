@@ -433,6 +433,7 @@ model User {
   accessKeys      AccessKey[]
   templateChats   SetTemplateChatMember[]
   pushDevices     PushDevice[]
+  aiRuns          AiRun[]
 
   // Which iPhone push notifications this person wants, by NotificationType
   // (lib/notificationPrefs.ts). Only the kinds they've switched are stored;
@@ -1088,6 +1089,10 @@ model AiRun {
   id           String   @id @default(cuid())
   orgId        String
   org          Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  // Who asked, for the assistant's per-person cap. Null for a schedule, for rows
+  // older than the column, and once the account is gone.
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   // What it was for: "schedule" or "chat". Each has its own daily cap.
   kind         String
   model        String
@@ -1097,6 +1102,7 @@ model AiRun {
   createdAt    DateTime @default(now())
 
   @@index([orgId, createdAt])
+  @@index([userId, createdAt])
   @@map("ai_runs")
 }
 
