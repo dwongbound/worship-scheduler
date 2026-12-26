@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar";
 import PullToRefresh from "@/components/PullToRefresh";
 import SwipePager from "@/components/SwipePager";
 import { SwipeProvider } from "@/components/SwipeProvider";
+import AssistantGate from "@/components/assistant/AssistantGate";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { THEME_COLORS } from "@/lib/theme";
 
@@ -125,6 +126,7 @@ export default function RootLayout({
             </main>
           </SwipeProvider>
           <ScrollToTopButton />
+          <AssistantGate />
         </Providers>
         {analyticsEnabled && <Analytics />}
       </body>

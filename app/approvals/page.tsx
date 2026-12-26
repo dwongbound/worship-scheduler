@@ -13,6 +13,7 @@ import InfoTooltip from "@/components/common/InfoTooltip";
 import LoadingDots from "@/components/common/LoadingDots";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
+import { useApprovalsScreen } from "@/components/assistant/screens/admin";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
 import { useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
@@ -40,6 +41,7 @@ export default function ApprovalsPage() {
   }, [load]);
   // Pending handoffs change as people take covers and accept swaps.
   usePullToRefresh(load);
+  useApprovalsScreen(items, load);
 
   async function decide(
     item: ApiApproval,

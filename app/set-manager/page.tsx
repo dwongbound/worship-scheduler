@@ -36,6 +36,7 @@ import SwapModal from "@/components/SwapModal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import StatusBadge from "@/components/StatusBadge";
+import { useMyScheduleScreen } from "@/components/assistant/screens/mySchedule";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
@@ -312,6 +313,16 @@ function SetManagerView() {
   // so this is also what tells the deep-link effect below that an absent row is
   // genuinely absent rather than merely not painted yet.
   const listsReady = Boolean(mine && openSwaps && allSets && incoming);
+  // What the assistant may see and do here.
+  useMyScheduleScreen({
+    ready: listsReady,
+    sets: allSets,
+    mineCount: mine?.length ?? 0,
+    months: horizonMonths,
+    setMonths: setHorizonMonths,
+    openSet: setDetailSetId,
+    refresh: reload,
+  });
 
   // Is this set on the page right now? Asked of the DOM rather than of the
   // three lists separately, because "is there a row for it" is exactly what the

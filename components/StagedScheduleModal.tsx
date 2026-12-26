@@ -73,7 +73,7 @@ import {
 } from "react";
 import Modal from "./common/Modal";
 import AiConsidered from "./AiConsidered";
-import Assistant from "./Assistant";
+import { useReviewScreen, type ReviewTools } from "./assistant/screens/review";
 import AiWorking from "./AiWorking";
 import OrgRules from "./OrgRules";
 import ScheduleHelpModal from "./ScheduleHelpModal";
@@ -162,7 +162,6 @@ import {
   type SeatWarning,
 } from "@/lib/ruleWarnings";
 import { withAiEdits, type AiReport, type AiSet } from "@/lib/aiSchedule";
-import { applyPlanActions, type PlanAction, type Suggestion } from "@/lib/assistant";
 import { requestAiSchedule } from "@/lib/aiScheduleClient";
 import { setLabel, templateLabel, type RuleOptions } from "@/lib/ruleNames";
 import type { ApiAdminUser, ApiTeam, StagedPlan, StagedSet } from "@/lib/types";
@@ -1018,6 +1017,36 @@ export default function StagedScheduleModal({
   // a card draw again; filled in below, where the edits are written.
   const cardEdits = useRef<CardEdits>(null!);
 
+  // What the assistant may see and do here. Its changes are staged like any
+  // other edit, as one step that its own Undo or ⌘Z takes back. The tools are
+  // filled in below, where there is a plan for them to work on.
+  const reviewTools = useRef<ReviewTools | null>(null);
+  useReviewScreen({
+    open: !!plan,
+    preview,
+    orgId,
+    sets,
+    users,
+    keyOf: stagingKey,
+    grouping: view,
+    setGrouping: setView,
+    filterUserIds,
+    setFilterUserIds,
+    tools: reviewTools,
+    stage: (after) => {
+      setUndoStack((stack) => pushUndo(stack, { idx: Math.max(0, after.findIndex((s, i) => s !== sets[i])), before: sets, after }));
+      setSets(after);
+    },
+    unstage: (after) => {
+      const undone = popUndo(undoStack, sets);
+      if (!undone.ok || sets !== after) return false;
+      setUndoStack(undone.stack);
+      setSets(undone.sets);
+      return true;
+    },
+    close: onClose,
+  });
+
   // Nothing to show yet. While a run is in flight that's the skeleton; the rest
   // of the time this modal simply isn't open.
   //
@@ -1282,21 +1311,6 @@ export default function StagedScheduleModal({
     editable,
     mdUserId: mdInfo(s).mdUserId,
   });
-
-  // Changes the admin approved in the assistant's chat, staged like any other
-  // edit here. ⌘Z takes them back in one go, as it does a paste.
-  const applySuggestions = (suggestions: Suggestion<PlanAction>[]): string | null => {
-    const { sets: after, skipped } = applyPlanActions(
-      sets,
-      suggestions.map((s) => s.action),
-      stagingKey
-    );
-    const idx = sets.findIndex((s) => stagingKey(s) === suggestions[0].action.key);
-    setUndoStack((stack) => pushUndo(stack, { idx: Math.max(idx, 0), before: sets, after }));
-    setSets(after);
-    if (skipped === 0) return null;
-    return `Applied, except ${plural(skipped, "change")} to seats that have moved since.`;
-  };
 
   // Hand a freshly filled plan to the AI (POST /api/admin/ai-schedule), which
   // reads the org's AI rules and answers with seats to change. `draft` is
@@ -1599,6 +1613,11 @@ export default function StagedScheduleModal({
   const pendingSaves = preview ? previewSaves(plan.sets, sets) : [];
   const dirty = pendingSaves.length > 0;
   dirtyRef.current = dirty;
+  reviewTools.current = {
+    autoSchedule: autoScheduleAll,
+    aiSets: () => sets.map((s) => aiSetOf(s, true, (a) => !!a.locked)),
+    unsaved: !preview || dirty,
+  };
   // Leaving the generate flow always destroys a proposal that exists nowhere
   // else, so it asks first. A preview asks only once it has edits to lose.
   const requestClose = () =>
@@ -2161,14 +2180,6 @@ export default function StagedScheduleModal({
         of the confirmation rather than out of the review. */}
     {/* The guided tour. Opened by Help, and once on its own the first time this
         browser reaches this workspace. */}
-    <Assistant<PlanAction>
-      inModal
-      orgId={orgId}
-      view="plan"
-      context={() => ({ sets: sets.map((s) => aiSetOf(s, true, (a) => !!a.locked)) })}
-      onApply={applySuggestions}
-      examples={["Who is playing the most?", "Which sets still have open seats?"]}
-    />
     <ScheduleHelpModal open={helpOpen} preview={preview} ai={!!aiReady} onClose={closeHelp} />
 
     {/* The org's scheduling rules, over the plan they govern. The editor owns

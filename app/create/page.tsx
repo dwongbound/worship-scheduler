@@ -52,6 +52,7 @@ import {
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
 import { requestAudienceFor } from "@/lib/availabilityTargets";
 import { fetchSlackStatus } from "@/lib/slackStatus";
+import { useCreateScreen } from "@/components/assistant/screens/create";
 import { useOrgs } from "@/components/OrgProvider";
 import { useAiReady } from "@/components/useAiReady";
 import AiIcon from "@/components/common/AiIcon";
@@ -410,6 +411,16 @@ function CreateView() {
     setTeams(null);
     reload();
   }, [reload]);
+
+  // What the assistant may see and do here.
+  useCreateScreen({
+    ready: !!(templates && users && requests && teams),
+    templates,
+    requests,
+    typed: !!(reqName || reqStart || reqEnd),
+    generate: (dates) => generate(dates, {}),
+    refresh: reload,
+  });
 
   // Full-page loader only for the initial load — never for mutations.
   usePageLoading(

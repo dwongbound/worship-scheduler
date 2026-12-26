@@ -26,6 +26,8 @@ export interface PlanDesk {
 export interface Screen {
   /** A page, or something open over one: a set, the schedule review. */
   name: AppPage | "set" | "review";
+  /** What it's called once opened: "Sunday Morning, Sun, Jan 11". */
+  title?: string;
   /** False while it's still loading. */
   ready: boolean;
   /** What's on it, in a few plain lines. Read only when a question is sent. */
@@ -74,14 +76,23 @@ export class NotHere extends CantMove {}
 
 // ── Who's on screen ───────────────────────────────────────────────────────
 
-/** Oldest first, so the last one is on top. */
+/** The page first, then what is open over it, so the last one is on top. */
 const screens: ScreenRef[] = [];
+
+let reviewClosed = () => {};
+/** Call this when the review goes away, and everything staged on it with it. */
+export function whenReviewCloses(then: () => void): void {
+  reviewClosed = then;
+}
 
 /** A page (or a layer over one) is on screen until the returned call. */
 export function addScreen(ref: ScreenRef): () => void {
-  screens.push(ref);
+  // By kind, not by time: React may put a page back after what it opened.
+  if (isLayer(ref.current)) screens.push(ref);
+  else screens.unshift(ref);
   return () => {
     screens.splice(screens.indexOf(ref), 1);
+    if (ref.current.name === "review") reviewClosed();
   };
 }
 
@@ -94,7 +105,7 @@ const layer = (name: Screen["name"]) =>
 /** What's on screen and what it can do, for a question. */
 export function describeScreen(): { about: string[]; can: ScreenActionName[]; plan?: unknown } {
   const all = screens.map((r) => r.current).filter((s) => s.ready);
-  const can = new Set<ScreenActionName>(["go", "org", "close"]);
+  const can = new Set<ScreenActionName>(["go", "org", "point", "close"]);
   for (const s of all) {
     for (const name of Object.keys(s.handlers) as ScreenActionName[]) can.add(name);
   }
@@ -108,11 +119,11 @@ export function describeScreen(): { about: string[]; can: ScreenActionName[]; pl
 /** The schedule being reviewed, if one is open. */
 export const planDesk = (): PlanDesk | undefined => layer("review")?.plan;
 
-/** What's staged over the page, in words: a saved change may land under it. */
-export const unsavedHere = (): string | null => {
-  const top = topScreen();
-  return top && isLayer(top) ? (top.unsaved?.() ?? null) : null;
-};
+/**
+ * Is something open that a saved change would land underneath: a schedule being
+ * reviewed, or a set with edits of its own not saved yet?
+ */
+export const stagedOver = (): boolean => !!planDesk() || !!layer("set")?.unsaved?.();
 
 /** Everything on screen reads its data again. */
 export async function refreshScreens(): Promise<void> {
@@ -123,6 +134,7 @@ export async function refreshScreens(): Promise<void> {
 
 const PAGE_MS = 12_000;
 const LAYER_MS = 8_000;
+const POINT_MS = 2_500;
 
 export const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -245,6 +257,8 @@ export async function runMove(action: ScreenAction, shell: Shell): Promise<strin
     const closed = await clearTheWay(shell);
     return closed ? "Closed it" : "Nothing was open";
   }
+  // On whatever is in front: it only points, so nothing has to move for it.
+  if (action.do === "point") return point(action, shell);
   try {
     return await onScreen(action, shell);
   } catch (err) {
@@ -270,7 +284,6 @@ async function onScreen(action: ScreenAction, shell: Shell): Promise<string> {
   const said = await handler?.(action);
   // React has the change by now; give it a frame to be on screen.
   await pause(60);
-  if (action.do === "point") return point(action, shell);
   if (action.do !== "open-set" && action.do !== "open-person") ease();
   if (action.do === "open-person") await pointAt([drawnAt("person", action.userId)], shell);
   return said || "Done";
@@ -281,14 +294,14 @@ async function point(
   { setIds = [], userIds = [] }: Extract<ScreenAction, { do: "point" }>,
   shell: Shell
 ): Promise<string> {
-  const count = await pointAt(
-    [
-      ...setIds.map((id) => drawnAt("set", id)),
-      ...userIds.map((id) => drawnAt("person", id)),
-    ],
-    shell
-  );
-  if (count === 0) throw new NotHere("I couldn't find that on this page.");
+  const look = () => [
+    ...setIds.map((id) => drawnAt("set", id)),
+    ...userIds.map((id) => drawnAt("person", id)),
+  ];
+  // A month just turned to may still be fetching its sets.
+  await until(() => look().some(Boolean), POINT_MS);
+  const count = await pointAt(look(), shell);
+  if (count === 0) throw new CantMove("I couldn't find that on this page.");
   return count === 1 ? "Pointed it out" : `Pointed out ${count}`;
 }
 

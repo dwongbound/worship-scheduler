@@ -22,6 +22,7 @@ import OrgRetention from "@/components/OrgRetention";
 import OrgRules from "@/components/OrgRules";
 import OrgTeamsManager from "@/components/OrgTeamsManager";
 import SlackSyncModal from "@/components/SlackSyncModal";
+import { useOrgSettingsScreen } from "@/components/assistant/screens/admin";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import Select from "@/components/common/Select";
 import {
@@ -276,6 +277,15 @@ export default function OrgSettingsPage() {
       setAddBusy(false);
     }
   }
+
+  // What the assistant may see and do here.
+  useOrgSettingsScreen({
+    org: orgs?.find((o) => o.id === selectedId),
+    tabs: ORG_TABS,
+    tab,
+    setTab,
+    typed: joinKey !== null && keyDraft !== joinKey,
+  });
 
   usePageLoading(orgs === null);
   if (!orgs) return null;

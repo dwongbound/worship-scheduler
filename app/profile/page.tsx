@@ -23,6 +23,7 @@ import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
+import { useProfileScreen } from "@/components/assistant/screens/admin";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
 import {
@@ -474,6 +475,7 @@ export default function ProfilePage() {
 
   // Full-page loader only for the initial load — the Save button shows inline
   // dots while saving.
+  useProfileScreen(loaded);
   usePageLoading(!loaded);
   if (!loaded) return null;
 

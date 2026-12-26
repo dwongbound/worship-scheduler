@@ -542,6 +542,7 @@ function SlotChip({
   return (
     <div
       ref={chipRef}
+      data-set-id={set.id}
       className="relative"
       onMouseEnter={openPopover}
       onMouseLeave={scheduleClose}

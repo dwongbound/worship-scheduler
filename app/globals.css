@@ -225,3 +225,65 @@ input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* The assistant (components/assistant/): bottom right, on computers only. */
+.assistant-panel {
+  --most: min(40rem, 100dvh - var(--app-header-h) - 3rem);
+  bottom: 1.5rem;
+  max-height: var(--most);
+  height: auto;
+  interpolate-size: allow-keywords;
+  transition:
+    translate 0.3s ease-out,
+    height 0.25s ease-out;
+}
+/* Only as tall as its examples until there is something to read. After that
+   its height stays put, so an answer can stream in without moving anything. */
+.assistant-talking {
+  height: var(--most);
+}
+/* With the panel open on a screen that has the room, a dialog centres itself in
+   what is left of it, so neither covers the other. The full-size review gets
+   narrower the same way. 27.5rem = the panel and a gap on each side. */
+@media (min-width: 1280px) {
+  div:has(> [role="dialog"]) {
+    transition: padding-right 0.25s ease-out;
+  }
+  body:has([data-assistant="open"]) div:has(> [role="dialog"]) {
+    padding-right: 27.5rem;
+  }
+}
+/* Full-size dialogs (`h-full`) keep their buttons along the bottom edge: what
+   sits in that corner moves up clear of them. */
+body:has([role="dialog"].h-full) .assistant-launcher {
+  bottom: 6rem;
+}
+@media (max-width: 1279px) {
+  body:has([role="dialog"].h-full) .assistant-panel {
+    --most: min(40rem, 100dvh - 9rem);
+    bottom: 6rem;
+  }
+}
+
+/* What the assistant is pointing at. An outline rather than a shadow, so it
+   lies on top of whatever ring the thing already wears. */
+[data-pointed] {
+  outline: 3px solid var(--color-amber-500);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+  animation: pointed 0.9s ease-in-out 2;
+}
+@keyframes pointed {
+  50% {
+    outline-color: color-mix(in srgb, var(--color-amber-500) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-pointed] {
+    animation: none;
+  }
+  .assistant-panel,
+  div:has(> [role="dialog"]) {
+    transition: none;
+  }
+}

@@ -34,6 +34,7 @@ import PreviewModeModal from "@/components/PreviewModeModal";
 import DraftsModal from "@/components/DraftsModal";
 import ShieldIcon from "@/components/common/ShieldIcon";
 import type { SetTypeColors } from "@/components/SetTypePicker";
+import { useCalendarScreen } from "@/components/assistant/screens/calendar";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
@@ -374,7 +375,7 @@ function CalendarView() {
   // no requests. When the union would exceed what the endpoint will serve, the
   // start slides forward — dropping old history rather than the month you're
   // looking at, which is what would otherwise re-create the empty-month wall.
-  const handleViewMonthChange = useCallback((firstOfMonth: Date) => {
+  const loadMonth = useCallback((firstOfMonth: Date) => {
     const { start: gridStart, end: gridEnd } = daysAroundMonth(firstOfMonth);
     setSetsWindow((w) => {
       let start = Math.min(w.start, gridStart);
@@ -385,6 +386,16 @@ function CalendarView() {
       return { start, end };
     });
   }, []);
+  // The month in the grid's heading, noted for the assistant. A ref: nothing
+  // here draws from it.
+  const shownMonth = useRef(new Date());
+  const handleViewMonthChange = useCallback(
+    (firstOfMonth: Date) => {
+      shownMonth.current = firstOfMonth;
+      loadMonth(firstOfMonth);
+    },
+    [loadMonth]
+  );
 
   // Close the modal by dropping ?set from the URL. Through `replaceUrl`, not
   // `router.replace`, which drops a navigation to the pathname already on
@@ -440,14 +451,14 @@ function CalendarView() {
       if (linked.org && viewOrgId !== "all" && linked.org.id !== viewOrgId) {
         setViewOrg(linked.org.id);
       }
-      handleViewMonthChange(new Date(when.getFullYear(), when.getMonth(), 1));
+      loadMonth(new Date(when.getFullYear(), when.getMonth(), 1));
     })().catch(() => {
       if (!cancelled) setLinkError("That set couldn't be loaded — try again.");
     });
     return () => {
       cancelled = true;
     };
-  }, [selectedSetId, sets, viewOrgId, setViewOrg, handleViewMonthChange]);
+  }, [selectedSetId, sets, viewOrgId, setViewOrg, loadMonth]);
 
   // Move the grid to a LINKED set's month, so closing the modal leaves you
   // looking at the set you followed rather than at today. Clicks are exempt:
@@ -635,6 +646,27 @@ function CalendarView() {
       );
   });
 
+  // What the assistant may see and do here. `startPreview` is defined past the
+  // early return below, so it is reached through a ref, as `openDraft` is.
+  const startPreviewRef = useRef<(sets: ApiSet[]) => Promise<void>>(async () => {});
+  useCalendarScreen({
+    sets,
+    myId,
+    people: Object.values(adminUsersByOrg).flat(),
+    filter,
+    setFilter,
+    status: statusFilter,
+    setStatus: setStatusFilter,
+    showMonth: setLinkedMonth,
+    loadMonth,
+    shownMonth,
+    canPreview: !!previewOrgId,
+    previewSets: previewRefs?.orgId === previewOrgId ? previewSets : null,
+    loadPreview: loadPreviewRefs,
+    startPreview: startPreviewRef,
+    refresh: refetchSets,
+  });
+
   usePageLoading(!sets);
   if (!sets) return null;
 
@@ -755,9 +787,13 @@ function CalendarView() {
     return undefined;
   };
 
-  const startPreview = async (typeIds: string[], colors: SetTypeColors) => {
+  const startPreview = async (
+    typeIds: string[],
+    colors: SetTypeColors,
+    from: ApiSet[] = previewSets
+  ) => {
     const staged = buildPreviewPlan(
-      previewSets,
+      from,
       previewRefs?.templates ?? [],
       typeIds
     );
@@ -768,6 +804,13 @@ function CalendarView() {
     setPreviewColors(colors);
     setPreviewOpen(false);
   };
+
+  startPreviewRef.current = (from) =>
+    startPreview(
+      previewTypes.map((t) => t.id),
+      {},
+      from
+    );
 
   /**
    * Park the open preview. Mirrors the Create tab's saver, with mode=preview so

@@ -87,6 +87,7 @@ export default function AvailabilityCalendar({
   onEditDays,
   initialMonth,
   highlightRange,
+  focusDay,
   compact = false,
   busy = false,
 }: {
@@ -105,6 +106,8 @@ export default function AvailabilityCalendar({
   // outside are dimmed, and the view jumps to the range's first month. This is
   // what makes answering a request the SAME calendar rather than a second one.
   highlightRange?: { start: string; end: string } | null;
+  // A day to turn to, each time a new one is asked for.
+  focusDay?: Date | null;
   // Shorter day cells, for the read-only calendar inside a narrow modal.
   compact?: boolean;
   busy?: boolean;
@@ -122,6 +125,9 @@ export default function AvailabilityCalendar({
     const [y, m] = highlightRange.start.split("-").map(Number);
     if (y && m) setViewMonth(new Date(y, m - 1, 1));
   }, [highlightRange?.start]);
+  useEffect(() => {
+    if (focusDay) setViewMonth(new Date(focusDay.getFullYear(), focusDay.getMonth(), 1));
+  }, [focusDay]);
 
   // Click/drag-to-block is driven entirely by refs + direct DOM styling — never
   // React state — so dragging across days does NOT re-render the calendar. The

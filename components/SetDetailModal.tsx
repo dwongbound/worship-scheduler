@@ -45,6 +45,7 @@ import { CSS } from "@dnd-kit/utilities";
 import AiConsidered from "./AiConsidered";
 import AiWorking from "./AiWorking";
 import { useAiReady } from "./useAiReady";
+import { useSetScreen } from "./assistant/screens/set";
 import AiIcon from "./common/AiIcon";
 import Modal from "./common/Modal";
 import Button from "./common/Button";
@@ -501,6 +502,11 @@ export default function SetDetailModal({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
+
+  // What the assistant may see and do here. The edits not saved yet are worked
+  // out below, past this return, so they are read through a ref.
+  const stagedWords = useRef<string[]>([]);
+  useSetScreen(set, stagedWords, onClose);
 
   if (!set) return null;
   // Narrowed copy of the id for closures (nested functions below don't
@@ -1168,6 +1174,7 @@ export default function SetDetailModal({
   // The unsaved-changes list — also how the modal knows it has any.
   const changes = describeSetChanges(before, after, labelFor, nameFor);
   const dirty = changes.length > 0;
+  stagedWords.current = notesDraft.trim() ? [...changes, "a note not sent"] : changes;
 
   // Why the Slack button is off, or null when it's live. Worked out here
   // rather than as a ternary chain in the JSX, and ordered the way you'd fix

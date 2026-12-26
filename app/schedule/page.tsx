@@ -37,6 +37,7 @@ import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
+import { useAvailabilityScreen } from "@/components/assistant/screens/availability";
 import { AVAILABILITY_CHANGED_EVENT } from "@/components/Navbar";
 import {
   applyDayEdit,
@@ -404,6 +405,16 @@ export default function SchedulePage() {
 
   // Pulling down on a phone refetches this tab in place.
   usePullToRefresh(reload);
+  // What the assistant may see and do here, and the day it last asked for.
+  const focusDay = useAvailabilityScreen({
+    ready: !!entries,
+    view,
+    setView,
+    requestFilter,
+    setRequestFilter,
+    requests,
+    refresh: reload,
+  });
 
   // Pick/unpick one time window. An exclusive preset ("All day" / "Custom")
   // replaces the whole selection; a part-of-day one stacks with its peers and
@@ -1140,6 +1151,7 @@ export default function SchedulePage() {
                 <AvailabilityWeekView
                   entries={entries}
                   highlightRange={lensRange}
+                  focusDay={focusDay}
                   googleImport={googleImport}
                 />
               </div>
@@ -1163,6 +1175,7 @@ export default function SchedulePage() {
                 // Selecting a request above rings its days and dims the rest,
                 // and pulls the view to the month it starts in.
                 highlightRange={lensRange}
+                focusDay={focusDay}
               />
             </div>
           <div className="flex min-w-0 flex-col lg:flex-1">

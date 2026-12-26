@@ -172,6 +172,7 @@ function StagedSetCard({
   return (
     <div
       data-testid="staged-set-card"
+      data-set-id={set.setId ?? stagingKey(set)}
       data-selected={selected || undefined}
       style={tint as CSSProperties | undefined}
       // Clicking the card's own space selects it for copy/paste;

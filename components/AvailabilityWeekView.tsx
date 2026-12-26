@@ -62,6 +62,7 @@ function weekTitle(start: Date): string {
 export default function AvailabilityWeekView({
   entries,
   highlightRange,
+  focusDay,
   googleImport = false,
   legendKinds,
 }: {
@@ -69,6 +70,8 @@ export default function AvailabilityWeekView({
   // A request's window (YYYY-MM-DD, inclusive): days outside it are dimmed,
   // and the view jumps to the week it starts in — as the month view does.
   highlightRange?: { start: string; end: string } | null;
+  // A day whose week to turn to, each time a new one is asked for.
+  focusDay?: Date | null;
   // Is Import from Google Calendar set up? Without it the legend has no
   // Google entry — unless blocks from an earlier import are still here.
   googleImport?: boolean;
@@ -89,6 +92,9 @@ export default function AvailabilityWeekView({
     const [y, m, d] = highlightRange.start.split("-").map(Number);
     if (y && m && d) setStart(weekStart(new Date(y, m - 1, d)));
   }, [highlightRange?.start]);
+  useEffect(() => {
+    if (focusDay) setStart(weekStart(focusDay));
+  }, [focusDay]);
 
   const todayYmd = toYmd(new Date());
   const days = weekDays(start);
