@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayRuns, undoBlocks, undoSeat, undoTeam } from "@/lib/assistant/undo";
-import { stagePlan } from "@/lib/assistant/stage";
+import { applyPlanChanges } from "@/lib/assistant/plan";
 import type { ApiAdminUser, ApiSet, ApiUnavailability, StagedSet } from "@/lib/types";
 
 const ada = {
@@ -81,13 +81,13 @@ describe("availability", () => {
   });
 });
 
-describe("stagePlan", () => {
+describe("applyPlanChanges", () => {
   const plan = [{ startsAt: "k", assignments: [{ userId: "ada", role: "KEYS" }] }] as unknown as StagedSet[];
   const seat = (outUserId: string, inUserId: string) =>
     ({ do: "plan.seat", key: "k", role: "KEYS", outUserId, inUserId }) as const;
 
   it("builds each change on the last and says which took", () => {
-    const { sets, applied } = stagePlan(plan, [seat("ada", "bo"), seat("ada", "cy"), seat("bo", "cy")], (s) => s.startsAt);
+    const { sets, applied } = applyPlanChanges(plan, [seat("ada", "bo"), seat("ada", "cy"), seat("bo", "cy")], (s) => s.startsAt);
     expect(applied).toEqual([true, false, true]);
     expect(sets[0].assignments[0]).toMatchObject({ userId: "cy", locked: true });
     expect(plan[0].assignments[0].userId).toBe("ada");

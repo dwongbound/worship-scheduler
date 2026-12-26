@@ -254,7 +254,7 @@ export function useChat(context: ChatContext) {
   function spoken(id: string): string {
     const m = shown.current.find((x) => x.id === id);
     if (m?.from !== "assistant") return "";
-    const words = m.parts.map((p) => p.text.replaceAll("**", ""));
+    const words = m.parts.map((p) => p.text.replace(/\*\*|^\s*[-*] /gm, ""));
     if (m.items.length > 0) words.push(`${m.items.length} suggested, waiting for you.`);
     return words.join(" ");
   }

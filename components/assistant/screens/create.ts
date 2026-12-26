@@ -22,7 +22,7 @@ export function useCreateScreen(page: {
       `"preview" here plans new sets from those times for the dates given.`,
       ...(page.requests ?? [])
         .slice(0, 5)
-        .map((r) => `Availability request: ${r.name}, ${r.startDate} to ${r.endDate} (requestId ${r.id}).`),
+        .map((r) => `Availability request: ${r.name}, ${r.startDate} to ${r.endDate}.`),
     ],
     unsaved: () => (page.typed ? "Leave without sending the request you started?" : null),
     refresh: page.refresh,

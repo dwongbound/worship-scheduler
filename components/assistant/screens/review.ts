@@ -4,7 +4,7 @@
 import { useRef, type RefObject } from "react";
 import { findChoice, findPerson, shortDay } from "@/lib/assistant/find";
 import { CantMove } from "@/lib/assistant/screen";
-import { stagePlan } from "@/lib/assistant/stage";
+import { applyPlanChanges } from "@/lib/assistant/plan";
 import type { AiSet } from "@/lib/aiSchedule";
 import type { ApiAdminUser, StagedSet } from "@/lib/types";
 import { useScreen } from "../useScreen";
@@ -71,7 +71,7 @@ export function useReviewScreen(page: {
           plan: {
             read: () => ({ orgId: page.orgId, sets: page.tools.current?.aiSets() ?? [] }),
             apply: (changes) => {
-              const { sets: after, applied } = stagePlan(page.sets, changes, page.keyOf);
+              const { sets: after, applied } = applyPlanChanges(page.sets, changes, page.keyOf);
               if (applied.some(Boolean)) page.stage(after);
               return { applied, undo: () => latestUnstage.current(after) };
             },

@@ -24,13 +24,16 @@ export async function fakeAssistant(page: Page, answers: Script[], ready = true)
         const encoder = new TextEncoder();
         const body = new ReadableStream({
           async start(controller) {
+            // Stopping breaks the read at once, as it does on a real request.
+            init.signal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Stopped", "AbortError"))
+            );
             for (const step of script) {
-              if (init.signal?.aborted) {
-                controller.error(new DOMException("Stopped", "AbortError"));
-                return;
-              }
               if ("pause" in step) await new Promise((done) => setTimeout(done, step.pause));
-              else controller.enqueue(encoder.encode(`${JSON.stringify(step)}\n`));
+              if (init.signal?.aborted) return;
+              if ("type" in step) {
+                controller.enqueue(encoder.encode(`${JSON.stringify(step)}\n`));
+              }
             }
             controller.close();
           },

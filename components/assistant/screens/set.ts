@@ -18,7 +18,7 @@ export function useSetScreen(
       title,
       ready: true,
       about: () => [
-        `A set is open: ${title} (setId ${set.id}).`,
+        `A set is open: ${title} [set:${set.id}].`,
         ...(staged.current.length > 0
           ? [`Edits to it not saved yet: ${staged.current.join("; ")}.`]
           : []),
