@@ -216,7 +216,9 @@ export default function Modal({
     if (!open) return;
     const panel = panelRef.current;
     const opener = openerRef.current;
-    if (panel && !panel.contains(document.activeElement)) {
+    // The assistant opens dialogs while someone is typing to it: they carry on.
+    const chatting = document.activeElement?.closest("[data-assistant]");
+    if (panel && !chatting && !panel.contains(document.activeElement)) {
       panel.focus({ preventScroll: true });
     }
     return () => {
