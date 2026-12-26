@@ -708,6 +708,9 @@ model Assignment {
   // A person can hold several roles on one set (e.g. worship leader + acoustic
   // guitar) but never the same role twice.
   @@unique([setId, userId, role])
+  // My seats, and the seats waiting on someone (open covers, approvals).
+  @@index([userId])
+  @@index([status])
   @@map("assignments")
 }
 
@@ -878,6 +881,8 @@ model Unavailability {
 
   createdAt DateTime @default(now())
 
+  @@index([userId])
+  @@index([requestId])
   @@map("unavailability")
 }
 
