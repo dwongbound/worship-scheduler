@@ -16,15 +16,12 @@ struct TabStrip: View {
   /// How far the tab bar's top edge has dropped as it slimmed.
   let barSlide: CGFloat
 
-  /// The finger's sideways pull during a tab swipe. A @GestureState, so it
-  /// snaps back to 0 by itself when iOS cancels the drag (a row's own swipe
-  /// action, a scroll taking over) — a plain @State never heard about the
-  /// cancel and left the page stuck off-screen.
-  /// Springs back with its own animation, scoped to the pull alone, on the
-  /// SAME curve as Admin's half-switch: the pull returning to 0 and the page
-  /// moving a width then add up to one glide (a faster spring-back made the
-  /// list lurch backwards before it went).
-  @GestureState(resetTransaction: Transaction(animation: .smooth(duration: 0.3))) private var pull: CGFloat = 0
+  /// The finger's sideways pull during a tab swipe, driven by
+  /// SideSwipeRecognizer. Springs back on the SAME curve as Admin's
+  /// half-switch: the pull returning to 0 and the page moving a width then
+  /// add up to one glide (a faster spring-back made the list lurch backwards
+  /// before it went).
+  @State private var pull: CGFloat = 0
   /// A tab swipe is under way (or just ended). Everything under the finger
   /// is disabled meanwhile, so letting go after a sideways drag never opens
   /// the row or card it started on (Dylan 2026-12-22): a Button fires on
@@ -36,14 +33,9 @@ struct TabStrip: View {
   /// When the swipe's finger last moved. A reference, so the per-frame
   /// writes during a drag don't re-run this body.
   @State private var touchLock = TouchLockBox()
-  /// Which way this touch goes (TabSwipe.isSideways), and the touch it
-  /// belongs to. Once decided, locked for the rest of the touch (Dylan
-  /// 2026-12-22): a sideways swipe doesn't also scroll, a scroll that
-  /// drifts sideways never turns into a tab swipe. nil `sideways` = still
-  /// too short and slanted to say. `from` is how far across the finger was
-  /// when it was decided: the page moves from there, with no jump.
-  @State private var lock: (start: CGPoint, sideways: Bool?, from: CGFloat)?
   @State private var width: CGFloat = 400
+  /// Where the strip is on screen, to keep swipes off the tab bar.
+  @State private var stripFrame: CGRect = .zero
 
   /// All the tabs side by side, as one strip: the one on screen and its
   /// neighbours are real, already-loaded pages, so a swipe drags the next tab
@@ -73,60 +65,26 @@ struct TabStrip: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     // Swipe left/right on a tab's main screen to move to the next/previous
     // tab, like the web's SwipePager. Off on pushed screens (a set's page,
-    // Profile…), where a sideways drag belongs to rows and to Back.
-    .simultaneousGesture(
-      DragGesture(minimumDistance: 12, coordinateSpace: .global)
-        .onChanged { value in
-          // Decide this touch's axis once, as soon as it's clear.
-          if lock?.start != value.startLocation || lock?.sideways == nil {
-            lock = (value.startLocation, TabSwipe.isSideways(value.translation), value.translation.width)
-          }
-        }
-        .updating($pull) { value, pull, _ in
-          guard let lock, lock.start == value.startLocation, lock.sideways == true,
-                !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, dx: lock.from, on: selection, width: width)
-          else { return }
+    // Profile…), where a sideways drag belongs to rows and to Back. UIKit
+    // recognizes it, so it can call off the press it started on (see
+    // SideSwipeArea).
+    .background(
+      SideSwipeArea(
+        shouldBegin: { start, dx in mayTabSwipe(from: start, dx: dx) },
+        changed: { dx in
           model.tabSwipeAt = Date()
           // Resist at the ends, where there's nothing to go to.
-          let dx = value.translation.width - lock.from
           let step = dx < 0 ? 1 : -1
           pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
-        }
-        .onEnded { value in
+        },
+        ended: { translation, predicted, start in release(translation: translation, predicted: predicted, start: start) },
+        cancelled: {
           touchLock.lock.moved(at: .now, pulled: false)
-          // A quick flick can end before any movement settled it.
-          let decided = lock?.start == value.startLocation ? lock?.sideways : nil
-          let sideways = decided ?? TabSwipe.isSideways(value.translation, ended: true) ?? false
-          lock = nil
-          guard sideways,
-                !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, dx: value.translation.width, on: selection, width: width),
-                let step = TabSwipe.step(translation: value.translation, predicted: value.predictedEndTranslation)
-          else { return }
-          model.tabSwipeAt = Date()
-          // Inside Admin, its own sections come before the next tab.
-          if let section = adminStep(step) {
-            // Both halves are already laid out side by side: just glide
-            // from wherever the finger left the page.
-            withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
-          } else if let next = neighbour(step) {
-            // Arriving on Admin from the right lands on its last section.
-            // Set it with no animation BEFORE the slide: inside the slide it
-            // glided Admin's own pager at the same time as the strip, so the
-            // page arrived moving twice.
-            if next == .admin {
-              let section: AdminSection = step > 0 ? .approvals : (AdminSection.allCases.last ?? .approvals)
-              if model.adminSection != section {
-                var plain = Transaction()
-                plain.disablesAnimations = true
-                withTransaction(plain) { model.adminSection = section }
-              }
-            }
-            slide(step: step) { selection = next }
-          }
+          withAnimation(.smooth(duration: 0.3)) { pull = 0 }
         }
+      )
     )
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stripFrame = $0 }
     // Any movement of the pull (its return to 0 included) restarts the
     // lock; touches come back by the clock alone (TouchLock: 0.2 s after
     // letting go, 1.5 s at most if the end is never seen), so a missed end
@@ -150,6 +108,48 @@ struct TabStrip: View {
           return
         }
       }
+    }
+  }
+
+  /// Whether a sideways touch starting at `start` is a tab swipe: not on a
+  /// pushed screen, not a row's own swipe, not on the tab bar or anything
+  /// lying over the page.
+  private func mayTabSwipe(from start: CGPoint, dx: CGFloat) -> Bool {
+    !model.tabSwipePaused(on: selection)
+      && !model.ownsSideSwipe(at: start, dx: dx, on: selection, width: width)
+      && !model.assistant.open && model.addMenu == nil && !model.backdropFocused
+      && start.y < stripFrame.maxY - barHeight
+  }
+
+  /// Let go: switch if it went far enough, or was flicked.
+  private func release(translation: CGSize, predicted: CGSize, start: CGPoint) {
+    touchLock.lock.moved(at: .now, pulled: false)
+    guard let step = TabSwipe.step(translation: translation, predicted: predicted) else {
+      withAnimation(.smooth(duration: 0.3)) { pull = 0 }
+      return
+    }
+    model.tabSwipeAt = Date()
+    // Inside Admin, its own sections come before the next tab.
+    if let section = adminStep(step) {
+      // Both halves are already laid out side by side: just glide
+      // from wherever the finger left the page.
+      withAnimation(.smooth(duration: 0.3)) { pull = 0; model.adminSection = section }
+    } else if let next = neighbour(step) {
+      // Arriving on Admin from the right lands on its last section.
+      // Set it with no animation BEFORE the slide: inside the slide it
+      // glided Admin's own pager at the same time as the strip, so the
+      // page arrived moving twice.
+      if next == .admin {
+        let section: AdminSection = step > 0 ? .approvals : (AdminSection.allCases.last ?? .approvals)
+        if model.adminSection != section {
+          var plain = Transaction()
+          plain.disablesAnimations = true
+          withTransaction(plain) { model.adminSection = section }
+        }
+      }
+      slide(step: step) { pull = 0; selection = next }
+    } else {
+      withAnimation(.smooth(duration: 0.3)) { pull = 0 }
     }
   }
 

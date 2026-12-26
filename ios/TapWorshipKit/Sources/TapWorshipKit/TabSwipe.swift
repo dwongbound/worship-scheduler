@@ -16,6 +16,16 @@ public enum TabSwipe {
   /// A deliberate pull, or a shorter flick that would have carried this far.
   public static let distance: CGFloat = 90
   public static let flickDistance: CGFloat = 180
+  /// Travel before a touch counts as moving at all.
+  public static let minimumDistance: CGFloat = 12
+  /// How far ahead a let-go's speed carries it, in seconds of that speed.
+  public static let carry: CGFloat = 0.25
+
+  /// Where a touch let go with `velocity` (points per second) would have
+  /// come to rest: what a quick flick is judged by (`step`'s `predicted`).
+  public static func predictedEnd(translation: CGSize, velocity: CGSize) -> CGSize {
+    CGSize(width: translation.width + velocity.width * carry, height: translation.height + velocity.height * carry)
+  }
 
   /// Whether a touch is a sideways swipe (true) or a scroll (false); nil
   /// while it's too short and slanted to say. It used to be decided on the
