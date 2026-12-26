@@ -59,7 +59,7 @@ export default function LoadingScreen() {
           className="mb-2 h-20 w-20 rounded-[22%] shadow-lg motion-safe:animate-breathe"
         />
       ) : (
-        <RotalySpinner look="brand" className="mb-2 h-16 w-16" accent={remembered?.brandColor} />
+        <RotalySpinner look="brand" className="mb-2 h-20 w-20" accent={remembered?.brandColor} />
       )}
       {name && (
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">

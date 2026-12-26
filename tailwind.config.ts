@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+// One turn of the full-screen wheel: past the corner, then back onto it.
+const WHEEL_CLICK = "cubic-bezier(0.5, 0, 0.2, 1.28)";
+
 const config: Config = {
   // "class" strategy: dark mode is toggled by adding/removing the `dark`
   // class on <html>. See the theme script in app/layout.tsx and the
@@ -72,6 +75,16 @@ const config: Config = {
           "68.75%, 75%": { transform: "rotate(270deg)", animationTimingFunction: "ease-in-out" },
           "93.75%, 100%": { transform: "rotate(360deg)" },
         },
+        // The full-screen wheel: the same four steps, each running about four
+        // degrees past its corner and clicking back. It is drawn oversized
+        // (.wheel-sharp in app/globals.css), so every step also scales it down.
+        "wheel-click": {
+          "0%": { transform: "rotate(0deg) scale(calc(1 / var(--wheel-oversize)))", animationTimingFunction: WHEEL_CLICK },
+          "18%, 25%": { transform: "rotate(90deg) scale(calc(1 / var(--wheel-oversize)))", animationTimingFunction: WHEEL_CLICK },
+          "43%, 50%": { transform: "rotate(180deg) scale(calc(1 / var(--wheel-oversize)))", animationTimingFunction: WHEEL_CLICK },
+          "68%, 75%": { transform: "rotate(270deg) scale(calc(1 / var(--wheel-oversize)))", animationTimingFunction: WHEEL_CLICK },
+          "93%, 100%": { transform: "rotate(360deg) scale(calc(1 / var(--wheel-oversize)))" },
+        },
         // Draws a checkmark by animating the SVG stroke into view (the path
         // sets `stroke-dasharray/-dashoffset: 24` so it starts hidden).
         "check-draw": {
@@ -101,6 +114,7 @@ const config: Config = {
         jump: "jump 1.2s ease-in-out infinite",
         breathe: "breathe 2.4s ease-in-out infinite",
         wheel: "wheel 2.4s infinite",
+        "wheel-click": "wheel-click 2.8s infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
         "fade-in": "fade-in 0.14s ease-out",
         "toast-in": "toast-in 0.2s ease-out",
