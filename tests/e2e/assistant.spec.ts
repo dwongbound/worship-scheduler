@@ -120,6 +120,32 @@ test.describe("the panel", () => {
     await expect(chat(page).locator("img")).toHaveCount(0);
   });
 
+  test("lies over the page: nothing moves for it, and it can be dragged", async ({ page }) => {
+    await login(page, "admin");
+    const set = await setCalled(page, "Sunday Morning");
+    await fakeAssistant(page, []);
+    await gotoReady(page, `/calendar?set=${set.id}`);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Sunday Morning" })).toBeVisible();
+    const before = await dialog.boundingBox();
+    await launcher(page).click();
+    await expect(box(page)).toBeFocused();
+    // Long enough for anything that would slide to have slid.
+    await page.waitForTimeout(400);
+    expect(await dialog.boundingBox()).toEqual(before);
+
+    const was = (await chat(page).boundingBox())!;
+    await page.mouse.move(was.x + 100, was.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(was.x - 200, was.y - 5000, { steps: 4 });
+    await page.mouse.up();
+    // Follows the pointer, and stops short of the window's edge.
+    await expect
+      .poll(async () => (await chat(page).boundingBox())!)
+      .toMatchObject({ x: was.x - 300, y: 8 });
+    expect(await dialog.boundingBox()).toEqual(before);
+  });
+
   test("Stop keeps what was said, and Retry asks again", async ({ page }) => {
     await login(page, "admin");
     await openChat(page, "/calendar", [

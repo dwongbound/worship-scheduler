@@ -8,10 +8,13 @@ import type { AppPage } from "@/lib/assistant/protocol";
 import { planDesk } from "@/lib/assistant/screen";
 import Message from "./Message";
 import type { Chat } from "./useChat";
+import { useDrag } from "./useDrag";
 import { useStickToBottom } from "./useStickToBottom";
 
 interface PanelProps {
   chat: Chat;
+  /** The corner it sits in. */
+  side: string;
   input: RefObject<HTMLTextAreaElement | null>;
   page: AppPage | null;
   isAdmin: boolean;
@@ -22,10 +25,11 @@ interface PanelProps {
 /** What is typed but not sent, kept while the panel is closed. */
 let draftKept = "";
 
-export default function Panel({ chat, input, page, isAdmin, onClose, className }: PanelProps) {
+export default function Panel({ chat, side, input, page, isAdmin, onClose, className }: PanelProps) {
   const { messages, answering, applying } = chat;
   const [draft, setDraft] = useState(draftKept);
   const panel = useRef<HTMLElement>(null);
+  const drag = useDrag(panel, side);
   const { box, content, atBottom, jump } = useStickToBottom();
   const busy = answering || applying;
 
@@ -68,9 +72,13 @@ export default function Panel({ chat, input, page, isAdmin, onClose, className }
       ref={panel}
       aria-label="Assistant"
       onKeyDown={onKeyDown}
+      style={drag.style}
       className={`assistant-panel ${messages.length > 0 ? "assistant-talking" : ""} fixed flex w-96 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl motion-safe:animate-toast-in dark:border-gray-700 dark:bg-gray-800 ${className}`}
     >
-      <header className="flex items-center gap-2 border-b border-gray-200 py-1.5 pl-4 pr-2 dark:border-gray-700">
+      <header
+        {...drag.handle}
+        className="flex cursor-grab touch-none select-none active:cursor-grabbing items-center gap-2 border-b border-gray-200 py-1.5 pl-4 pr-2 dark:border-gray-700"
+      >
         <AiIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
         <h2 className="mr-auto font-semibold">Assistant</h2>
         {messages.length > 0 && (

@@ -99,6 +99,7 @@ export default function AssistantDock({ userId }: { userId: string }) {
       {open ? (
         <Panel
           chat={chat}
+          side={side}
           input={input}
           page={page}
           isAdmin={isAdminAny}
