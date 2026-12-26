@@ -24,6 +24,7 @@
 // There's no activity log here: a set's history is part of the org-wide Team
 // Activity view (components/TeamActivityModal.tsx, on the admin Team tab),
 // which is filterable and covers every set rather than one.
+import { LockIcon, WarnIcon } from "@/components/common/Glyphs";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   DndContext,
@@ -1437,7 +1438,7 @@ export default function SetDetailModal({
                 aria-label="Private"
                 className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs leading-none text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
               >
-                🔒
+                <LockIcon className="h-3 w-3" />
               </span>
             )}
           </span>
@@ -1456,7 +1457,7 @@ export default function SetDetailModal({
           {isAdmin && (
             <Button
               size="sm"
-              variant="danger"
+              variant="dangerOutline"
               onClick={() => setConfirmingDelete(true)}
               disabled={busy}
             >
@@ -1739,8 +1740,9 @@ export default function SetDetailModal({
       {/* Amber warning while a required-MD set still has no musical director;
           nothing once an MD is on the team (the * MD marker says enough). */}
       {missingMD && (
-        <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-          ⚠ This set requires an MD but none is assigned yet.
+        <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+          <WarnIcon className="mr-1.5 h-4 w-4 align-[-3px]" />
+          This set needs an MD.
         </p>
       )}
 
@@ -1767,7 +1769,7 @@ export default function SetDetailModal({
               <span className="font-medium">
                 {labelFor(role)}
                 {capacity > 1 && (
-                  <span className="ml-1 text-xs text-gray-500">
+                  <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
                     ({filled.length}/{capacity})
                   </span>
                 )}
@@ -1779,7 +1781,7 @@ export default function SetDetailModal({
                 )}
                 {isHole && heldByRule.has(role) && (
                   <>
-                    <span className="ml-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    <span className="ml-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
                       ! held by a rule
                     </span>
                     {/* WHICH rule, in its own words — the mark is only
@@ -1800,7 +1802,7 @@ export default function SetDetailModal({
                     // reassigns (which resets the slot to PENDING). The "✕"
                     // deletes this whole slot — confirmed first, since the
                     // person goes with it.
-                    <li key={a.id} className="flex items-center gap-2">
+                    <li key={a.id} className={FILLED_ROW}>
                       <SlotDeleteButton
                         label={`Remove ${labelFor(role)} slot (${a.user.name})`}
                         disabled={busy}
@@ -1808,6 +1810,7 @@ export default function SetDetailModal({
                       />
                       <PlayerSelect
                         countWindow={serveMonth}
+                        widthClass={FILLED_SELECT_WIDTH}
                         selected={{
                           id: a.user.id,
                           name: a.user.name,
@@ -1836,7 +1839,7 @@ export default function SetDetailModal({
                       <div className={`flex ${PLAYER_SELECT_WIDTH} items-center gap-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800`}>
                         <span className="truncate">{a.user.name}</span>
                         {a.user.id === mdUserId && (
-                          <span className="shrink-0 font-medium text-indigo-600 dark:text-indigo-400">
+                          <span className="shrink-0 font-medium text-indigo-700 dark:text-indigo-400">
                             * (MD)
                           </span>
                         )}
@@ -1961,7 +1964,7 @@ export default function SetDetailModal({
                   <li key={spec.role}>
                     <span className="font-medium">
                       {roleLabel(spec.role, guestCatalog)}
-                      <span className="ml-1 text-xs text-gray-500">
+                      <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
                         {unbounded
                           ? `(${filled.length} · as many as available)`
                           : spec.count > 1
@@ -1982,7 +1985,7 @@ export default function SetDetailModal({
                     <ul className="mt-1 space-y-1 pl-4">
                       {filled.map((a) =>
                         canEditTeam ? (
-                          <li key={a.id} className="flex items-center gap-2">
+                          <li key={a.id} className={FILLED_ROW}>
                             <SlotDeleteButton
                               label={`Remove ${a.user.name} from ${guest.team.name}`}
                               disabled={busy}
@@ -1990,6 +1993,7 @@ export default function SetDetailModal({
                             />
                             <PlayerSelect
                               countWindow={serveMonth}
+                              widthClass={FILLED_SELECT_WIDTH}
                               selected={{
                                 id: a.user.id,
                                 name: a.user.name,
@@ -2171,13 +2175,13 @@ export default function SetDetailModal({
               <li key={s.id}>
                 {s.title}
                 {s.key && (
-                  <span className="ml-1 text-gray-400">({s.key})</span>
+                  <span className="ml-1 text-gray-500 dark:text-gray-400">({s.key})</span>
                 )}
               </li>
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-gray-400">No songs yet.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">No songs yet.</p>
         )}
 
         {/* Spotify: the collaborative playlist is created automatically when the
@@ -2254,7 +2258,7 @@ export default function SetDetailModal({
             {set.notes}
           </p>
         ) : (
-          <p className="text-sm text-gray-400">No notes.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">No notes.</p>
         )}
 
         {/* What's been written, newest first — the box above only ever sends,
@@ -2268,9 +2272,9 @@ export default function SetDetailModal({
               list and back moved everything under it and yanked the modal's
               scroll position out from under the reader. */}
           {historyLoading && notesHistory.length === 0 ? (
-            <p className="text-sm text-gray-400">Loading…</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
           ) : notesHistory.length === 0 ? (
-            <p className="text-sm text-gray-400">No notes yet.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">No notes yet.</p>
           ) : (
             <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
               {notesHistory.map((event) => (
@@ -2282,7 +2286,7 @@ export default function SetDetailModal({
                   {/* Who and when, then the note itself — the message reads
                       plainly, without the log's "added a note:" wrapper or the
                       quotes around it (see lib/setNotes.ts). */}
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
                     {event.actor?.name ?? "Someone"} —{" "}
                     {shortDateTimeLabel(event.createdAt)}
                   </p>
@@ -2395,7 +2399,7 @@ export default function SetDetailModal({
                     : d
                 )
               }
-              className="mt-4 text-sm font-medium text-indigo-600 hover:underline disabled:opacity-60 dark:text-indigo-400"
+              className="mt-4 text-sm font-medium text-indigo-700 hover:underline disabled:opacity-60 dark:text-indigo-400"
             >
               Reset to the default team shape
             </button>
@@ -2527,7 +2531,7 @@ function MenuToggle({
     >
       <span
         aria-hidden
-        className="w-4 text-center text-indigo-600 dark:text-indigo-400"
+        className="w-4 text-center text-indigo-700 dark:text-indigo-400"
       >
         {on ? "✓" : ""}
       </span>
@@ -2589,7 +2593,7 @@ function GroupChatLeadMenu({
       >
         <span aria-hidden className="w-4" />
         <span className="flex-1">{rowLabel}</span>
-        <span aria-hidden className="text-gray-400">
+        <span aria-hidden className="text-gray-500 dark:text-gray-400">
           ›
         </span>
       </button>
@@ -2618,7 +2622,7 @@ function GroupChatLeadMenu({
               >
                 <span
                   aria-hidden
-                  className="w-3 text-center text-indigo-600 dark:text-indigo-400"
+                  className="w-3 text-center text-indigo-700 dark:text-indigo-400"
                 >
                   {option.days === value ? "✓" : ""}
                 </span>
@@ -2631,6 +2635,13 @@ function GroupChatLeadMenu({
     </div>
   );
 }
+
+// A seat with someone in it, for an admin: ✕, person, status. On a phone the
+// status drops under the person when the two don't fit side by side, and lines
+// up with them (the row's padding is the ✕ column, which the ✕ hangs back into).
+const FILLED_ROW =
+  "flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1 max-sm:pl-7 max-sm:[&>button:first-child]:-ml-7";
+const FILLED_SELECT_WIDTH = "max-sm:max-w-56 max-sm:flex-auto sm:w-64";
 
 // The small "✕" to the left of each slot row (admin only): deletes that one
 // slot of the role from this set.
@@ -2650,7 +2661,7 @@ function SlotDeleteButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="rounded p-0.5 text-xs leading-none text-gray-400
+      className="touch-area rounded p-0.5 text-xs leading-none max-sm:p-1.5 text-gray-500 dark:text-gray-400
         hover:bg-red-50 hover:text-red-600 disabled:opacity-50
         dark:hover:bg-red-900/30 dark:hover:text-red-400"
     >
@@ -2700,7 +2711,7 @@ function SortableSongRow({
         {...attributes}
         {...listeners}
         aria-label="Drag to reorder"
-        className="flex shrink-0 cursor-grab touch-none items-center gap-1 text-gray-400 focus:outline-none active:cursor-grabbing"
+        className="flex shrink-0 cursor-grab touch-none items-center gap-1 text-gray-500 dark:text-gray-400 focus:outline-none active:cursor-grabbing"
       >
         <GripIcon />
         <span className="w-4 text-right text-sm font-medium tabular-nums text-gray-500 dark:text-gray-400">
@@ -2734,7 +2745,7 @@ function SortableSongRow({
         type="button"
         onClick={onRemove}
         aria-label="Remove song"
-        className="px-1 text-gray-400 hover:text-red-600"
+        className="touch-area px-1 max-sm:py-1.5 text-gray-500 dark:text-gray-400 hover:text-red-600"
       >
         ✕
       </button>

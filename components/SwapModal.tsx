@@ -6,6 +6,7 @@
 // other's set in another role — then a "Request swap" that proposes the trade.
 // None of the warnings blocks the trade; they exist so you don't propose one
 // blind.
+import { WarnIcon } from "@/components/common/Glyphs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { roleLabel } from "@/lib/teamRoles";
 import Modal from "./common/Modal";
@@ -205,13 +206,15 @@ export default function SwapModal({
                   </span>
                 )}
                 {!c.youAvailable && (
-                  <span className="text-amber-600 dark:text-amber-400">
-                    ⚠ You&apos;re unavailable that day
+                  <span className="text-amber-700 dark:text-amber-400">
+                    <WarnIcon className="mr-1 align-[-2px]" />
+                    You&apos;re unavailable that day
                   </span>
                 )}
                 {!c.theyAvailable && (
-                  <span className="text-amber-600 dark:text-amber-400">
-                    ⚠ They&apos;re unavailable your date
+                  <span className="text-amber-700 dark:text-amber-400">
+                    <WarnIcon className="mr-1 align-[-2px]" />
+                    They&apos;re unavailable your date
                   </span>
                 )}
                 {c.theyAlsoOnYourSet.length > 0 && (
@@ -219,7 +222,8 @@ export default function SwapModal({
                     className="text-red-600 dark:text-red-400"
                     title="They'd end up playing two roles on your set."
                   >
-                    ⚠ They&apos;re unavailable — already playing your set (
+                    <WarnIcon className="mr-1 align-[-2px]" />
+                    They&apos;re unavailable — already playing your set (
                     {c.theyAlsoOnYourSet.map((r) => roleLabel(r)).join(", ")})
                   </span>
                 )}
@@ -228,7 +232,8 @@ export default function SwapModal({
                     className="text-red-600 dark:text-red-400"
                     title="You'd end up playing two roles on their set."
                   >
-                    ⚠ You&apos;re already playing their set (
+                    <WarnIcon className="mr-1 align-[-2px]" />
+                    You&apos;re already playing their set (
                     {c.youAlsoOnTheirSet.map((r) => roleLabel(r)).join(", ")})
                   </span>
                 )}
@@ -239,7 +244,7 @@ export default function SwapModal({
 
         {loading && (
           <div className="flex justify-center py-3">
-            <LoadingDots className="text-indigo-600 dark:text-indigo-400" />
+            <LoadingDots className="text-indigo-700 dark:text-indigo-400" />
           </div>
         )}
       </div>

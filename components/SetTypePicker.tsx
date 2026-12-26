@@ -65,7 +65,7 @@ export default function SetTypePicker({
   };
 
   return (
-    <fieldset className="border-t border-gray-200 pt-4 dark:border-gray-700">
+    <fieldset className="min-w-0 border-t border-gray-200 pt-4 dark:border-gray-700">
       <div className="mb-2 flex items-center justify-between gap-3">
         <legend className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           {legend}
@@ -77,14 +77,14 @@ export default function SetTypePicker({
             onClick={() =>
               onPickedChange(allPicked ? [] : options.map((o) => o.id))
             }
-            className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {allPicked ? "Clear all" : "Select all"}
           </button>
         )}
       </div>
       {options.length === 0 ? (
-        <p className="text-sm text-gray-500">{emptyText}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{emptyText}</p>
       ) : (
         <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
           {options.map((o) => {
@@ -99,7 +99,7 @@ export default function SetTypePicker({
                 <span className="min-w-0 flex-1">
                   <Checkbox
                     label={
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-x-2 gap-y-1 max-sm:flex-wrap">
                         <span className="truncate">{o.label}</span>
                         {o.meta && (
                           <span className="shrink-0 text-gray-500 dark:text-gray-400">
