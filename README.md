@@ -358,7 +358,8 @@ schedule works on the rules alone.
 4. Nothing is saved until the admin applies the preview. If the AI fails, the
    rules' draft stays and a message says why.
 
-**The assistant.** A chat that anyone signed in can open. It can do three kinds of
+**The assistant.** A chat that anyone signed in can open: on a computer, the
+sparkle in the corner or Ctrl+/ (⌘/ on a Mac). It can do three kinds of
 thing, and the line between them is the point:
 
 - **Look things up:** sets, people, who's free, their own schedule and

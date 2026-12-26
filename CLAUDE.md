@@ -540,6 +540,18 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   goes back exactly as it came (Claude's thinking is tied to it). ✅tested
   `tests/fake-ai.mjs` plays an AI service from a script typed into the chat, so
   the true route runs with no key; how is at the top of the file.
+- `components/assistant/` — the chat's browser half, `lg` and up. `AssistantGate`
+  (mounted once in app/layout) loads the rest only when an AI is set up; the
+  conversation is kept in sessionStorage per person + org and cleared on sign out.
+  **A page joins in with one hook** from `screens/`: what it shows (`about`), the
+  moves it makes (`handlers`), what would be lost (`unsaved`), `refresh`. Things it
+  can point at carry `data-set-id`/`data-user-id`. `lib/assistant/screen.ts
+  runMove` goes to the right page, waits for it and asks before unsaved edits are
+  lost; registering is a ref, so streaming never re-renders a page. `apply.ts` sends
+  each change through the routes the buttons use, `undo.ts` offers only true
+  inverses, plan changes are staged on the review. `stream.ts`/`chat.ts`/
+  `format.ts`/`find.ts` are the pure rest. ✅tested; e2e over a scripted stream
+  (`tests/e2e/fakeAssistant.ts`)
 - `ruleNames.ts` — `RuleOptions`, `ruleNamesFrom`: a rule's ids as words.
 - `schedulingRules.ts` — the Rules vocabulary: five person-shaped kinds
   (ONLY_IF_NEEDED, PREFER, SAME_PLAYER weekly-by-set-type or two specific sets,
