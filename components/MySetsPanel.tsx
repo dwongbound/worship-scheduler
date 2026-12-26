@@ -90,7 +90,7 @@ export default function MySetsPanel({
   // Compact controls, shared by both layouts (labels are sr-only): a scope
   // filter (all upcoming vs. just mine) and a sort order.
   const controls = (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div className="w-32">
         <Select
           label="Show sets"

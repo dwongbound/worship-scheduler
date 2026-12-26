@@ -1742,7 +1742,7 @@ export default function SetDetailModal({
       {missingMD && (
         <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           <WarnIcon className="mr-1.5 h-4 w-4 align-[-3px]" />
-          This set needs an MD.
+          This set requires an MD but none is assigned yet.
         </p>
       )}
 

@@ -56,11 +56,11 @@ export default function Checkbox({
         rowTarget && !props.disabled ? "cursor-pointer select-none" : ""
       }`}
     >
-      <Box className="touch-area flex shrink-0">
+      <Box className="touch-area isolate flex shrink-0">
         <input
           type="checkbox"
           aria-labelledby={labelId}
-          className={`h-4 w-4 shrink-0 rounded border-gray-300 focus:ring-indigo-500
+          className={`relative z-10 h-4 w-4 shrink-0 rounded border-gray-300 focus:ring-indigo-500
             dark:border-gray-600 dark:bg-gray-800
             ${props.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
               dim

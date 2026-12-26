@@ -287,11 +287,7 @@ export default function Modal({
         tabIndex={-1}
         onKeyDown={(e) => keepTabInside(e, panelRef.current)}
         className={`relative flex w-full flex-col overflow-hidden rounded-2xl
-          bg-white shadow-2xl outline-none dark:bg-gray-800 ${
-            // A small dialog settles into place; the near-full-screen workspace
-            // only fades, since moving that much at once reads as a lurch.
-            size === "full" ? "motion-safe:animate-fade-in" : "motion-safe:animate-dialog-in"
-          } ${SIZE_CLASSES[size]}`}
+          bg-white shadow-2xl outline-none motion-safe:animate-fade-in dark:bg-gray-800 ${SIZE_CLASSES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
           {/* Title with the optional subtitle inline (wraps under it when the
