@@ -20,7 +20,7 @@ vi.mock("@anthropic-ai/sdk", async (original) => {
 import Anthropic from "@anthropic-ai/sdk";
 import { aiConfigured, aiDailyLimit, askAi } from "@/lib/aiClient";
 
-const ask = () => askAi({ orgId: "o1", kind: "schedule", system: "s", prompt: "p", schema: {} });
+const ask = () => askAi({ orgId: "o1", system: "s", prompt: "p", schema: {} });
 const reply = (over: object = {}) =>
   stream.mockReturnValue({
     finalMessage: async () => ({
