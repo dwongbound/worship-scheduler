@@ -105,10 +105,10 @@ import {
 import { buildPlayerOptions } from "@/lib/playerOptions";
 import { schedulableRolesByTeam } from "@/lib/roster";
 import {
+  availabilityRules,
   buildSchedule,
   teamKey,
   type ScheduleOptions,
-  type UnavailabilityRule,
 } from "@/lib/scheduler";
 import { type RuleNames, type SchedulingRule } from "@/lib/schedulingRules";
 import {
@@ -570,21 +570,7 @@ export default function StagedScheduleModal({
 
   // Every user's unavailability flattened into scheduler rules once, so both the
   // dropdowns and the conflict markers can tell who can't serve at a set's time.
-  const rules = useMemo<UnavailabilityRule[]>(
-    () =>
-      users.flatMap((u) =>
-        u.unavailability.map((r) => ({
-          userId: u.id,
-          type: r.type,
-          dayOfWeek: r.dayOfWeek,
-          startMinute: r.startMinute,
-          endMinute: r.endMinute,
-          startDate: r.startDate ? new Date(r.startDate) : null,
-          endDate: r.endDate ? new Date(r.endDate) : null,
-        }))
-      ),
-    [users]
-  );
+  const rules = useMemo(() => availabilityRules(users), [users]);
 
   // teamId → that team's role catalog, so each staged set is measured against
   // the roles its own team actually has.

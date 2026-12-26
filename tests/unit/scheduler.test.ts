@@ -1,6 +1,7 @@
 // Unit tests for the auto-scheduling algorithm (lib/scheduler.ts).
 import { describe, expect, it } from "vitest";
 import {
+  availabilityRules,
   availableGuestMembers,
   buildSchedule,
   isUserAvailable,
@@ -194,6 +195,24 @@ describe("isUserAvailable", () => {
       startsAt: new Date(2026, 0, 13, 19, 0),
     };
     expect(isUserAvailable("u1", nextTuesday, rules)).toBe(false);
+  });
+
+  it("keeps the freed days of the blocks the browser is sent", () => {
+    const weekly = {
+      id: "b1",
+      type: "RECURRING" as const,
+      dayOfWeek: 2,
+      startMinute: 1080,
+      endMinute: 1200,
+      startDate: null,
+      endDate: null,
+      requestId: null,
+      note: null,
+    };
+    const rules = (exceptDates: string[]) =>
+      availabilityRules([{ id: "u1", unavailability: [{ ...weekly, exceptDates }] }]);
+    expect(isUserAvailable("u1", tuesdaySet, rules([]))).toBe(false);
+    expect(isUserAvailable("u1", tuesdaySet, rules(["2026-01-06"]))).toBe(true);
   });
 
   it("ignores a recurring rule that hasn't started repeating yet", () => {

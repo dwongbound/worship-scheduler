@@ -87,12 +87,12 @@ import {
   type MDAssignment,
 } from "@/lib/md";
 import {
+  availabilityRules,
   availableGuestMembers,
   buildSchedule,
   isUserAvailable,
   type ExistingAssignment,
   type FixedSet,
-  type UnavailabilityRule,
 } from "@/lib/scheduler";
 import {
   ruleSentence,
@@ -420,21 +420,7 @@ export default function SetDetailModal({
   // Flatten every user's unavailability into scheduler rules once, so the
   // dropdowns can flag who can't serve at this set's time. (Hook stays above
   // the early return so hook order is stable.)
-  const rules = useMemo<UnavailabilityRule[]>(
-    () =>
-      users.flatMap((u) =>
-        u.unavailability.map((r) => ({
-          userId: u.id,
-          type: r.type,
-          dayOfWeek: r.dayOfWeek,
-          startMinute: r.startMinute,
-          endMinute: r.endMinute,
-          startDate: r.startDate ? new Date(r.startDate) : null,
-          endDate: r.endDate ? new Date(r.endDate) : null,
-        }))
-      ),
-    [users]
-  );
+  const rules = useMemo(() => availabilityRules(users), [users]);
 
   // ── The ×n load count ──────────────────────────────────────────────────
   // How busy each person already is, which orders the assignment dropdowns
