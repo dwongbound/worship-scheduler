@@ -1287,6 +1287,8 @@ check("tour: never says \"set\", one short sentence each",
           && step.sentence.count <= 52 && !step.sentence.contains(".")
       })
 
+checkSameAnswers()
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 
