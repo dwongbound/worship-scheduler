@@ -15,6 +15,7 @@ import OrgSwitcher from "./OrgSwitcher";
 import GuidedTour from "./GuidedTour";
 import { useBeginNavigation } from "./LoadingProvider";
 import { useOrgs } from "./OrgProvider";
+import { hasKeptPage } from "@/lib/pageCache";
 import { isChromelessPath } from "@/lib/publicPaths";
 import { setNavDirection } from "@/lib/navDirection";
 import { useSwipe } from "./SwipeProvider";
@@ -384,10 +385,11 @@ export default function Navbar() {
 
   const handleTabClick = (href: string) => {
     // Show the shared loader and highlight the clicked tab the instant it's
-    // clicked, before the next page mounts.
+    // clicked, before the next page mounts. A tab that still has what it last
+    // showed draws straight away, so a loader would only flash over it.
     if (pathname !== href) {
       setPendingHref(href);
-      beginNavigation();
+      if (!hasKeptPage(href)) beginNavigation();
     }
   };
 

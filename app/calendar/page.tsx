@@ -42,6 +42,7 @@ import {
   SETS_WINDOW_MAX_DAYS,
 } from "@/lib/constants";
 import { toYmd } from "@/lib/dates";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { SET_PARAM } from "@/lib/setLink";
 import { replaceUrl } from "@/lib/urlParam";
 import { setStatus, type SetStatus } from "@/lib/setStatus";
@@ -70,7 +71,6 @@ import type {
   StagedSet,
 } from "@/lib/types";
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 // The review workspace is the biggest thing this page can open and most visits
 // never do, so its code waits until Preview Mode is opened or linked to
 // (`workspaceNeeded`).
@@ -78,6 +78,7 @@ const StagedScheduleModal = dynamic(
   () => import("@/components/StagedScheduleModal")
 );
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // Sidebar resize bounds. Dragging the divider so the panel would be narrower
 // than MIN_PANEL_WIDTH closes it (drag all the way right to dismiss).
@@ -113,10 +114,27 @@ function CalendarView() {
   const { data: session } = useSession();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [sets, setSets] = useState<ApiSet[] | null>(null);
+  // Org context: the navbar switcher's view filter ("all" or one org), and
+  // which orgs I administer (gates the admin affordances per set).
+  const { orgs, viewOrgId, setViewOrg, adminOrgId, isAdminOf, isAdminAny } =
+    useOrgs();
+  const isAdmin = isAdminAny;
+
+  // Coming back to this tab starts from what it last showed, while the sets are
+  // asked for again. Not when a link names a set or a draft: whether that one
+  // exists has to be judged on the real answer.
+  const cacheKey = pageKey("/calendar", session?.user?.id, viewOrgId);
+  const [lastShown] = useState(() =>
+    searchParams.has(SET_PARAM) || searchParams.has(DRAFT_PARAM)
+      ? undefined
+      : keptPage<{ sets: ApiSet[]; swaps: ApiSwapRequest[] }>(cacheKey)
+  );
+  const [sets, setSets] = useState<ApiSet[] | null>(lastShown?.sets ?? null);
   // Cover requests the current user could take (already instrument-filtered by
   // /api/swaps). Powers the "you can cover this" hover popover on the calendar.
-  const [takeableSwaps, setTakeableSwaps] = useState<ApiSwapRequest[]>([]);
+  const [takeableSwaps, setTakeableSwaps] = useState<ApiSwapRequest[]>(
+    lastShown?.swaps ?? []
+  );
   // The open set is derived from the URL's ?set=<id>, not its own state — that
   // way the URL and the modal can never drift apart.
   const selectedSetId = searchParams.get(SET_PARAM);
@@ -190,6 +208,10 @@ function CalendarView() {
   // real answer ("no saved plans"), so it can't double as "not asked" — and a
   // ?draft= link has to know the difference before it says a slug is dead.
   const [draftsLoaded, setDraftsLoaded] = useState(false);
+  // Step 1 is open, or a link or a draft is heading straight for step 2.
+  const workspaceNeeded = useOnceTrue(
+    previewOpen || draftsOpen || !!linkedDraftSlug || !!previewPlan
+  );
   // Sidebar width; defaults to ~30% of the screen once mounted.
   const [panelWidth, setPanelWidth] = useState(420);
   // Per-org admin user lists (assignment dropdowns are scoped to the open
@@ -208,10 +230,6 @@ function CalendarView() {
   // The opening window is deliberately lopsided. Forward, it's three months —
   // enough for the tab you just opened plus the planning anyone actually does,
   // and it grows if you scroll past it. Backward, it's exactly what the grid
-  // Step 1 is open, or a link or a draft is heading straight for step 2.
-  const workspaceNeeded = useOnceTrue(
-    previewOpen || draftsOpen || !!linkedDraftSlug || !!previewPlan
-  );
   // asks for as it opens (handleViewMonthChange), so that opening the page is
   // one request for sets and not a second one for the days just before it.
   const [setsWindow, setSetsWindow] = useState(() => {
@@ -224,12 +242,6 @@ function CalendarView() {
 
   const [filter, setFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<SetStatus | "all">("all");
-
-  // Org context: the navbar switcher's view filter ("all" or one org), and
-  // which orgs I administer (gates the admin affordances per set).
-  const { orgs, viewOrgId, setViewOrg, adminOrgId, isAdminOf, isAdminAny } =
-    useOrgs();
-  const isAdmin = isAdminAny;
 
   // Switching the org view recreates refetchSets and re-runs its effect, so two
   // fetches can be in flight at once. Tag each with an id and let only the
@@ -277,9 +289,10 @@ function CalendarView() {
     ]);
     if (reqId !== setsReqId.current) return; // superseded by a newer refetch
     loadedRef.current = { scope: viewOrgId, start, end };
-    setSets(fresh);
-    setTakeableSwaps(swaps);
-  }, [orgs, viewOrgId, setsWindow, fetchRange]);
+    keepPage(cacheKey, { sets: fresh, swaps });
+    setSets((shown) => unlessSame(shown, fresh));
+    setTakeableSwaps((shown) => unlessSame(shown, swaps));
+  }, [orgs, viewOrgId, setsWindow, fetchRange, cacheKey]);
 
   // The org Preview Mode works in. Recurring sets and role catalogs are per
   // org, so the preview is always ONE org's: the one being viewed when that's
