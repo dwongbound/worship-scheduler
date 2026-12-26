@@ -39,14 +39,13 @@ private struct SheetChrome: ViewModifier {
       }
       .safeAreaInset(edge: .bottom) {
         if let action {
-          Button(action: perform) {
-            Group {
-              if busy { ProgressView() } else { Text(action) }
-            }
-            .frame(maxWidth: .infinity, minHeight: 34)
+          // While it's saving it keeps its colour under the spinner; grey is
+          // only for "you can't do this yet".
+          Button { if !busy { perform() } } label: {
+            if busy { ProgressView().tint(.white).accessibilityLabel("Saving") } else { Text(action) }
           }
-          .buttonStyle(.borderedProminent)
-          .disabled(busy || actionDisabled)
+          .buttonStyle(ActionButtonStyle(kind: .primary))
+          .disabled(actionDisabled && !busy)
           .padding(.horizontal, 16)
           .padding(.top, 10)
           .padding(.bottom, 8)

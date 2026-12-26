@@ -140,18 +140,29 @@ struct AvailabilityView: View {
             taps += 1
             openDay = OpenDay(ymd: SetCalendar.ymd(day, calendar: calendar), date: day)
           }
+          // Drawn on the GPU (2026-12-25), like Calendar's month: changing
+          // week fades seven old columns out and seven new ones in, and the
+          // default renderer re-rasterised their text and blocks on the main
+          // thread every frame of that fade.
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 12))
           // Seven day columns and an hour ruler in a phone's width: past
           // the default size every label truncated to "…".
           .dynamicTypeSize(...DynamicTypeSize.large)
         } else {
+          let today = self.today
+          let clock = Availability.phoneUses24Hour
           VStack(spacing: 10) {
             MonthGrid(month: $month, calendar: calendar,
                       accessory: AnyView(AvailabilityModeSwitch(mode: $mode)), spacing: 5) { date in
-              dayCell(date)
+              dayCell(date, today: today, twentyFourHour: clock)
             }
             AvailabilityLegend()
           }
+          // Drawn on the GPU (2026-12-25), like Calendar's month: a month
+          // change crossfades all 42 numbers and tiles, which otherwise
+          // re-rasterises the grid's text on the main thread every frame.
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
@@ -187,7 +198,7 @@ struct AvailabilityView: View {
   }
 
   /// The bar pinned above the tab bar: the request on screen as a menu
-  /// (grouped by org when there are several), where it stands under it, and
+  /// (grouped by org when there are several), where it stands beside it, and
   /// Submit or Edit at the right. Nothing when no request is open.
   @ViewBuilder private var requestBar: some View {
     let requests = Availability.activeRequests(data.requests)
@@ -235,7 +246,7 @@ struct AvailabilityView: View {
             Button { submitting = request } label: {
               Text("Submit").frame(minWidth: 56)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(FilledButtonStyle())
           }
         }
       }
@@ -258,38 +269,53 @@ struct AvailabilityView: View {
   }
 
   /// The bar's left half: the request's months with its org's icon, and
-  /// where it stands in small coloured text underneath.
+  /// where it stands beside them (Dylan 2026-12-24: "besides the selected
+  /// request not below"). Slim, or too narrow for the words, it's a dot.
   private func requestLabel(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 6) {
-        OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
-        // Short ("Jan – Feb 2027"): the request's own name is often long and
-        // was cut off here. The full name is in the picker's menu.
-        Text(Availability.shortRange(request, calendar: calendar))
-          .font(TW.subheadline.weight(.semibold))
-          .foregroundStyle(Color.primary)
-          .lineLimit(1)
-        if pickable {
-          Image(systemName: "chevron.up.chevron.down")
-            .font(TW.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
-        // Slim: one line, the status a dot (VoiceOver still reads it).
-        if model.tabBarCompact {
-          Circle().fill(done ? Color.green : Color.orange)
-            .frame(width: 7, height: 7)
-            .transition(.opacity)
+    Group {
+      if model.tabBarCompact {
+        requestLine(request, done: done, pickable: pickable, words: false)
+      } else {
+        ViewThatFits(in: .horizontal) {
+          requestLine(request, done: done, pickable: pickable, words: true)
+          requestLine(request, done: done, pickable: pickable, words: false)
         }
       }
-      if !model.tabBarCompact {
+    }
+    .layoutPriority(1)
+    .frame(minHeight: 44)
+    .contentShape(Rectangle())
+  }
+
+  /// That label's one line, its status in words or as a dot (VoiceOver reads
+  /// the words either way).
+  private func requestLine(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool, words: Bool) -> some View {
+    HStack(spacing: 6) {
+      OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
+      // Short ("Jan – Feb 2027"): the request's own name is often long and
+      // was cut off here. The full name is in the picker's menu.
+      Text(Availability.shortRange(request, calendar: calendar))
+        .font(TW.subheadline.weight(.semibold))
+        .foregroundStyle(Color.primary)
+        .lineLimit(1)
+      if pickable {
+        Image(systemName: "chevron.up.chevron.down")
+          .font(TW.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+      if words {
         Text(done ? "✓ Submitted" : "● Not submitted")
           .font(TW.caption.weight(.medium))
           .foregroundStyle(done ? Color.green : Color.orange)
+          .lineLimit(1)
+          .padding(.leading, 2)
+          .transition(.opacity)
+      } else {
+        Circle().fill(done ? Color.green : Color.orange)
+          .frame(width: 7, height: 7)
           .transition(.opacity)
       }
     }
-    .frame(minHeight: 44)
-    .contentShape(Rectangle())
   }
 
   private func statusMark(_ done: Bool) -> some View {
@@ -319,11 +345,14 @@ struct AvailabilityView: View {
 
   // MARK: Grid
 
-  private func dayCell(_ date: Date) -> some View {
+  /// `today` and the clock are the grid's, looked up once for all its days.
+  private func dayCell(_ date: Date, today: String, twentyFourHour: Bool) -> some View {
     let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let level = Availability.level(data.entries, on: ymd, calendar: calendar)
-    let heat = MonthHeat.of(data.entries, on: ymd, calendar: calendar)
-    let repeating = Availability.isRepeating(data.entries, on: ymd, calendar: calendar)
+    // The day's own blocks, found once; everything the cell shows is about these.
+    let blocks = Availability.blocks(on: ymd, in: data.entries, calendar: calendar)
+    let level = Availability.level(of: blocks)
+    let heat = MonthHeat.of(blocks)
+    let repeating = blocks.contains { $0.type == .recurring }
     let past = ymd < today
     return Button {
       // A swipe between tabs ending over the grid isn't a tap on a day.
@@ -339,7 +368,7 @@ struct AvailabilityView: View {
     .disabled(past)
     .contextMenu {
       if !past && !model.readOnly {
-        if level != .full || Availability.tapBlocks(data.entries, on: ymd, calendar: calendar) {
+        if level != .full || Availability.tapBlocks(over: blocks) {
           Button { setDay(ymd, blocked: true) } label: { Label("Block all day", systemImage: "nosign") }
         }
         if level != nil {
@@ -347,21 +376,25 @@ struct AvailabilityView: View {
         }
       }
     }
-    .accessibilityLabel(dayLabel(date, ymd: ymd, level: level, repeating: repeating))
+    .accessibilityLabel(dayLabel(date, blocks: blocks, level: level, repeating: repeating, twentyFourHour: twentyFourHour))
     .accessibilityHint(past ? "" : "Shows this day's details")
   }
 
   /// "Wednesday, December 23, busy 6 AM to 10 PM, weekly": the state in
   /// words, since the tile says it in colour.
-  private func dayLabel(_ date: Date, ymd: String, level: Availability.Level?, repeating: Bool) -> String {
+  private func dayLabel(
+    _ date: Date, blocks: [ApiUnavailability], level: Availability.Level?, repeating: Bool, twentyFourHour: Bool
+  ) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     let state: String
     switch level {
     case .full: state = "busy all day"
     case .partial:
-      let ranges = WeekView.busyRanges(WeekView.dayBlocks(data.entries, on: ymd, calendar: calendar))
-      state = "busy " + ranges.map { "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
+      let ranges = WeekView.busyRanges(WeekView.dayBlocks(blocks))
+      state = "busy " + ranges.map {
+        "\(Availability.timeLabel($0.start, twentyFourHour: twentyFourHour)) to \(Availability.timeLabel($0.end, twentyFourHour: twentyFourHour))"
+      }
         .joined(separator: ", ")
     case nil: state = "free"
     }
@@ -404,7 +437,7 @@ struct AvailabilityView: View {
           Button("Remove", role: .destructive) { delete(rule) }
             .tint(.red)
         }
-        .ownsSideSwipe()
+        .ownsSideSwipe(.trailing)
       }
     } header: {
       Text("Every week")
@@ -440,7 +473,7 @@ struct AvailabilityView: View {
             Button("Remove", role: .destructive) { delete(block) }
               .tint(.red)
           }
-          .ownsSideSwipe()
+          .ownsSideSwipe(.trailing)
         }
       }
     }
@@ -475,8 +508,10 @@ struct AvailabilityView: View {
       let fresh = try await model.api.availability()
       // A write still on its way would be undone by this answer.
       guard inFlight == 0 else { return }
-      withAnimation(.smooth(duration: 0.2)) { data = fresh }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      // An answer that matches what's on screen (a pull to refresh, usually)
+      // would only redraw the whole page for nothing (2026-12-25).
+      if fresh != data { withAnimation(.smooth(duration: 0.2)) { data = fresh } }
+      if phase != .loaded { withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded } }
     } catch {
       if let message = model.handle(error), phase != .loaded { phase = .failed(message) }
     }
@@ -831,7 +866,7 @@ struct DayDrawer: View {
                   } label: {
                     if saving { ProgressView() } else { Text("Add") }
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                   .controlSize(.small)
                   .disabled(saving || minutes(from) >= minutes(to))
                 }

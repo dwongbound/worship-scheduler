@@ -181,6 +181,7 @@ model Org {
   availabilityRequests AvailabilityRequest[]
   reminders            WeeklyReminder[]
   scheduleDrafts       ScheduleDraft[]
+  aiRuns               AiRun[]
   schedulingRules      SchedulingRule[]
 
   createdAt DateTime @default(now())
@@ -432,6 +433,7 @@ model User {
   accessKeys      AccessKey[]
   templateChats   SetTemplateChatMember[]
   pushDevices     PushDevice[]
+  aiRuns          AiRun[]
 
   // Which iPhone push notifications this person wants, by NotificationType
   // (lib/notificationPrefs.ts). Only the kinds they've switched are stored;
@@ -707,6 +709,9 @@ model Assignment {
   // A person can hold several roles on one set (e.g. worship leader + acoustic
   // guitar) but never the same role twice.
   @@unique([setId, userId, role])
+  // My seats, and the seats waiting on someone (open covers, approvals).
+  @@index([userId])
+  @@index([status])
   @@map("assignments")
 }
 
@@ -877,6 +882,8 @@ model Unavailability {
 
   createdAt DateTime @default(now())
 
+  @@index([userId])
+  @@index([requestId])
   @@map("unavailability")
 }
 
@@ -1072,6 +1079,31 @@ model ScheduleDraft {
   // partial unique index can't express it here) — see POST /api/admin/drafts.
   @@index([orgId, createdById, mode, isRecovery])
   @@map("schedule_drafts")
+}
+
+// One call to the AI (lib/aiClient.ts), kept for two reasons: a day's rows are
+// the org's daily cap, and the token counts are what it really cost. The row is
+// written BEFORE the call, so two clicks at once can't both slip under the cap.
+// No prompt, no answer, no names.
+model AiRun {
+  id           String   @id @default(cuid())
+  orgId        String
+  org          Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  // Who asked, for the assistant's per-person cap. Null for a schedule, for rows
+  // older than the column, and once the account is gone.
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // What it was for: "schedule" or "chat". Each has its own daily cap.
+  kind         String
+  model        String
+  // Null until the call finishes, and on one that failed.
+  inputTokens  Int?
+  outputTokens Int?
+  createdAt    DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_runs")
 }
 
 // One of an org's scheduling rules — its own instructions to the auto-fill,

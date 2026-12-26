@@ -166,11 +166,8 @@ export default function TeamRolesEditor({
         Roles ({draft.length})
       </p>
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-        What this team can be staffed with. The count is how many of each a new
-        set asks for — an individual set can still override its own shape. Drag a
-        role by its handle to reorder: this is the order rosters read in
-        everywhere, and the order auto-schedule fills them, so put hard-to-staff
-        roles near the top.
+        The number is how many a new set asks for. Drag to reorder: Auto
+        schedule fills from the top, so put hard-to-staff roles first.
       </p>
 
       {/* Drag a role by its grip to reorder. Only the handle carries the drag
@@ -282,7 +279,7 @@ function SortableRoleRow({
   const maxCount = role.key === MD_KEY ? MAX_MDS_PER_SET : MAX_SLOTS_PER_ROLE;
 
   return (
-    <li ref={setNodeRef} style={style} className="flex items-center gap-2">
+    <li ref={setNodeRef} style={style} className="flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1">
       {/* A <span>, not a <button>: dnd-kit's `attributes` already give it
           role="button" and a tab stop, and a real button's own Space handling
           fights the keyboard sensor for the same key. `touch-none` lets the
@@ -292,7 +289,7 @@ function SortableRoleRow({
         {...attributes}
         {...listeners}
         aria-label={`Drag ${role.label || "role"} to reorder`}
-        className="flex shrink-0 cursor-grab touch-none items-center text-gray-400
+        className="flex shrink-0 cursor-grab touch-none items-center text-gray-500 dark:text-gray-400
           hover:text-gray-600 focus:outline-none focus-visible:text-indigo-600
           active:cursor-grabbing dark:hover:text-gray-200"
       >
@@ -330,7 +327,7 @@ function SortableRoleRow({
       />
       {/* Admin-only: the person can't tick this for themselves in their
           profile — an admin grants it, exactly like MD. */}
-      <span className="shrink-0">
+      <span className="shrink-0 max-sm:order-last max-sm:basis-full max-sm:pb-1 max-sm:pl-6">
         <Checkbox
           label="Admin-only"
           checked={role.adminOnly}
@@ -344,7 +341,7 @@ function SortableRoleRow({
         aria-label={`Remove ${role.label || "role"}`}
         title="Remove role"
         disabled={busy}
-        className="shrink-0 rounded p-1 text-xs leading-none text-gray-400 transition-colors hover:bg-gray-100 hover:text-red-600 disabled:opacity-50 dark:hover:bg-gray-700 dark:hover:text-red-400"
+        className="touch-area shrink-0 rounded p-1 text-xs leading-none text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-100 hover:text-red-600 disabled:opacity-50 dark:hover:bg-gray-700 dark:hover:text-red-400"
       >
         ✕
       </button>

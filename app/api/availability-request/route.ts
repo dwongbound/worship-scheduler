@@ -4,13 +4,13 @@
 // org has an unanswered active request). The navbar reads this via the
 // aggregated /api/notifications; the shared logic lives in lib/notifications.
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { loadForSessionUser } from "@/lib/auth";
 import { availabilityStatus } from "@/lib/notifications";
 
 export async function GET() {
-  const user = await getSessionUser();
-  if (!user) {
+  const found = await loadForSessionUser((user) => availabilityStatus(user.id));
+  if (!found) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json(await availabilityStatus(user.id));
+  return NextResponse.json(found.data);
 }

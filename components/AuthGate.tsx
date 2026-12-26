@@ -22,6 +22,8 @@ import { useEffect, useState } from "react";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import { shouldSendToJoin } from "@/lib/joinGate";
 import { useMe } from "@/components/MeProvider";
+import { forgetChats } from "@/lib/assistant/chat";
+import { forgetPages } from "@/lib/pageCache";
 import { isPublicPath } from "@/lib/publicPaths";
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
@@ -70,6 +72,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   // Belt-and-suspenders for the no-session case (proxy.ts handles it at the
   // edge, but if we ever get here client-side, redirect rather than render).
   useEffect(() => {
+    if (status === "unauthenticated") {
+      forgetPages();
+      forgetChats();
+    }
     if (!isPublic && status === "unauthenticated") {
       router.replace("/login");
     }

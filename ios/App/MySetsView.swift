@@ -163,7 +163,7 @@ struct MySetsView: View {
                     .tint(.green)
                 }
               }
-              .ownsSideSwipe(!model.readOnly)
+              .ownsSideSwipe(.leading, enabled: !model.readOnly)
           }
           // The web's "Confirm all": one tap for every pending seat, offered
           // once there's more than one to answer.
@@ -398,7 +398,7 @@ struct SetSeatsView: View {
                   Button { run(seat, .confirm) } label: {
                     seatButtonLabel("Confirm", systemImage: "checkmark", spinning: busy == seat.id)
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                 }
                 HStack(spacing: 8) {
                 if actions.contains(.requestSwap) {

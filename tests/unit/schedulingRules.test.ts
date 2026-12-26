@@ -262,3 +262,22 @@ describe("describeRule", () => {
     ]);
   });
 });
+
+describe("AI rules: the admin's own words", () => {
+  it("keeps the text on one line, and refuses an empty or endless one", () => {
+    expect(parseRuleParams({ kind: "AI", text: "  Spread them\n out " })).toEqual({
+      kind: "AI",
+      text: "Spread them out",
+    });
+    expect(typeof parseRuleParams({ kind: "AI", text: "  " })).toBe("string");
+    expect(typeof parseRuleParams({ kind: "AI", text: "x".repeat(301) })).toBe("string");
+  });
+
+  it("may be required or a preference", () => {
+    for (const tier of ["REQUIRED", "PREFERENCE"]) {
+      expect(
+        validateRules([{ tier, params: { kind: "AI", text: "Mix it up" } }], refs)
+      ).toMatchObject({ ok: true, rules: [{ tier }] });
+    }
+  });
+});

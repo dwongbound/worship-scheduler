@@ -11,6 +11,7 @@
 // which tints that set type's cards in the preview modal. It's a reading aid
 // for the review step only — nothing colour-related is ever saved.
 import { useEffect, useRef, useState } from "react";
+import AiIcon from "./common/AiIcon";
 import Button from "./common/Button";
 import DateSelect from "./common/DateSelect";
 import InfoTooltip from "./common/InfoTooltip";
@@ -45,6 +46,7 @@ export default function GenerateModal({
   error,
   onGenerate,
   onClose,
+  aiReady,
 }: {
   open: boolean;
   templates: ApiSetTemplate[];
@@ -56,6 +58,8 @@ export default function GenerateModal({
   // preview-only reading aid and never reach the API.
   onGenerate: (opts: GenerateOptions, colors: TemplateColors) => void;
   onClose: () => void;
+  /** Whether an AI looks the plan over once it is generated. */
+  aiReady: boolean;
 }) {
   // Scope: N weeks ahead from now, an explicit range, or the span of a named
   // availability request (so you schedule exactly what you asked the team
@@ -164,7 +168,14 @@ export default function GenerateModal({
             Close
           </Button>
           <Button onClick={submit} disabled={busy || !!blocked} title={blocked ?? undefined}>
-            {busy ? <LoadingDots size="sm" /> : "Generate preview"}
+            {busy ? (
+              <LoadingDots size="sm" />
+            ) : (
+              <>
+                {aiReady && <AiIcon />}
+                Generate preview
+              </>
+            )}
           </Button>
         </>
       }

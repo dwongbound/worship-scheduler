@@ -22,6 +22,7 @@
 //      sets and attach its proposals as each set's roster.
 import { NextRequest, NextResponse } from "next/server";
 import { requireOrgAdmin } from "@/lib/org";
+import { aiConfigured } from "@/lib/aiClient";
 import { prisma } from "@/lib/prisma";
 import { schedulableRolesByTeam } from "@/lib/roster";
 import { buildSchedule, teamKey } from "@/lib/scheduler";
@@ -106,8 +107,16 @@ export async function POST(req: NextRequest) {
   // sets also steer away from people already serving just before/after it.
   const spacingStart = new Date(windowStart.getTime() - 8 * MS_PER_DAY);
   const spacingEnd = new Date(windowEnd.getTime() + 8 * MS_PER_DAY);
-  const [templates, users, rules, existingSets, lastLedSets, existing, booked] =
-    await Promise.all([
+  const [
+    templates,
+    users,
+    rules,
+    existingSets,
+    lastLedSets,
+    existing,
+    booked,
+    schedulingRules,
+  ] = await Promise.all([
     prisma.setTemplate.findMany({
       where: { orgId: admin.orgId, ...templateFilter },
     }),
@@ -128,9 +137,21 @@ export async function POST(req: NextRequest) {
         },
       },
     }),
-    // Deliberately unscoped: busy blocks are global to the person, so a block
-    // entered for another org's request still applies here.
-    prisma.unavailability.findMany(),
+    // This org's people, but every block they have: busy blocks are global to
+    // the person, so one entered for another org's request still applies here.
+    prisma.unavailability.findMany({
+      where: { user: { memberships: { some: { orgId: admin.orgId } } } },
+      select: {
+        userId: true,
+        type: true,
+        dayOfWeek: true,
+        startMinute: true,
+        endMinute: true,
+        startDate: true,
+        endDate: true,
+        exceptDates: true,
+      },
+    }),
     // Sets already in the window + how many people are on each, so we know
     // which occurrences to skip (staffed) vs. fill (empty). We match on BOTH
     // start time AND label, so a "block that already exists with the same name
@@ -180,6 +201,8 @@ export async function POST(req: NextRequest) {
         set: { select: { startsAt: true, teamId: true } },
       },
     }),
+    // The org's scheduling rules.
+    loadOrgRules(admin.orgId),
   ]);
 
   // Key existing sets by "startTime|label" so the match is name-and-time exact.
@@ -269,14 +292,15 @@ export async function POST(req: NextRequest) {
   const stagedList = [...staged.values()];
   // Each staged set is filled against ITS team's role catalog — one plan can
   // span teams whose rosters look nothing alike.
-  const catalogs = await getTeamCatalogs(stagedList.map((s) => s.teamId));
-  // The org's scheduling rules, and what they need from outside the plan: the
-  // real sets around it (a Saturday already staffed is Sunday's SAME_PLAYER
-  // partner) and a month either side of bookings for the LIMIT counts.
-  const schedulingRules = await loadOrgRules(admin.orgId);
-  const { fixedSets, periodBookings } = schedulingRules.some((r) => r.enabled)
-    ? await ruleContext(admin.orgId, schedulingRules, windowStart, windowEnd)
-    : { fixedSets: [], periodBookings: [] };
+  // And what the scheduling rules need from outside the plan: the real sets
+  // around it (a Saturday already staffed is Sunday's SAME_PLAYER partner) and
+  // a month either side of bookings for the LIMIT counts.
+  const [catalogs, { fixedSets, periodBookings }] = await Promise.all([
+    getTeamCatalogs(stagedList.map((s) => s.teamId)),
+    schedulingRules.some((r) => r.enabled)
+      ? ruleContext(admin.orgId, schedulingRules, windowStart, windowEnd)
+      : { fixedSets: [], periodBookings: [] },
+  ]);
   const proposals = buildSchedule(
     stagedList.map((s) => ({
       id: s.startsAt.toISOString(),
@@ -377,6 +401,9 @@ export async function POST(req: NextRequest) {
   const plan: StagedPlan = {
     sets,
     skipped,
+    // This is the rules' own draft. With an AI connected, the review modal
+    // hands it on as soon as it opens (POST /api/admin/ai-schedule).
+    ...(aiConfigured() ? { aiPending: true } : {}),
     // Hand the review modal the same starting tallies this fill used, so its
     // "Auto schedule all" reproduces this run rather than a from-zero one.
     baseline: {

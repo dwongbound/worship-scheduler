@@ -62,10 +62,10 @@ export default function JoinPage() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
+        <h1 className="mb-1 text-center text-2xl font-bold text-indigo-700 dark:text-indigo-400">
           Join your organization
         </h1>
-        <p className="mb-6 text-center text-sm text-gray-500">
+        <p className="mb-6 text-center text-sm text-gray-500 dark:text-gray-400">
           Enter the organization key your admin shared with you.
         </p>
 
@@ -90,7 +90,7 @@ export default function JoinPage() {
         <button
           type="button"
           onClick={() => { forgetLook(); signOut({ callbackUrl: "/login" }); }}
-          className="mt-4 w-full text-center text-sm text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400"
+          className="mt-4 w-full text-center text-sm text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400"
         >
           Log out
         </button>

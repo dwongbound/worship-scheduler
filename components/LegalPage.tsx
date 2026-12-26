@@ -51,13 +51,13 @@ export default function LegalPage({
       {children}
 
       <div className="mt-10 flex flex-wrap gap-x-4 gap-y-2 border-t border-gray-200 pt-4 text-sm dark:border-gray-700">
-        <Link href="/login" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link href="/login" className="text-indigo-700 hover:underline dark:text-indigo-400">
           Back to sign in
         </Link>
         {other && (
           <Link
             href={other.href}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {other.label}
           </Link>

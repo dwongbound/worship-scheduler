@@ -16,7 +16,8 @@ import {
   type ReactNode,
 } from "react";
 import { useSession } from "next-auth/react";
-import { fetchJsonArray } from "@/lib/api";
+import { useEarlyFetch } from "@/components/useEarlyFetch";
+import { readJsonArray } from "@/lib/api";
 import {
   getStoredAdminOrg,
   getStoredViewOrg,
@@ -60,8 +61,9 @@ export default function OrgProvider({ children }: { children: ReactNode }) {
   const [viewOrgId, setViewOrgId] = useState("all");
   const [adminOrgId, setAdminOrgId] = useState("");
 
+  const fetchOrgs = useEarlyFetch("/api/orgs");
   const load = useCallback(async () => {
-    const list = await fetchJsonArray<ApiOrg>("/api/orgs");
+    const list = await readJsonArray<ApiOrg>(fetchOrgs());
     setOrgs(list);
 
     // Re-validate the persisted selections against what I actually belong to.
@@ -79,7 +81,7 @@ export default function OrgProvider({ children }: { children: ReactNode }) {
         ? storedAdmin
         : adminOrgs[0]?.id ?? "" // deterministic default: oldest admin org
     );
-  }, []);
+  }, [fetchOrgs]);
 
   useEffect(() => {
     if (status !== "authenticated" || !userId) return;

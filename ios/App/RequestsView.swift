@@ -74,10 +74,11 @@ struct RequestsView: View {
 
   private func card(_ request: ApiAdminRequest) -> some View {
     let (done, total) = AvailabilityRequests.progress(request, users: users)
+    let title = AvailabilityRequests.title(request)
     return VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(AvailabilityRequests.title(request)).font(TW.headline)
+          Text(title).font(TW.headline)
           Text(subtitle(request)).font(TW.footnote).foregroundStyle(.secondary)
         }
         Spacer()
@@ -92,7 +93,7 @@ struct RequestsView: View {
     .background(Color.twCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .contentShape(RoundedRectangle(cornerRadius: 20))
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(AvailabilityRequests.title(request)), \(done) of \(total) answered")
+    .accessibilityLabel("\(title), \(done) of \(total) answered")
     .accessibilityAddTraits(.isButton)
   }
 

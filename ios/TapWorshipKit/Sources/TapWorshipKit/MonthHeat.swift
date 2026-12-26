@@ -32,11 +32,16 @@ public enum MonthHeat: Equatable, Sendable {
 
   /// One day's heat from all of the person's blocks.
   public static func of(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> MonthHeat {
-    switch Availability.level(entries, on: ymd, calendar: calendar) {
+    of(Availability.blocks(on: ymd, in: entries, calendar: calendar))
+  }
+
+  /// The same, from the blocks already found on the day.
+  public static func of(_ hits: [ApiUnavailability]) -> MonthHeat {
+    switch Availability.level(of: hits) {
     case nil: return .free
     case .full: return .full
     case .partial:
-      let ranges = WeekView.busyRanges(WeekView.dayBlocks(entries, on: ymd, calendar: calendar))
+      let ranges = WeekView.busyRanges(WeekView.dayBlocks(hits))
       return .partial(step: step(coverage: coverage(ranges)))
     }
   }

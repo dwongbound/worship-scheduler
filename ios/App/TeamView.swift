@@ -19,7 +19,7 @@ struct TeamView: View {
 
   /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
   /// narrows it to that team.
-  private var rows: [ApiAdminUser] {
+  private var matches: [ApiAdminUser] {
     // Searching looks through EVERYONE in the org, whichever chip was on;
     // closing the search goes back to that chip.
     TeamList.members(TeamList.filter(users, query: query), teamID: model.teamSearchOpen ? nil : teamFilter)
@@ -71,7 +71,7 @@ struct TeamView: View {
             // A sideways drag on this row scrolls the chips (or does
             // nothing), never Admin's sections or the tabs, whichever end
             // the chips are at.
-            .ownsSideSwipe()
+            .ownsSideSwipe(.both)
             // Opaque enough that rows passing under it don't read through.
             .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
@@ -93,6 +93,8 @@ struct TeamView: View {
   }
 
   @ViewBuilder private var content: some View {
+    // Searched once per change, not once per use below.
+    let rows = matches
     switch phase {
     case .loading where users.isEmpty:
       List { Group {

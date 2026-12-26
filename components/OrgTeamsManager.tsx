@@ -22,7 +22,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
   const [teamBusy, setTeamBusy] = useState(false);
   const [teamError, setTeamError] = useState("");
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
-  const [memberQuery, setMemberQuery] = useState("");
   const [confirmingTeamId, setConfirmingTeamId] = useState<string | null>(null);
 
   const loadTeams = useCallback(() => {
@@ -151,7 +150,7 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
       {/* Teams */}
       <div>
         <p className="mb-1 text-sm font-medium">Teams</p>
-        <p className="mb-3 text-sm text-gray-500">
+        <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">
           Every set belongs to a team; only its members are scheduled on it.
           Click a team to manage members and its Slack channel.
         </p>
@@ -162,7 +161,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
               type="button"
               onClick={() => {
                 setOpenTeamId(team.id);
-                setMemberQuery("");
                 setConfirmingTeamId(null);
               }}
               className="flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-sm
@@ -233,7 +231,7 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
           selectedIds={groupChatAlwaysIds}
           onChange={setGroupChatAlways}
           title="Include in all group chats"
-          hint="Added to every Slack group chat this org creates, even sets they aren\u2019t on. Each weekly set time can add more people of its own."
+          hint="Added to every Slack group chat this org creates, even sets they aren’t on. Each weekly set time can add more people of its own."
           inputLabel="Add someone to every group chat"
         />
       )}
@@ -241,8 +239,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
       <TeamMembersModal
         team={teams?.find((t) => t.id === openTeamId) ?? null}
         users={users ?? []}
-        query={memberQuery}
-        onQueryChange={setMemberQuery}
         busy={teamBusy}
         confirmingDelete={confirmingTeamId === openTeamId}
         onConfirmDelete={(confirming) =>
@@ -256,7 +252,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
             ...user.teams,
             { id: team.id, name: team.name, roles: [], active: true },
           ]);
-          setMemberQuery(""); // clear so they can type the next name
         }}
         onRemove={(user, team) =>
           patchUserTeams(

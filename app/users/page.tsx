@@ -9,10 +9,12 @@
 //
 // A master date-range selector at the top drives a per-person count of how
 // many sets each member is on within that range (see STAT_RANGES).
+import LoadFailed from "@/components/common/LoadFailed";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTeamScreen } from "@/components/assistant/screens/admin";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -71,9 +73,9 @@ function SetBreakdown({
           no matter how many teams / activity lines a person has. */}
       <div className="h-24 overflow-y-auto pr-1">
         {loading ? (
-          <p className="text-sm text-gray-400">…</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">…</p>
         ) : total === 0 && activity.length === 0 ? (
-          <p className="text-sm text-gray-400">None in range</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">None in range</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {/* Sets grouped by team. */}
@@ -118,8 +120,7 @@ function UsersPageInner() {
   >({});
 
   // Team management modal (same one Org settings uses): which team is open, the
-  // "add member" query, the delete-confirm target, and a busy flag while a
-  // delete request is in flight.
+  // delete-confirm target, and a busy flag while a delete request is in flight.
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
   // The pending admin-rights change awaiting confirmation (null = no modal).
   const [adminConfirm, setAdminConfirm] = useState<{
@@ -160,7 +161,6 @@ function UsersPageInner() {
   // `enabled`: dry-run reports every org as able to send, which would put the
   // button on orgs that have never connected a workspace.
   const [orgSlackInstalled, setOrgSlackInstalled] = useState(false);
-  const [memberQuery, setMemberQuery] = useState("");
   const [confirmingTeamId, setConfirmingTeamId] = useState<string | null>(null);
   const [teamBusy, setTeamBusy] = useState(false);
 
@@ -200,12 +200,27 @@ function UsersPageInner() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const handledHighlight = useRef<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(() => {
     if (!adminOrgId) return;
-    fetchJsonArray<ApiAdminUser>("/api/admin/users", {
-      headers: orgHeaders(adminOrgId),
-    }).then(setUsers);
-    fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`).then(setTeams);
+    // A failed load keeps what's on screen and says so: an empty list here
+    // would read as "nobody is on this team".
+    let failed = false;
+    const onFail = () => {
+      failed = true;
+    };
+    void Promise.all([
+      fetchJsonArray<ApiAdminUser>(
+        "/api/admin/users",
+        { headers: orgHeaders(adminOrgId) },
+        onFail
+      ),
+      fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`, undefined, onFail),
+    ]).then(([people, teamList]) => {
+      setLoadFailed(failed);
+      setUsers((shown) => (failed && shown ? shown : people));
+      setTeams((shown) => (failed && shown ? shown : teamList));
+    });
   }, [adminOrgId]);
 
   // `load`'s identity only changes when adminOrgId does, so this effect fires
@@ -373,6 +388,17 @@ function UsersPageInner() {
     },
     [load, adminOrgId]
   );
+
+  // Bulk-set every member on the chosen team to it; "all" clears each card's
+  // selection so nobody's roles are shown.
+  function showTeam(teamId: string) {
+    setTeamFilter(teamId);
+    const onIt = (users ?? []).filter((u) => u.teams.some((t) => t.id === teamId));
+    setTeamByUser(Object.fromEntries(onIt.map((u) => [u.id, teamId])));
+  }
+
+  // What the assistant may see and do here.
+  useTeamScreen({ users, teams, team: teamFilter, showTeam, refresh: load });
 
   // Open "Edit details" for one member, seeded with their current name.
   function startDetailsEdit(user: ApiAdminUser) {
@@ -574,7 +600,7 @@ function UsersPageInner() {
   if (status === "loading") return null;
   // Non-admins never see the tab, but guard direct visits too.
   if (!isAdmin) {
-    return <p className="text-gray-500">You need admin access for this page.</p>;
+    return <p className="text-gray-500 dark:text-gray-400">You need admin access for this page.</p>;
   }
   if (!users || !teams) return null;
 
@@ -589,15 +615,15 @@ function UsersPageInner() {
 
   return (
     <div className="space-y-6">
+      {loadFailed && <LoadFailed onRetry={load} />}
       {/* Title + subtext on the left; the master range selector (which drives
           each person's set breakdown) sits at the top-right. */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Team</h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Pick a team to see its members and set the roles each person plays on
-            it (roles are per-team). Grant or revoke admin access here too.
-            Changes save automatically.
+            Pick a team to set who&rsquo;s on it and what they play. Changes
+            save automatically.
           </p>
         </div>
 
@@ -680,21 +706,7 @@ function UsersPageInner() {
                 hideLabel
                 data-testid="team-filter"
                 value={teamFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setTeamFilter(v);
-                  // Bulk-set every member on the chosen team to it; "all" clears
-                  // each card's selection so nobody's roles are shown.
-                  if (v === "all") {
-                    setTeamByUser({});
-                  } else {
-                    const next: Record<string, string> = {};
-                    for (const u of users ?? []) {
-                      if (u.teams.some((t) => t.id === v)) next[u.id] = v;
-                    }
-                    setTeamByUser(next);
-                  }
-                }}
+                onChange={(e) => showTeam(e.target.value)}
               >
                 <option value="all">Set all to a team…</option>
                 {teams.map((t) => (
@@ -707,7 +719,7 @@ function UsersPageInner() {
           </div>
         </div>
         {teams.length === 0 ? (
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             No teams yet. Add one on the{" "}
             <Link
               href="/orgs"
@@ -733,7 +745,6 @@ function UsersPageInner() {
                     type="button"
                     onClick={() => {
                       setOpenTeamId(team.id);
-                      setMemberQuery("");
                       setConfirmingTeamId(null);
                     }}
                     className="-mx-1 rounded px-1 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
@@ -885,7 +896,7 @@ function UsersPageInner() {
                             <span
                               aria-label={`Settings for ${user.name}`}
                               title="Member settings"
-                              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                             >
                               <CogIcon />
                             </span>
@@ -966,7 +977,7 @@ function UsersPageInner() {
                                   }
                                   aria-pressed={selected}
                                   title={`Show ${user.name}'s roles on ${team.name}`}
-                                  className={selected ? "" : "cursor-pointer"}
+                                  className={`touch-area ${selected ? "" : "cursor-pointer"}`}
                                 >
                                   {team.name}
                                   {inactive && " (inactive)"}
@@ -978,10 +989,10 @@ function UsersPageInner() {
                                   onClick={() => removeFromTeam(user, team)}
                                   aria-label={`Remove ${user.name} from ${team.name}`}
                                   title={`Remove from ${team.name}`}
-                                  className={`ml-1 flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
+                                  className={`touch-area ml-1 flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
                                     selected
                                       ? "text-indigo-100 hover:bg-indigo-700 hover:text-white dark:hover:bg-indigo-600"
-                                      : "text-gray-400 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-600 dark:hover:text-gray-100"
+                                      : "text-gray-500 dark:text-gray-400 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-600 dark:hover:text-gray-100"
                                   }`}
                                 >
                                   <svg
@@ -1003,7 +1014,7 @@ function UsersPageInner() {
                             <Dropdown
                               align="left"
                               trigger={
-                                <span className="inline-flex items-center rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-xs font-medium text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200">
+                                <span className="touch-area inline-flex items-center rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-xs font-medium text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200">
                                   + Add to team
                                 </span>
                               }
@@ -1139,8 +1150,6 @@ function UsersPageInner() {
       <TeamMembersModal
         team={teams.find((t) => t.id === openTeamId) ?? null}
         users={users}
-        query={memberQuery}
-        onQueryChange={setMemberQuery}
         busy={teamBusy}
         confirmingDelete={confirmingTeamId === openTeamId}
         onConfirmDelete={(confirming) =>
@@ -1155,7 +1164,6 @@ function UsersPageInner() {
         { id: team.id, name: team.name, roles: [], active: true },
       ],
           });
-          setMemberQuery(""); // clear so they can type the next name
         }}
         onRemove={(user, team) =>
           patchUser(user.id, {
@@ -1313,6 +1321,7 @@ function UsersPageInner() {
         orgId={adminOrgId}
         teams={teams}
       />
+
     </div>
   );
 }

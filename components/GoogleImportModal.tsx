@@ -262,7 +262,7 @@ export default function GoogleImportModal({
             data-testid="import-busy"
             className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/80 backdrop-blur-sm dark:bg-gray-800/80"
           >
-            <LoadingDots size="lg" className="text-indigo-600 dark:text-indigo-300" />
+            <LoadingDots size="lg" className="text-indigo-700 dark:text-indigo-300" />
             <p className="text-sm text-gray-600 dark:text-gray-300">{busy}</p>
           </div>
         )}

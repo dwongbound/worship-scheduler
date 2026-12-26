@@ -103,7 +103,7 @@ export default function PlatformClient() {
             >
               <div className="min-w-0">
                 <p className="font-medium">{o.name}</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
                   {o.memberCount} member{o.memberCount === 1 ? "" : "s"} ·{" "}
                   {o.slackConnected
                     ? `Slack: ${o.slackTeamName ?? "connected"} ✓`
