@@ -66,6 +66,7 @@ struct ChatsView: View {
           .padding(.bottom, 170)
         }
         .refreshable { await load() }
+        .assistantScreen(.adminSets) { assistantSay() }
         .overlay(alignment: .bottomTrailing) {
           if !model.readOnly {
             Button { editing = .new } label: { PlusDisc() }
@@ -179,6 +180,22 @@ private struct WeekdayTile: View {
       .frame(width: 44, height: 44)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
+  }
+}
+
+// MARK: Assistant
+
+extension ChatsView {
+  /// What Admin › Sets tells the assistant: the org's weekly set times.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        ["Admin › Sets lists the org's \(templates.count) weekly set times and who each one's group chats add."]
+          + templates.prefix(10).map { "Weekly: \($0.label), \(Availability.dayNames[$0.dayOfWeek % 7])." }
+      },
+      refresh: { await load() }
+    )
   }
 }
 

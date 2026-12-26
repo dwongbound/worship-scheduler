@@ -36,8 +36,11 @@ struct MySetsView: View {
   private var needsAnswer: [MySets.SetGroup] { shown.filter(\.needsAttention) }
   private var upcoming: [MySets.SetGroup] { shown.filter { !$0.needsAttention } }
 
+  /// The set pages pushed over the list, so the assistant can open one.
+  @State private var path: [MySets.SetGroup] = []
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       content
         .animation(.smooth(duration: 0.3), value: phase)
         .pageHeader("My Schedule") { EmptyView() }
@@ -51,8 +54,10 @@ struct MySetsView: View {
             withdrawSwap: withdraw
           )
           .pausesTabSwipe()
+          .assistantSet { assistantSet(group.id) }
         }
         .refreshable { await load() }
+        .assistantScreen(.mySchedule) { assistantSay() }
         .task { if phase == .loading { await load() } }
         .sheet(item: $coverFor) { seat in Group {
           RequestCoverSheet(seat: seat) { reason in
@@ -278,6 +283,46 @@ struct MySetsView: View {
       actionError = model.handle(error)
     }
     await load()
+  }
+}
+
+// MARK: Assistant
+
+extension MySetsView {
+  /// What My Schedule tells the assistant: my sets (with their ids, so it can
+  /// open one here), open covers and swaps waiting on me.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        let seats = shown.reduce(0) { $0 + $1.seats.count }
+        return [
+          "My Schedule lists the person's own upcoming sets (\(seats) seats), open covers and swap requests.",
+          "\(needsAnswer.count) sets need an answer; \(shownCovers.count) covers are open; \(proposals.count) swap requests wait.",
+        ] + shown.prefix(8).map { "Set: \($0.set.label ?? "Set"), \(AssistantWords.day($0.set.startsAt)) [set:\($0.set.id)]." }
+      },
+      moves: [
+        "open-set": { action in
+          guard case .openSet(let id) = action, let group = shown.first(where: { $0.id == id }) else {
+            throw AssistantMoveError(message: "That set isn't listed here.")
+          }
+          path = [group]
+          return "Opened \(group.set.label ?? "the set")"
+        },
+      ],
+      refresh: { await load() }
+    )
+  }
+
+  /// My seats on one set, pushed over the list.
+  private func assistantSet(_ id: String) -> AssistantScreen {
+    AssistantScreen(
+      about: {
+        guard let group = groups.first(where: { $0.id == id }) else { return ["A set is open [set:\(id)]."] }
+        return ["A set is open: \(group.set.label ?? "Set"), \(AssistantWords.day(group.set.startsAt)) [set:\(id)], with the person's own seats on it."]
+      },
+      moves: ["close": { _ in path = []; return "Closed it" }]
+    )
   }
 }
 

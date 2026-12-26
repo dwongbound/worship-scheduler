@@ -66,6 +66,7 @@ struct AvailabilityView: View {
           }
         }
         .refreshable { await load() }
+        .assistantScreen(.availability) { assistantSay() }
         .task { if phase == .loading { await load() } }
         .sheet(item: $importingFrom) { request in Group {
           GoogleImportView(
@@ -538,6 +539,52 @@ struct AvailabilityView: View {
     busyRequest = request.id
     await write { try await model.api.toggleAvailabilityComplete(requestId: request.id, note: note) }
     busyRequest = nil
+  }
+}
+
+// MARK: Assistant
+
+extension AvailabilityView {
+  /// What Availability tells the assistant: week or month, which days, and
+  /// the requests asking for an answer. Moves: the view and the date.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase == .loaded },
+      about: {
+        let shown = mode == .week
+          ? "the week of \(AssistantWords.day(weekStart))"
+          : AssistantWords.month(month)
+        let ymd = { (d: Date) in SetCalendar.ymd(d, calendar: calendar) }
+        return [
+          "The person's own availability, as a \(mode.rawValue.lowercased()), showing \(shown). Views: Week, Month.",
+        ] + Availability.activeRequests(data.requests).prefix(5).map { request in
+          let done = data.responses.contains { $0.requestId == request.id && $0.completedAt != nil }
+          return "Request: \(request.name ?? "Availability"), \(ymd(request.startDate)) to \(ymd(request.endDate))\(done ? ", submitted" : ", not submitted yet")."
+        }
+      },
+      moves: [
+        "view": { action in
+          guard case .view(let words) = action,
+                let key = AssistantChoice.find(words, in: AvailabilityMode.allCases.map { ($0.rawValue, $0.rawValue) }),
+                let picked = AvailabilityMode(rawValue: key) else {
+            throw AssistantMoveError(message: "Pick one of: Week, Month.")
+          }
+          withAnimation(.smooth(duration: 0.25)) { mode = picked }
+          return picked.rawValue
+        },
+        "date": { action in
+          guard case .date(let ymd) = action, let day = SetCalendar.date(ymd: ymd, calendar: calendar) else {
+            throw AssistantMoveError(message: "That isn't a date.")
+          }
+          withAnimation(.smooth(duration: 0.25)) {
+            month = SetCalendar.monthStart(day, calendar: calendar)
+            weekStart = WeekView.weekStart(day, calendar: calendar)
+          }
+          return mode == .week ? "Showing the week of \(AssistantWords.day(weekStart))" : "Showing \(AssistantWords.month(day))"
+        },
+      ],
+      refresh: { await load() }
+    )
   }
 }
 
