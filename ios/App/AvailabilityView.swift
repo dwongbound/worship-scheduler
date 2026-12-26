@@ -145,10 +145,12 @@ struct AvailabilityView: View {
           // the default size every label truncated to "…".
           .dynamicTypeSize(...DynamicTypeSize.large)
         } else {
+          let today = self.today
+          let clock = Availability.phoneUses24Hour
           VStack(spacing: 10) {
             MonthGrid(month: $month, calendar: calendar,
                       accessory: AnyView(AvailabilityModeSwitch(mode: $mode)), spacing: 5) { date in
-              dayCell(date)
+              dayCell(date, today: today, twentyFourHour: clock)
             }
             AvailabilityLegend()
           }
@@ -334,11 +336,14 @@ struct AvailabilityView: View {
 
   // MARK: Grid
 
-  private func dayCell(_ date: Date) -> some View {
+  /// `today` and the clock are the grid's, looked up once for all its days.
+  private func dayCell(_ date: Date, today: String, twentyFourHour: Bool) -> some View {
     let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let level = Availability.level(data.entries, on: ymd, calendar: calendar)
-    let heat = MonthHeat.of(data.entries, on: ymd, calendar: calendar)
-    let repeating = Availability.isRepeating(data.entries, on: ymd, calendar: calendar)
+    // The day's own blocks, found once; everything the cell shows is about these.
+    let blocks = Availability.blocks(on: ymd, in: data.entries, calendar: calendar)
+    let level = Availability.level(of: blocks)
+    let heat = MonthHeat.of(blocks)
+    let repeating = blocks.contains { $0.type == .recurring }
     let past = ymd < today
     return Button {
       // A swipe between tabs ending over the grid isn't a tap on a day.
@@ -354,7 +359,7 @@ struct AvailabilityView: View {
     .disabled(past)
     .contextMenu {
       if !past && !model.readOnly {
-        if level != .full || Availability.tapBlocks(data.entries, on: ymd, calendar: calendar) {
+        if level != .full || Availability.tapBlocks(over: blocks) {
           Button { setDay(ymd, blocked: true) } label: { Label("Block all day", systemImage: "nosign") }
         }
         if level != nil {
@@ -362,21 +367,25 @@ struct AvailabilityView: View {
         }
       }
     }
-    .accessibilityLabel(dayLabel(date, ymd: ymd, level: level, repeating: repeating))
+    .accessibilityLabel(dayLabel(date, blocks: blocks, level: level, repeating: repeating, twentyFourHour: twentyFourHour))
     .accessibilityHint(past ? "" : "Shows this day's details")
   }
 
   /// "Wednesday, December 23, busy 6 AM to 10 PM, weekly": the state in
   /// words, since the tile says it in colour.
-  private func dayLabel(_ date: Date, ymd: String, level: Availability.Level?, repeating: Bool) -> String {
+  private func dayLabel(
+    _ date: Date, blocks: [ApiUnavailability], level: Availability.Level?, repeating: Bool, twentyFourHour: Bool
+  ) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     let state: String
     switch level {
     case .full: state = "busy all day"
     case .partial:
-      let ranges = WeekView.busyRanges(WeekView.dayBlocks(data.entries, on: ymd, calendar: calendar))
-      state = "busy " + ranges.map { "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
+      let ranges = WeekView.busyRanges(WeekView.dayBlocks(blocks))
+      state = "busy " + ranges.map {
+        "\(Availability.timeLabel($0.start, twentyFourHour: twentyFourHour)) to \(Availability.timeLabel($0.end, twentyFourHour: twentyFourHour))"
+      }
         .joined(separator: ", ")
     case nil: state = "free"
     }

@@ -27,7 +27,6 @@ struct CalendarView: View {
   private var sets: [ApiSet] {
     (loaded[monthKey] ?? []).filter { OrgFilter.shows(orgId: $0.org?.id, selected: model.viewOrgID) }
   }
-  private var byDay: [String: [ApiSet]] { SetCalendar.byDay(sets, calendar: calendar) }
   private var allSets: [ApiSet] { loaded.values.flatMap { $0 } }
   private var myID: String? { model.session?.user.id }
 
@@ -99,10 +98,13 @@ struct CalendarView: View {
   }
 
   private var loadedList: some View {
-      List { Group {
+      // Grouped once for the whole page, not once per day of the grid.
+      let byDay = SetCalendar.byDay(sets, calendar: calendar)
+      return List { Group {
         Section {
           MonthGrid(month: $month, calendar: calendar, onToday: onToday) { date in
-            dayCell(date)
+            let ymd = SetCalendar.ymd(date, calendar: calendar)
+            dayCell(date, ymd: ymd, sets: byDay[ymd] ?? [])
           }
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
           // The month title, Today and seven columns share a phone's width.
@@ -110,7 +112,7 @@ struct CalendarView: View {
         } footer: {
           CalendarLegend()
         }
-        daySection
+        daySection(byDay[selected] ?? [])
       }
 .listRowBackground(Color.twCard)
 }
@@ -118,9 +120,7 @@ struct CalendarView: View {
       .twList(clearsAdd: true)
   }
 
-  private func dayCell(_ date: Date) -> some View {
-    let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let daySets = byDay[ymd] ?? []
+  private func dayCell(_ date: Date, ymd: String, sets daySets: [ApiSet]) -> some View {
     let mine = daySets.contains { !SetCalendar.seats(of: myID, on: $0).isEmpty }
     return Button {
       withAnimation(.snappy(duration: 0.25)) { selected = ymd }
@@ -156,8 +156,7 @@ struct CalendarView: View {
     return mine ? "\(day), \(count), you're on one" : "\(day), \(count)"
   }
 
-  @ViewBuilder private var daySection: some View {
-    let daySets = byDay[selected] ?? []
+  private func daySection(_ daySets: [ApiSet]) -> some View {
     Section {
       switch phase {
       case .failed(let message) where loaded[monthKey] == nil:
