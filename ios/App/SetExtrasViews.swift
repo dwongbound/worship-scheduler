@@ -552,12 +552,15 @@ struct SetShapeSheet: View {
       List {
         Section {
           ForEach(rows) { row in
-            Stepper(value: binding(row), in: 0...SetShape.maxPerRole) {
+            // The number rolls to its new value rather than swapping in
+            // place (2026-12-25), so a tap on − or + reads as a change.
+            Stepper(value: binding(row).animation(.snappy(duration: 0.2)), in: 0...SetShape.maxPerRole) {
               HStack {
                 Text(row.label)
                 Spacer()
                 Text("\(counts[row.key] ?? row.defaultCount)")
                   .monospacedDigit()
+                  .contentTransition(.numericText())
                   .foregroundStyle(.secondary)
               }
             }

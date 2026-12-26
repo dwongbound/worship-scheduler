@@ -86,6 +86,8 @@ struct RequestsView: View {
         Spacer()
         Text("\(done)/\(total)")
           .font(TW.subheadline.weight(.semibold).monospacedDigit())
+          // Rolls when a refresh brings in new answers.
+          .contentTransition(.numericText())
           .foregroundStyle(done == total && total > 0 ? Color.green : .secondary)
       }
       ProgressBar(value: total == 0 ? 0 : Double(done) / Double(total))
