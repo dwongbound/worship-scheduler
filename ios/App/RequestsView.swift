@@ -40,7 +40,10 @@ struct RequestsView: View {
               .padding(.top, 40)
             }
             ForEach(requests) { request in
-              Button { open = request } label: { card(request) }
+              // A quick flick across the card can still land as a tap once
+              // the finger lifts (the scroll view replays it); a tab swipe
+              // that just happened never opens it.
+              Button { if !model.justSwiped { open = request } } label: { card(request) }
                 .buttonStyle(.plain)
             }
           }
