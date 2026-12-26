@@ -123,7 +123,7 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="Scheduling with AI">
+      <Section title="AI">
         <p>
           Where AI scheduling is switched on, an administrator&rsquo;s Auto schedule
           sends the plan to {aiName}, which provides the AI. That is the names of the
@@ -133,13 +133,19 @@ export default function PrivacyPage() {
           passwords and notes are not sent.
         </p>
         <p>
-          An administrator can also ask an assistant about the schedule or the team.
-          Their messages are sent the same way, with the names, teams and roles on
-          that page, who is an administrator, and how many upcoming dates each
-          person has.
+          Anyone signed in can also ask an assistant for help. It sends their
+          messages the same way, with what is on their screen and what it looks up to
+          answer them. That can include people&rsquo;s names, teams and roles, who is
+          on which date and whether they have confirmed or need cover, the songs, and
+          the person&rsquo;s own availability. An administrator&rsquo;s questions can
+          also use who is free, requests waiting for approval and recent changes. The
+          assistant can only look up what the person asking can already see in the
+          app. Email addresses, passwords, notes and the reasons people give are not
+          looked up.
         </p>
         <p>
-          It is used only to answer them and to suggest changes.{" "}
+          It is used only to answer and to suggest changes. We keep a count of
+          messages, not what they say.{" "}
           {/* A promise only for the company whose terms were read. */}
           {ai?.kind !== "compatible" && (
             <>
@@ -147,7 +153,7 @@ export default function PrivacyPage() {
               information.{" "}
             </>
           )}
-          An administrator reviews every suggestion before anything is saved.
+          Nothing is changed until the person asking approves it.
         </p>
       </Section>
 
