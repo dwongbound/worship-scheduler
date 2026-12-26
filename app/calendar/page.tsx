@@ -23,7 +23,6 @@ import Select from "@/components/common/Select";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
 import CalendarMonth from "@/components/CalendarMonth";
-import { startOfMonth, startOfWeek } from "@/lib/calendarScroll";
 import { mergeSetWindows, missingRanges, unionRange } from "@/lib/sets";
 import SetDetailModal from "@/components/SetDetailModal";
 import CreateSetModal from "@/components/CreateSetModal";
@@ -77,6 +76,20 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_PANEL_WIDTH = 220;
 const maxPanelWidth = () =>
   typeof window === "undefined" ? 600 : Math.round(window.innerWidth * 0.6);
+
+/**
+ * The days whose sets a month's view needs. The grid draws spillover days from
+ * the neighbouring months, so a week is padded on each side or those chips
+ * would be missing.
+ */
+function daysAroundMonth(firstOfMonth: Date): { start: number; end: number } {
+  const y = firstOfMonth.getFullYear();
+  const m = firstOfMonth.getMonth();
+  return {
+    start: new Date(y, m, -7).getTime(),
+    end: new Date(y, m + 1, 7).getTime(),
+  };
+}
 
 // useSearchParams() must sit under a Suspense boundary, so the page export
 // just wraps the real component in one (see app/login/page.tsx).
@@ -186,14 +199,13 @@ function CalendarView() {
   //
   // The opening window is deliberately lopsided. Forward, it's three months —
   // enough for the tab you just opened plus the planning anyone actually does,
-  // and it grows if you scroll past it. Backward, it's not a span but a fact
-  // about the view: the first cell the grid draws on open, which is the Sunday
-  // on or before the 1st. Anything less and the sets from earlier THIS month —
-  // already on screen — would be missing until something widened the window.
+  // and it grows if you scroll past it. Backward, it's exactly what the grid
+  // asks for as it opens (handleViewMonthChange), so that opening the page is
+  // one request for sets and not a second one for the days just before it.
   const [setsWindow, setSetsWindow] = useState(() => {
     const now = new Date();
     return {
-      start: startOfWeek(startOfMonth(now)).getTime(),
+      start: daysAroundMonth(now).start,
       end: now.getTime() + CALENDAR_WINDOW_AHEAD_DAYS * MS_PER_DAY,
     };
   });
@@ -338,12 +350,7 @@ function CalendarView() {
   // start slides forward — dropping old history rather than the month you're
   // looking at, which is what would otherwise re-create the empty-month wall.
   const handleViewMonthChange = useCallback((firstOfMonth: Date) => {
-    const y = firstOfMonth.getFullYear();
-    const m = firstOfMonth.getMonth();
-    // The grid draws spillover days from the neighbouring months — pad a week
-    // each side so those chips aren't missing.
-    const gridStart = new Date(y, m, -7).getTime();
-    const gridEnd = new Date(y, m + 1, 7).getTime();
+    const { start: gridStart, end: gridEnd } = daysAroundMonth(firstOfMonth);
     setSetsWindow((w) => {
       let start = Math.min(w.start, gridStart);
       const end = Math.max(w.end, gridEnd);
