@@ -21,6 +21,8 @@ struct TapWorshipApp: App {
         .tint(model.accent)
         // Every ProgressView() is the Rotaly "o" turning (RotalyLaunch.swift).
         .progressViewStyle(RotalyProgressStyle())
+        // Tap outside a field, or scroll, to put the keyboard away.
+        .keyboardDismissal()
         .modifier(ThemedWindow())
     }
   }
@@ -190,6 +192,11 @@ struct MainTabView: View {
     }
     // The tab on screen, for the assistant; and the tab it asks for.
     .onChange(of: selection, initial: true) { _, tab in model.currentTab = tab }
+    // A field left behind on another page or Admin section must not keep the
+    // keyboard up. The assistant's chat keeps its own: it lies over the pages
+    // and stays put when it moves them.
+    .onChange(of: selection) { if !model.assistant.open { Keyboard.dismiss() } }
+    .onChange(of: model.adminSection) { if !model.assistant.open { Keyboard.dismiss() } }
     .onChange(of: model.tabRequest) { _, tab in
       guard let tab, tabs.contains(tab) else { model.tabRequest = nil; return }
       model.tabRequest = nil
