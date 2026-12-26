@@ -150,7 +150,7 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
       {/* Teams */}
       <div>
         <p className="mb-1 text-sm font-medium">Teams</p>
-        <p className="mb-3 text-sm text-gray-500">
+        <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">
           Every set belongs to a team; only its members are scheduled on it.
           Click a team to manage members and its Slack channel.
         </p>
@@ -231,7 +231,7 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
           selectedIds={groupChatAlwaysIds}
           onChange={setGroupChatAlways}
           title="Include in all group chats"
-          hint="Added to every Slack group chat this org creates, even sets they aren\u2019t on. Each weekly set time can add more people of its own."
+          hint="Added to every Slack group chat this org creates, even sets they aren’t on. Each weekly set time can add more people of its own."
           inputLabel="Add someone to every group chat"
         />
       )}

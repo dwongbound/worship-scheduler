@@ -205,7 +205,7 @@ export default function PullToRefresh({ children }: { children: ReactNode }) {
               <RotalySpinner
                 className={`h-5 w-5 ${
                   armed || refreshing
-                    ? "text-indigo-600 dark:text-indigo-400"
+                    ? "text-indigo-700 dark:text-indigo-400"
                     : "text-gray-400"
                 }`}
                 spinning={refreshing}

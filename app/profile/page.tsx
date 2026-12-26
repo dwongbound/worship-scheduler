@@ -502,7 +502,7 @@ export default function ProfilePage() {
           className="space-y-4"
         >
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <h2 className="text-lg font-semibold">
               Account
             </h2>
             {/* Name/email save on blur — show the same in-flight/saved feedback. */}
@@ -534,7 +534,7 @@ export default function ProfilePage() {
               disabled={!hasPassword}
             />
             {!hasPassword && (
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 Managed by your Google account.
               </p>
             )}
@@ -557,7 +557,7 @@ export default function ProfilePage() {
                 <Button type="button" variant="secondary" disabled>
                   Change password
                 </Button>
-                <span className="text-sm text-gray-500">
+                <span className="text-sm text-gray-500 dark:text-gray-400">
                   (signed in with Google)
                 </span>
               </div>
@@ -586,7 +586,7 @@ export default function ProfilePage() {
           join or leave a team from here, for anyone. */}
       <Card>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
             <span>Teams &amp; roles</span>
             <InfoTooltip text="The teams you're on and the roles you play on them are both set by your org admin. If something here looks wrong, contact them to have it changed." />
             {/* After the (i), so the heading and its tooltip stay one unit. */}
@@ -676,7 +676,7 @@ export default function ProfilePage() {
                 )}
               </div>
             ) : (
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                 Pick a team above to see the roles you play on it.
               </p>
             )}
@@ -709,7 +709,7 @@ export default function ProfilePage() {
           of your calendars they land on. Accepting an invite confirms you here.
         </p>
         {!savedEmail && (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             Add your email above first — an invite needs an address to go to.
           </p>
         )}
@@ -801,21 +801,21 @@ export default function ProfilePage() {
                     calendar id of fifty-odd characters with no space in it,
                     and a browser won't break at an "@" or a "." on its own —
                     so on a phone the line would run off the card. */}
-                <p className="mt-1 break-words text-xs text-gray-500">
+                <p className="mt-1 break-words text-xs text-gray-500 dark:text-gray-400">
                   {myCalendars
                     ? `Invites go to ${savedInviteEmail || savedEmail}. A calendar of its own can be coloured or hidden in Google Calendar.`
                     : "Leave this blank to use the email above, or pick one of your own calendars — one you can colour or hide — which asks Google for permission to list them."}
                 </p>
               </div>
             ) : (
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 You won&apos;t be added to your sets&apos; calendar events.
                 You&apos;re still on the roster, and the team still sees you
                 there.
               </p>
             )}
             {!calendarOrgs && (
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 None of your organizations sends calendar invites yet, so
                 this is what will happen once one does.
               </p>
@@ -866,8 +866,23 @@ export default function ProfilePage() {
         </div>
       </Modal>
 
-      <Modal open={pwOpen} onClose={() => setPwOpen(false)} title="Change password">
-        <form onSubmit={changePassword} className="space-y-4">
+      <Modal
+        open={pwOpen}
+        onClose={() => setPwOpen(false)}
+        title="Change password"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPwOpen(false)}>
+              Close
+            </Button>
+            {/* Outside the form, so it names the form it submits. */}
+            <Button type="submit" form="change-password" loading={pwSaving}>
+              Update password
+            </Button>
+          </>
+        }
+      >
+        <form id="change-password" onSubmit={changePassword} className="space-y-4">
           <Input
             label="New password"
             type="password"
@@ -885,18 +900,6 @@ export default function ProfilePage() {
             required
           />
           {pwError && <p className="text-sm text-red-600">{pwError}</p>}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setPwOpen(false)}
-            >
-              Close
-            </Button>
-            <Button type="submit" disabled={pwSaving}>
-              {pwSaving ? <LoadingDots size="sm" /> : "Update password"}
-            </Button>
-          </div>
         </form>
       </Modal>
     </div>
@@ -1006,7 +1009,7 @@ function SlackConnections({
   return (
     <Card>
       <h2 className="mb-1 text-lg font-semibold">Slack</h2>
-      <p className="mb-4 text-sm text-gray-500">
+      <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
         Connect Slack per organization so the bot can DM you about assignments,
         swaps, and availability. Member IDs are different in each workspace.
       </p>
@@ -1019,7 +1022,7 @@ function SlackConnections({
           checked={dailyDigest}
           onChange={(e) => onDailyDigestChange(e.target.checked)}
         />
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
           {rows.some((m) => m.slackUserId)
             ? "A short DM listing what needs you that day — sets, confirmations, and availability. Nothing is sent on days you're all clear."
             : "Connect Slack below to start receiving it. A short DM listing what needs you that day — sets, confirmations, and availability."}
@@ -1035,7 +1038,7 @@ function SlackConnections({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-medium">{m.orgName}</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
                   {m.slackUserId ? (
                     <span className="text-green-600">Connected ✓ ({m.slackUserId})</span>
                   ) : m.orgSlackConnected ? (

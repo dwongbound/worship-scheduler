@@ -9,6 +9,8 @@ import { useSession } from "next-auth/react";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
+import CardActions from "@/components/common/CardActions";
+import LoadFailed from "@/components/common/LoadFailed";
 import InfoTooltip from "@/components/common/InfoTooltip";
 import LoadingDots from "@/components/common/LoadingDots";
 import { usePageLoading } from "@/components/LoadingProvider";
@@ -27,12 +29,21 @@ export default function ApprovalsPage() {
   const [items, setItems] = useState<ApiApproval[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // The last load didn't arrive, so an empty list can't be trusted.
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = useCallback(async () => {
     if (!adminOrgId) return;
-    const data = await fetchJsonArray<ApiApproval>("/api/admin/approvals", {
-      headers: orgHeaders(adminOrgId),
-    });
-    setItems(data);
+    let failed = false;
+    const data = await fetchJsonArray<ApiApproval>(
+      "/api/admin/approvals",
+      { headers: orgHeaders(adminOrgId) },
+      () => {
+        failed = true;
+      }
+    );
+    setLoadFailed(failed);
+    setItems((shown) => (failed ? (shown ?? []) : data));
   }, [adminOrgId]);
 
   useEffect(() => {
@@ -65,7 +76,7 @@ export default function ApprovalsPage() {
 
   if (status === "loading") return null;
   if (!isAdminAny) {
-    return <p className="text-gray-500">You need admin access for this page.</p>;
+    return <p className="text-gray-500 dark:text-gray-400">You need admin access for this page.</p>;
   }
   if (!items) return null;
 
@@ -79,18 +90,19 @@ export default function ApprovalsPage() {
         <InfoTooltip text="Cover-takes and swaps waiting on your sign-off. Approve to finalize, or reject to undo (a swap goes back to the original people; a cover re-opens for someone else)." />
       </div>
 
+      {loadFailed && <LoadFailed onRetry={load} />}
       {items.length === 0 ? (
-        <p className="text-gray-500">None.</p>
+        !loadFailed && <p className="text-gray-500 dark:text-gray-400">None.</p>
       ) : (
         <ul className="space-y-3">
           {items.map((item) => (
             <li key={`${item.kind}-${item.id}`}>
-              <Card className="flex flex-wrap items-start justify-between gap-3">
+              <Card className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   {item.kind === "cover" ? (
                     <>
                       <p className="flex flex-wrap items-center gap-2 font-semibold">
-                        <Badge tone="indigo">Cover</Badge>
+                        <Badge tone="blue">Cover</Badge>
                         <SetName set={item.set} /> — {roleLabel(item.role)}
                       </p>
                       <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -102,7 +114,7 @@ export default function ApprovalsPage() {
                   ) : (
                     <>
                       <p className="flex flex-wrap items-center gap-2 font-semibold">
-                        <Badge tone="blue">Swap</Badge>
+                        <Badge tone="indigo">Swap</Badge>
                         {roleLabel(item.role)}
                       </p>
                       <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -119,9 +131,9 @@ export default function ApprovalsPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <CardActions>
                   {busyId === item.id ? (
-                    <LoadingDots className="text-indigo-600 dark:text-indigo-400" />
+                    <LoadingDots className="text-indigo-700 dark:text-indigo-400" />
                   ) : (
                     <>
                       <Button size="sm" onClick={() => decide(item, "approve")}>
@@ -136,7 +148,7 @@ export default function ApprovalsPage() {
                       </Button>
                     </>
                   )}
-                </div>
+                </CardActions>
               </Card>
             </li>
           ))}
@@ -153,7 +165,7 @@ function SetName({ set }: { set: SwapSetRef }) {
   return (
     <Link
       href={setLinkPath(set.id)}
-      className="underline decoration-dotted underline-offset-2
+      className="touch-area underline decoration-dotted underline-offset-2
         hover:text-indigo-600 dark:hover:text-indigo-400"
     >
       {set.label ?? "Worship Set"}

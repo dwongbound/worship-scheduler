@@ -85,7 +85,7 @@ export default function TermsPage() {
           Questions about these terms:{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>

@@ -325,7 +325,7 @@ function LoginForm() {
           <h1 className="mb-2 flex justify-center">
             <Wordmark className="h-8 w-auto" />
           </h1>
-          <p className="mb-6 text-center text-sm text-gray-500">
+          <p className="mb-6 text-center text-sm text-gray-500 dark:text-gray-400">
             {mode === "signin" ? "Sign in to your account" : "Create your account"}
           </p>
 
@@ -341,7 +341,7 @@ function LoginForm() {
                   Continue with Google
                 </Button>
               </div>
-              <div className="my-4 flex items-center gap-3 text-xs text-gray-400">
+              <div className="my-4 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                 <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
                 or
                 <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
@@ -443,14 +443,14 @@ function LoginForm() {
             </form>
           )}
 
-          <div className="mt-6 text-center text-sm text-gray-500">
+          <div className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
             {mode === "signin" ? (
               <>
                 Don&rsquo;t have an account?{" "}
                 <button
                   type="button"
                   onClick={() => switchMode("signup")}
-                  className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   Sign up
                 </button>
@@ -461,7 +461,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => switchMode("signin")}
-                  className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   Sign in
                 </button>
@@ -530,7 +530,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => useExistingAccount(c)}
-                  className="mt-2 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="mt-2 text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   {c.isPlaceholder
                     ? "That's me — sign up with that email"
@@ -576,7 +576,7 @@ function VersionFooter() {
   const repo = "https://github.com/dwongbound/worship-scheduler";
 
   return (
-    <p className="mt-4 text-center text-xs text-gray-400">
+    <p className="mt-4 text-center text-xs text-gray-500 dark:text-gray-400">
       v{version}
       {sha && (
         <>
