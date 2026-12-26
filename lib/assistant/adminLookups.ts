@@ -72,6 +72,12 @@ export async function whoIsFree(input: Input, s: Session): Promise<string> {
     }),
   ]);
 
+  // The least busy first: they're who to ask, and a long list is cut at the end.
+  const load = new Map<string, number>();
+  for (const a of around) load.set(a.userId, (load.get(a.userId) ?? 0) + 1);
+  const setsOf = (userId: string) => load.get(userId) ?? 0;
+  userIds.sort((a, b) => setsOf(a) - setsOf(b));
+
   const free: string[] = [];
   const busy: string[] = [];
   for (const userId of userIds) {
@@ -87,7 +93,7 @@ export async function whoIsFree(input: Input, s: Session): Promise<string> {
       [
         short,
         [...new Set(theirs.flatMap((m) => m.roles))].join(", ") || "no roles",
-        `${count(around.filter((a) => a.userId === userId).length, "set")} within 4 weeks either side`,
+        `${count(setsOf(userId), "set")} within 4 weeks either side`,
         playing.length > 0 ? `already on ${listOf(playing.map(setInWords))}` : null,
         theirs.every((m) => !m.active) ? "paused" : null,
       ]

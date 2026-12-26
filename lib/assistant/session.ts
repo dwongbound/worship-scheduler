@@ -159,7 +159,7 @@ export async function openSession(
       orderBy: { name: "asc" },
     }),
   ]);
-  if (!me || scoped.length === 0) return { error: "Join an organization first.", status: 403 };
+  if (!me || scoped.length === 0) return { error: "That isn't one of your organizations.", status: 403 };
 
   const mine = memberships.map((m) => ({ ...m.org, isAdmin: superAdmin || m.isAdmin }));
   const inView = scoped.map((o) => mine.find((m) => m.id === o.id) ?? { ...o, isAdmin: superAdmin });

@@ -197,9 +197,11 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   order = the preference ranking), `params: Json` (the kind + its ids; see
   `lib/schedulingRules.ts`). Rules naming something since deleted are dropped
   on load. Edited in Org settings → Scheduling rules (`components/OrgRules.tsx`).
-- **AiRun** — one call to the AI (`orgId`, `kind`, `model`, token counts; never
-  the question or the answer). Written before the call: a day's rows are the
-  org's cap (`AI_DAILY_LIMIT`).
+- **AiRun** — one use of the AI (`orgId`, `kind`, `model`, token counts, and
+  `userId` for an assistant message; never the question or the answer). Written
+  before the call: a day's rows are the caps (`AI_DAILY_LIMIT`,
+  `AI_CHAT_DAILY_LIMIT`, `AI_CHAT_PERSON_DAILY_LIMIT`). A message is one row
+  however many rounds it takes.
 - **Unavailability** — `RECURRING` (dayOfWeek + startMinute/endMinute, plus an
   optional startDate/endDate bounding the span it repeats over — the /schedule
   form's Repeats: Forever · N weeks · Until a date · Time Range),
@@ -371,7 +373,12 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   /profile's card is `components/AccessKeysCard.tsx`. ✅tested
 - Sets/assignments: `sets`, `sets/[id]` (GET = ONE set in the same shape a
   list row has — what a `?set=` deep link resolves through), `assignments`,
-  `assignments/[id]`, `assignments/confirm-all`.
+  `assignments/[id]`, `assignments/confirm-all`. `sets/[id]` PATCH also moves,
+  resizes and renames a set (`startsAt`/`durationMinutes`/`label`, org admin).
+- Assistant: `assistant` — GET `{ready}` (is AI set up) and POST
+  `AssistantRequest` → a stream of `AssistantEvent`s, one JSON object a line. Any
+  signed-in org member, never an access key. Writes nothing but its `AiRun`.
+  See `lib/assistant/`.
 - Swaps: `swaps`, `swaps/[id]/take`, `swaps/[id]/decline` (the "not me" on an
   open cover — see CoverDecline), `swaps/propose`, `swaps/proposals/*`.
 - Practices: `sets/[id]/practices` (POST, org admin — one ad-hoc practice on
@@ -501,24 +508,38 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   ignored by `buildSchedule`. No code can check a required one: the AI is told
   to keep it, may empty a seat for it, and reports when it couldn't. No key =
   no trace of AI in the UI (kind, icons and tour step are all hidden). `aiClient.ts`
-  is the only door to AI (`askAi`: never throws; the daily cap and the failure
-  wording) and `aiProviders.ts` is which AI: Claude (`ANTHROPIC_API_KEY`), or any
+  is the only door to AI (`askAi`: one schedule, never throws; `claimAiRun`: the
+  daily caps; the failure wording) and `aiProviders.ts` is which AI: Claude (`ANTHROPIC_API_KEY`), or any
   OpenAI-compatible service (`AI_BASE_URL` + `AI_MODEL`, wins when both are set;
   half set = off, never Claude). Nothing else may name a provider; /privacy reads
   it from `aiSettings()`. UI: `StagedScheduleModal.runAi` (a fresh plan carries
   `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,
   `AiWorking` (blocking, Skip keeps the draft), `AiConsidered` (the panel),
   `useAiReady`, `common/AiIcon`. ✅tested
-- `assistant.ts` — the chat in the bottom right corner (`components/Assistant.tsx`,
-  computers only, on the Team page and the review workspace), pure: the two
-  prompts, `buildTeamAsk`, and `checkPlanAnswer`/`checkTeamAnswer`, which turn the
-  model's changes into actions the page already knows and write the label shown
-  for each. It SUGGESTS; the admin applies. Unlike `aiSchedule.ts`, a busy person
-  or a broken rule is a warning, not a refusal. `POST /api/admin/assistant`
-  answers `{reply, suggestions, refused}` and writes nothing: a plan change is
-  staged (`applyPlanActions`), a team change goes through `admin/users/[id]`.
-  Granting admin is left out on purpose. `aiDraft.ts` is the db half shared with
-  Auto schedule. Its own model and cap: `AI_CHAT_MODEL`, `AI_CHAT_DAILY_LIMIT`. ✅tested
+- `assistant/` — the chat's server half. `protocol.ts` is the contract with the
+  browser: lookups run on the server, SCREEN MOVES run at once (nothing is
+  saved), CHANGES are only suggested and applied by the page after a yes, through
+  the buttons' own routes. `session.ts` is the fence: who is asking, their orgs,
+  `setsInView()` (the calendar's visibility rule) and `teamFacts()` (admins only);
+  every read goes through one of those. `refs.ts` gives everything a short name
+  (`p3`, `c1`), so the model can only name what a lookup showed it. `tools.ts` is
+  the list of tools, by who gets them (everyone · admins · an open review); the
+  code is in `lookups`/`adminLookups` (read), `moves` (screen) and
+  `myChanges`/`setChanges`/`adminChanges` (suggest, with OUR label and warnings;
+  a busy person or a broken rule is a warning, never a refusal). `plan.ts`/
+  `team.ts` are the pure checks, `applyPlanChanges` lays plan changes over staged
+  sets. `prompt.ts`: the instructions are the same text for every admin and every
+  member so they cache; anything about the person goes in with their message.
+  Page lines may carry `[set:<id>]`/`[person:<id>]`, turned into short names.
+  `run.ts` is the loop and all its limits; `reply.ts` reads the closing
+  `NEXT: a | b` line into the "next" event. Never sent: emails, set notes, cover
+  reasons, availability notes. Granting admin is left out on purpose.
+  `aiDraft.ts` is the db half shared with Auto schedule. ✅tested
+- `aiConversation.ts` — tool calling and streaming behind one interface, for
+  Claude and for OpenAI-compatible services. History is only ever added to, and
+  goes back exactly as it came (Claude's thinking is tied to it). ✅tested
+  `tests/fake-ai.mjs` plays an AI service from a script typed into the chat, so
+  the true route runs with no key; how is at the top of the file.
 - `ruleNames.ts` — `RuleOptions`, `ruleNamesFrom`: a rule's ids as words.
 - `schedulingRules.ts` — the Rules vocabulary: five person-shaped kinds
   (ONLY_IF_NEEDED, PREFER, SAME_PLAYER weekly-by-set-type or two specific sets,

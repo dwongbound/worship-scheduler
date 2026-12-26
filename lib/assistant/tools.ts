@@ -187,25 +187,25 @@ const TOOLS: Tool[] = [
   {
     name: "move_screen",
     description: `Move the person's screen. It happens at once and saves nothing. One move a call; several calls run in order.
-- go: open "page", with "view" for one of its tabs.
+- go: open "page". org-settings takes a tab in "view": general, teams, scheduling, integrations, notifications or customize.
 - org: switch to "org", or "all".
 - date: show the month or week holding "date".
-- view: switch the page's view to "view".
-- filter: narrow what's listed by "text", "status" or "team". "" clears one.
+- view: switch to "view": month or week on availability; 3 months, 6 months or year on my-schedule.
+- filter: narrow what's listed. "" clears one. The calendar takes "text" (a person's name, or me), "status" (understaffed, confirmed, unconfirmed, cover or all) and "team". Availability takes "status" (todo or all). Team takes "team". The review takes "text" (a person's name).
 - open-set: open "set". open-person: open "person" on the Team page.
 - point: ring "sets" or "people" on the page for a few seconds.
 - close: close what's open over the page.
-- preview: open the schedule review for "from" to "to". Nothing in it is saved.
-- group: in the review, group by "view". auto-schedule: in the review, fill its open seats.`,
+- preview: open the schedule review for "from" to "to". On create it makes a new schedule for those dates; from anywhere else it opens the sets already on the calendar. Nothing in it is saved.
+- group: in the review, group by "view": type, week or date. auto-schedule: in the review, fill its open seats.`,
     parameters: object(
       {
         do: oneOf(SCREEN_MOVES),
         page: oneOf(PAGES),
-        view: text("A tab, view or grouping, in the words the page uses"),
+        view: text("A tab, view or grouping"),
         org: text("The org, such as o1, or all"),
         date: text(DATE),
         text: text("What to filter by"),
-        status: text("In the words the page uses"),
+        status: text("One of the words above"),
         team: TEAM,
         set: SET,
         person: PERSON,

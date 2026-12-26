@@ -20,6 +20,8 @@
 // "$c" is the first set in the latest answer (likewise $p, $a, $t…) and
 // "$Kate" is the short name of whoever's name starts that way.
 //
+// What the app sends it is printed here, tool answers included.
+//
 // Or say one of PHRASES below. "decline", "stop halfway", "break", "busy" and
 // "think slowly" are the ways a real one goes wrong.
 import { createServer } from "node:http";
@@ -72,7 +74,7 @@ function filledIn(args, messages) {
     const found =
       name.length === 1
         ? latest.match(new RegExp(`\\b${name}\\d+\\b`))?.[0]
-        : all.match(new RegExp(`\\b([a-z]\\d+) ${name}`))?.[1];
+        : all.match(new RegExp(`\\b([a-z]\\d+)(?: \\|)? ${name}`))?.[1];
     return found ?? whole;
   });
 }
@@ -82,6 +84,9 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Answer one request the way a real service would, a few letters at a time. */
 async function answer(body, res) {
   const { messages } = body;
+  // What the app just told it, which is the only place to read a tool's answer.
+  const since = messages.findLastIndex((m) => m.role === "assistant") + 1;
+  for (const m of messages.slice(since)) console.log(`--- ${m.role}\n${m.content}`);
   const asked = messages.findLastIndex((m) => m.role === "user");
   const words = wordsOf(messages[asked]);
   if (words === "break") return void res.writeHead(500).end();

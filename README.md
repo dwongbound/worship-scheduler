@@ -165,11 +165,12 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `APNS_BUNDLE_ID` | optional⁹ | optional⁹ | defaults to `com.tapworship.app`⁹ |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | only if not `<NEXTAUTH_URL>/api/google-calendar/callback`⁷ | unset | unset |
 | `GOOGLE_CALENDAR_WEBHOOK_URL` | your HTTPS tunnel's `…/api/google-calendar/webhook`⁷ | unset | unset |
-| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI scheduling with Claude¹⁰ |
+| `ANTHROPIC_API_KEY` | optional¹⁰ | optional¹⁰ | set to turn on AI with Claude¹⁰ |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_PROVIDER_NAME` | optional¹⁰ | optional¹⁰ | set to use another AI instead¹⁰ |
 | `AI_MODEL` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6`; required with `AI_BASE_URL`¹⁰ |
 | `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | schedules per org per day, default `30`¹⁰ |
-| `AI_CHAT_MODEL` / `AI_CHAT_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | the assistant's own model and messages per org per day¹⁰ |
+| `AI_CHAT_MODEL` | optional¹⁰ | optional¹⁰ | the assistant's own model¹⁰ |
+| `AI_CHAT_DAILY_LIMIT` / `AI_CHAT_PERSON_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | assistant messages per org and per person per day, default `200` and `40`¹⁰ |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
 | `SPOTIFY_CLIENT_ID` / `_SECRET` | optional⁵ | optional⁵ | set to enable playlists⁵ |
 | `SPOTIFY_DRY_RUN` | `1` (fake playlists) | `1` (optional) | unset (create for real) |
@@ -331,8 +332,8 @@ directly. Changing it takes effect on the next deploy.
 
 Optional. With an AI connected, **Auto schedule** has it look over the plan the
 scheduling rules just drafted and improve it. With none connected, nothing is
-sent anywhere, no AI wording or icon shows, and Auto schedule works on the rules
-alone.
+sent anywhere, no AI wording or icon shows, there is no assistant, and Auto
+schedule works on the rules alone.
 
 **What an admin sees**
 
@@ -357,26 +358,41 @@ alone.
 4. Nothing is saved until the admin applies the preview. If the AI fails, the
    rules' draft stays and a message says why.
 
-**The assistant.** A sparkle in the bottom right corner of the Team page and the
-schedule preview (computers only) opens a chat about that page: "put John on
-electric guitar on the 14th, but keep the guitarists spread out", "take Sam off
-Youth". It answers and lists the changes it suggests; nothing happens until the
-admin presses Apply.
+**The assistant.** A chat that anyone signed in can open. It can do three kinds of
+thing, and the line between them is the point:
 
-- On the preview a change is staged like a hand edit, and ⌘Z takes it back.
-- On the Team page it goes through the same admin routes as the page's own
-  controls. It can add, remove, rename and pause people and change their roles. It
-  can't grant admin access.
-- Each suggestion is checked and worded by `lib/assistant.ts`, not by the AI.
-  Someone who is busy or a broken rule is a warning, since rules never stop an
-  admin; a seat or person that doesn't exist is refused.
-- The route is `POST /api/admin/assistant`; it changes nothing itself. A new page
-  joins in by rendering `components/Assistant.tsx` with its own apply function.
+- **Look things up:** sets, people, who's free, their own schedule and
+  availability, and for admins approvals, who has answered and what changed.
+  It reads as the person asking, so it never knows more than they could find in
+  the app.
+- **Move the screen:** open a page or a set, change the month, filter, open the
+  schedule review. This happens at once, since nothing is saved.
+- **Suggest changes:** each one is checked against the database and shown as a
+  card in our own words, with a warning when someone is busy, a rule would break
+  or people will be messaged. Nothing changes until they press Apply, and it
+  then goes through the same routes as the app's own buttons. It can't grant
+  admin access.
 
-**What is sent:** names, roles, whether each person is free on each date (never
-why), the dates they already serve, and the rules; for the assistant, also the
-messages typed to it and, on the Team page, who is an admin and how many upcoming
-sets each person has. Never emails, passwords or notes. `/privacy` says so and names the provider in use.
+`POST /api/assistant` streams the answer (`lib/assistant/protocol.ts` is the
+format) and writes nothing. The AI looks things up in rounds, at most 8 a message
+(`lib/assistant/run.ts`). A new lookup, move or change is one entry in
+`lib/assistant/tools.ts`.
+
+To try it with no key, `tests/fake-ai.mjs` stands in for an AI service and follows
+a script:
+
+```bash
+node tests/fake-ai.mjs 3299
+AI_BASE_URL=http://localhost:3299/v1 AI_MODEL=fake npm run dev
+```
+
+**What is sent.** For Auto schedule: names, roles, whether each person is free on
+each date (never why), the dates they already serve, and the rules. For the
+assistant: the messages typed to it, a few lines about the page that's open, and
+what it looks up to answer, which can be names, teams, roles, sets with their
+songs and practices, who has confirmed or needs cover, and the person's own
+availability. Never emails, passwords, set notes or the reasons people give.
+`/privacy` says so and names the provider in use.
 
 **Choosing the AI** (`lib/aiProviders.ts`). Set these on the server and redeploy.
 
@@ -413,9 +429,12 @@ weak answer means fewer useful changes, not a broken schedule.
 
 **Cost and limits.** Calls bill the key's own account, so set a monthly spend
 limit there. `AI_DAILY_LIMIT` caps schedules per org per day (default 30) and
-`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 100); `0` pauses either.
+`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 200, everyone in the org
+together) beside `AI_CHAT_PERSON_DAILY_LIMIT` for one person (default 40); `0`
+pauses any of them. A message counts once however many lookups it takes.
 The assistant uses `AI_CHAT_MODEL`: by default `claude-sonnet-5-6` with Claude,
-and `AI_MODEL` with any other service. The `ai_runs` table records the model and tokens of each run, never
+and `AI_MODEL` with any other service, which has to support tool calling. The
+`ai_runs` table records who asked, the model and the tokens of each run, never
 the question or the answer.
 
 ## Google Calendar

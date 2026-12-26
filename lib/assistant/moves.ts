@@ -18,7 +18,7 @@ export const PAGES: AppPage[] = [
   "org-settings",
   "profile",
 ];
-const ADMIN_PAGES: AppPage[] = ["create", "team", "approvals", "org-settings"];
+const ADMIN_PAGES: AppPage[] = ["create", "team", "approvals"];
 /** The browser goes to the right page by itself for these. */
 const FROM_ANYWHERE: ScreenActionName[] = ["go", "org", "open-set", "open-person", "preview"];
 /** What a page may be able to do once it's been opened. Its own say is final. */
@@ -40,7 +40,10 @@ export async function moveScreen(input: Input, s: Session): Promise<string> {
   if (move === "preview") for (const m of IN_REVIEW) s.can.add(m);
   s.emit({ type: "screen", action });
   s.didSomething = true;
-  return "Sent to their screen.";
+  // The browser has the last word, and this answer can't wait for it.
+  return move === "org"
+    ? "Sent to their screen. Lookups change over with their next message."
+    : "Sent to their screen.";
 }
 
 /** The move with everything it names checked, or what's wrong with it. */
