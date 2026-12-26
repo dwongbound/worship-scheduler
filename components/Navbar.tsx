@@ -21,6 +21,7 @@ import { setNavDirection } from "@/lib/navDirection";
 import { useSwipe } from "./SwipeProvider";
 import { applyTheme, getStoredTheme, storeTheme, type Theme } from "@/lib/theme";
 import type { ApiAvailabilityStatus, ApiNotifications } from "@/lib/types";
+import { APP_NAME } from "@/lib/brand";
 
 // Fired by the Swaps tab after any swap action so the red dot refreshes
 // immediately instead of waiting for the next poll.
@@ -97,7 +98,7 @@ export default function Navbar() {
   // next splash, and the browser tab's title while signed in.
   const look = lookOrg(orgs, viewOrgId, adminOrgId);
   const appName = look?.appName ?? DEFAULT_LOOK.appName;
-  // The loading screen names the active org, never "Rotaly" (loadingName).
+  // The loading screen names the active org, never the product's (loadingName).
   const splashName = loadingName(look) ?? DEFAULT_LOOK.appName;
   useEffect(() => {
     if (!look || !logoIcon) return;
@@ -114,7 +115,7 @@ export default function Navbar() {
   }, [brandColor]);
   const titleSet = useRef(DEFAULT_LOOK.appName);
   useEffect(() => {
-    // Next re-applies the layout's "Rotaly" on navigation, so this runs again
+    // Next re-applies the layout's title on navigation, so this runs again
     // with each path; a page with a title of its own keeps it. Also replaces
     // the name it set last, so clearing the name takes the tab back.
     if (document.title === DEFAULT_LOOK.appName || document.title === titleSet.current) {
@@ -435,9 +436,9 @@ export default function Navbar() {
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
-          <Link href="/calendar" aria-label="Rotaly home" className="touch-area shrink-0">
+          <Link href="/calendar" aria-label={`${APP_NAME} home`} className="touch-area shrink-0">
             {/* Until my orgs load, the default (Classic tw), which is what
-                nearly every org shows; never an empty box or the Rotaly mark. */}
+                nearly every org shows; never an empty box. */}
             <Logo className="h-9 w-9" icon={logoIcon ?? DEFAULT_APP_ICON} />
           </Link>
           {/* Desktop tab area — hidden on phones AND tablets, where the

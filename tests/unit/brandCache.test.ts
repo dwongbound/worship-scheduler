@@ -37,7 +37,7 @@ describe("the loading screen's name", () => {
   it("is nothing without an org", () => {
     expect(loadingName(null)).toBeNull();
   });
-  it("shows what was remembered, and no name for nothing or for \"Rotaly\"", () => {
+  it("shows what was remembered, and no name for nothing or for the product's own", () => {
     const look = (appName: string) => ({ appName, appIcon: "teal", brandColor: "#3e8a9e" });
     expect(rememberedName(look("Grace Church"))).toBe("Grace Church");
     expect(rememberedName(look(DEFAULT_LOOK.appName))).toBeNull();
