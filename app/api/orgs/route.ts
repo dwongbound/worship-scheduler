@@ -4,19 +4,19 @@
 // oldest org first. Also the app's regular touchpoint for syncing env-declared
 // orgs into the db (OrgProvider hits this on every page load).
 import { NextResponse } from "next/server";
-import { getSessionUser, isSuperAdmin } from "@/lib/auth";
-import { ensureOrgsSynced, getMyMemberships } from "@/lib/org";
+import { isSuperAdmin, loadForSessionUser } from "@/lib/auth";
+import { ensureOrgsSynced } from "@/lib/org";
 import { orgBranding } from "@/lib/orgBranding";
 import { prisma } from "@/lib/prisma";
 
 const LOOK_FIELDS = {
   id: true,
+  name: true,
   appIcon: true,
   brandColor: true,
   appName: true,
   loadingMessage: true,
 } as const;
-const LOOK_FIELDS_WITH_NAME = { ...LOOK_FIELDS, name: true } as const;
 
 // The parts of an org's look the website itself wears: the navbar logo, and
 // the name + line its loading screen shows (remembered on the device).
@@ -26,37 +26,34 @@ function pickLook(org: Parameters<typeof orgBranding>[0]) {
 }
 
 export async function GET() {
-  const user = await getSessionUser();
-  if (!user) {
+  const found = await loadForSessionUser(async (user) => {
+    // Its write is the env's org list, the same whoever is asking.
+    await ensureOrgsSynced();
+    // Super-admins administer every org, so they see them all (each as admin) —
+    // not just the ones they've joined.
+    if (isSuperAdmin(user.email)) {
+      const orgs = await prisma.org.findMany({
+        orderBy: { createdAt: "asc" },
+        select: LOOK_FIELDS,
+      });
+      return orgs.map((org) => ({ org, isAdmin: true }));
+    }
+    return prisma.orgMembership.findMany({
+      where: { userId: user.id },
+      select: { isAdmin: true, org: { select: LOOK_FIELDS } },
+      orderBy: { org: { createdAt: "asc" } },
+    });
+  });
+  if (!found) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await ensureOrgsSynced();
-
-  // Super-admins administer every org, so they see them all (each as admin) —
-  // not just the ones they've joined.
-  if (isSuperAdmin(user.email)) {
-    const orgs = await prisma.org.findMany({
-      orderBy: { createdAt: "asc" },
-      select: LOOK_FIELDS_WITH_NAME,
-    });
-    return NextResponse.json(
-      orgs.map((o) => ({ id: o.id, name: o.name, isAdmin: true, ...pickLook(o) }))
-    );
-  }
-
-  const memberships = await getMyMemberships(user.id);
-  const looks = await prisma.org.findMany({
-    where: { id: { in: memberships.map((m) => m.orgId) } },
-    select: LOOK_FIELDS,
-  });
-  const lookOf = new Map(looks.map((o) => [o.id, pickLook(o)]));
   return NextResponse.json(
-    memberships.map((m) => ({
-      id: m.orgId,
-      name: m.orgName,
-      isAdmin: m.isAdmin,
-      ...(lookOf.get(m.orgId) ?? pickLook({ appIcon: null, brandColor: null })),
+    found.data.map(({ org, isAdmin }) => ({
+      id: org.id,
+      name: org.name,
+      isAdmin,
+      ...pickLook(org),
     }))
   );
 }

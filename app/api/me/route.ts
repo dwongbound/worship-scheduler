@@ -2,7 +2,7 @@
 // PUT /api/me — update them (password only if provided).
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, readSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { TEAM_ROLE_FIELDS } from "@/lib/teamRoleStore";
 import { orgBranding } from "@/lib/orgBranding";
@@ -30,7 +30,9 @@ function isEmailish(value: string): boolean {
 }
 
 export async function GET() {
-  const user = await getSessionUser();
+  // The read below is of the account itself, so it doubles as the check that
+  // the account is still there.
+  const user = await readSessionToken();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -24,10 +24,10 @@
 // cascade). Used by the "Delete set" button in the set detail modal.
 import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionUser, isSuperAdmin } from "@/lib/auth";
-import { requireOrgAdminFor, resolveOrgScope } from "@/lib/org";
+import { getScopedUser, requireOrgAdminFor } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import { visibleSetsFilter } from "@/lib/sets";
-import { SET_INCLUDE, withPendingOwners } from "@/lib/setPayload";
+import { loadSets } from "@/lib/setPayload";
 // Value import (not `import type`) — Prisma.DbNull is a runtime sentinel.
 import { Prisma } from "@/lib/generated/prisma/client";
 import { isValidMD } from "@/lib/md";
@@ -50,30 +50,25 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const user = await getSessionUser();
-  if (!user) {
+  const viewer = await getScopedUser(null);
+  if (!viewer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const { user, scope } = viewer;
 
   // Scoped to the orgs this person can see, then filtered by the same
   // private-set rule as the list — a link to a set they aren't allowed to see
   // is a 404, exactly as if it didn't exist.
-  const scope = await resolveOrgScope(user.id, null);
-  const set = await prisma.set.findFirst({
-    where: {
-      id,
-      orgId: { in: scope },
-      ...visibleSetsFilter({
-        userId: user.id,
-        isSuperAdmin: isSuperAdmin(user.email),
-      }),
-    },
-    include: SET_INCLUDE,
+  const [set] = await loadSets({
+    id,
+    orgId: { in: scope },
+    ...visibleSetsFilter({
+      userId: user.id,
+      isSuperAdmin: isSuperAdmin(user.email),
+    }),
   });
   if (!set) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const [withOwners] = await withPendingOwners([set]);
-  return NextResponse.json(withOwners);
+  return NextResponse.json(set);
 }
 
 export async function PATCH(

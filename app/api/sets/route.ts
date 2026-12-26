@@ -10,24 +10,20 @@
 // POST /api/sets — an org admin creates a one-off ("ad-hoc") set from the
 // calendar's inline "+" button. Org comes from the set's team.
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser, isSuperAdmin } from "@/lib/auth";
-import { resolveOrgScope, requireOrgAdminFor } from "@/lib/org";
+import { isSuperAdmin } from "@/lib/auth";
+import { getScopedUser, requireOrgAdminFor } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
-import { SET_INCLUDE, withPendingOwners } from "@/lib/setPayload";
+import { loadSets } from "@/lib/setPayload";
 import { validateSlotCapacities, parseGroupChatLeadDays } from "@/lib/constants";
 import { resolveSetsWindow, visibleSetsFilter } from "@/lib/sets";
 import { syncSetsAfterResponse } from "@/lib/googleCalendar";
 
 export async function GET(req: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
+  const viewer = await getScopedUser(req.nextUrl.searchParams.get("orgId"));
+  if (!viewer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const scope = await resolveOrgScope(
-    user.id,
-    req.nextUrl.searchParams.get("orgId")
-  );
+  const { user, scope } = viewer;
 
   // Past sets are kept (not hidden) so the calendar can show recent history —
   // the client renders anything before "now" dimmed (see CalendarMonth's
@@ -36,30 +32,19 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("from"),
     req.nextUrl.searchParams.get("to")
   );
-  const sets = await prisma.set.findMany({
-    where: {
-      orgId: { in: scope },
-      startsAt: { gte: start, lte: end },
-      // Private sets are visible only to the people assigned to them, to
-      // admins of their org, and to super-admins. Normal (public) sets are
-      // unaffected. See lib/sets.ts visibleSetsFilter.
-      ...visibleSetsFilter({
-        userId: user.id,
-        isSuperAdmin: isSuperAdmin(user.email),
-      }),
-    },
-    orderBy: { startsAt: "asc" },
-    include: SET_INCLUDE,
+  const sets = await loadSets({
+    orgId: { in: scope },
+    startsAt: { gte: start, lte: end },
+    // Private sets are visible only to the people assigned to them, to
+    // admins of their org, and to super-admins. Normal (public) sets are
+    // unaffected. See lib/sets.ts visibleSetsFilter.
+    ...visibleSetsFilter({
+      userId: user.id,
+      isSuperAdmin: isSuperAdmin(user.email),
+    }),
   });
 
-  // A seat mid-handoff (a taken cover or an accepted swap awaiting approval)
-  // already shows the taker, but still belongs to its original owner — resolve
-  // them once for the whole window so the client can tell the two apart. The
-  // MD rules need it most: without it a set whose MD asked for cover reads as
-  // having no MD the moment someone offers to take the slot.
-  const withOwners = await withPendingOwners(sets);
-
-  return NextResponse.json(withOwners);
+  return NextResponse.json(sets);
 }
 
 export async function POST(req: NextRequest) {
