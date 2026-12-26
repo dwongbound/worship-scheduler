@@ -29,8 +29,11 @@ struct TeamView: View {
   /// The org the list on screen belongs to (OrgSwitchCover).
   @State private var loadedFor: String?
 
+  /// The member pages pushed over the list, so the assistant can open one.
+  @State private var memberPath: [String] = []
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $memberPath) {
       content
         .animation(Motion.phase, value: phase)
         .navigationTitle("Team")
@@ -91,14 +94,7 @@ struct TeamView: View {
           }
         }
         .sheet(isPresented: $inviting) { InviteSheet() }
-        // The assistant's chat, opened from its sparkle (AssistantButton).
-        .sheet(isPresented: Bindable(model).assistantOpen) { Group {
-          AssistantSheet(
-            page: .team,
-            examples: ["Who isn't on a team?", "Who has no roles yet?"],
-            users: users
-          ) { await load() }
-        }.backdropFocus() }
+        .assistantScreen(.team) { assistantSay() }
     }
   }
 
@@ -716,5 +712,56 @@ private struct HardTopEdge: ViewModifier {
     } else {
       content
     }
+  }
+}
+
+// MARK: Assistant
+
+extension TeamView {
+  /// What Team tells the assistant, and the moves it makes: a team's chip,
+  /// a search, and a member's page.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase == .loaded },
+      about: {
+        let team = teams.first { $0.id == teamFilter }?.name
+        return [
+          "The Team page lists all \(users.count) people in this org.",
+          "Showing: \(team.map { "people on \($0)" } ?? "everyone")\(query.isEmpty ? "" : ", searched for \"\(query)\"").",
+          "Teams: \(teams.map(\.name).joined(separator: ", ")).",
+        ]
+      },
+      moves: [
+        "filter": { action in
+          guard case .filter(let text, _, let teamId) = action else { return "" }
+          if let teamId {
+            if !teamId.isEmpty && !teams.contains(where: { $0.id == teamId }) {
+              throw AssistantMoveError(message: "That team isn't in this org.")
+            }
+            withAnimation(.smooth(duration: 0.25)) {
+              teamFilter = teamId.isEmpty ? nil : teamId
+              // A search shows everyone, so picking a team ends it.
+              if text == nil { query = ""; model.teamSearchOpen = false }
+            }
+          }
+          if let text {
+            withAnimation(.smooth(duration: 0.25)) {
+              query = text
+              model.teamSearchOpen = !text.isEmpty
+            }
+          }
+          if let text, !text.isEmpty { return "Searched for \(text)" }
+          return teams.first { $0.id == teamFilter }.map { "Showing \($0.name)" } ?? "Showing everyone"
+        },
+        "open-person": { action in
+          guard case .openPerson(let id) = action, let user = users.first(where: { $0.id == id }) else {
+            throw AssistantMoveError(message: "They aren't in this org.")
+          }
+          memberPath = [id]
+          return "Opened \(user.name)"
+        },
+      ],
+      refresh: { await load() }
+    )
   }
 }

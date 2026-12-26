@@ -49,6 +49,7 @@ struct RequestsView: View {
           .padding(.bottom, 170)
         }
         .refreshable { await load() }
+        .assistantScreen(.requests) { assistantSay() }
         .overlay(alignment: .bottomTrailing) {
           if !model.readOnly {
             Button { creating = true } label: { PlusDisc(rotated: false) }
@@ -148,6 +149,23 @@ private struct ProgressBar: View {
     }
     .frame(height: 8)
     .accessibilityHidden(true)
+  }
+}
+
+// MARK: Assistant
+
+extension RequestsView {
+  /// What Admin › Requests tells the assistant: the org's availability requests.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        let ymd = { (d: Date) in d.formatted(.iso8601.year().month().day()) }
+        return ["Admin › Requests lists the org's \(requests.count) availability requests."]
+          + requests.prefix(6).map { "Request: \($0.name ?? "Availability"), \(ymd($0.startDate)) to \(ymd($0.endDate))." }
+      },
+      refresh: { await load() }
+    )
   }
 }
 

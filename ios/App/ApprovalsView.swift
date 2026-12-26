@@ -33,6 +33,7 @@ struct ApprovalsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
+        .assistantScreen(.approvals) { assistantSay() }
         .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
         .task(id: model.adminOrgID) { await HiccupLog.watch("Approvals") { await load() } }
         .confirmationDialog(
@@ -143,6 +144,22 @@ struct ApprovalsView: View {
       actionError = model.handle(error)
     }
     await load()
+  }
+}
+
+// MARK: Assistant
+
+extension ApprovalsView {
+  /// What Approvals tells the assistant: what's waiting, in the web's words.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        ["\(items.count) covers and swaps are waiting for an answer."]
+          + items.prefix(8).map { "Waiting: \($0.summary), \(AssistantWords.day($0.firstDate))." }
+      },
+      refresh: { await load() }
+    )
   }
 }
 

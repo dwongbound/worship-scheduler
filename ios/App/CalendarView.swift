@@ -78,6 +78,7 @@ struct CalendarView: View {
       .navigationDestination(for: SetLink.self) { link in
         SetDetailView(set: allSets.first { $0.id == link.id } ?? opened[link.id], reload: load)
           .pausesTabSwipe()
+          .assistantSet { assistantSet(link.id) }
       }
       // Its own Task: clearing the id straight away mustn't cancel the fetch.
       .onChange(of: model.openSetID, initial: true) { _, id in
@@ -86,6 +87,7 @@ struct CalendarView: View {
         Task { await openFromNotification(id) }
       }
       .refreshable { await load() }
+      .assistantScreen(.calendar) { assistantSay() }
       .task(id: monthKey) { await load() }
       .onChange(of: monthKey) { _, key in
         // The day under the grid follows the month: today when it's this
@@ -256,6 +258,75 @@ struct CalendarView: View {
     } catch {
       if let message = model.handle(error), key == monthKey { phase = .failed(message) }
     }
+  }
+}
+
+// MARK: Assistant
+
+extension CalendarView {
+  /// What the Calendar tells the assistant, and the moves it makes: the
+  /// month and day on screen, a set opened, a set pointed out (its day).
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { loaded[monthKey] != nil },
+      about: {
+        let day = SetCalendar.date(ymd: selected, calendar: calendar)
+        let onDay = sets.filter { SetCalendar.ymd($0.startsAt, calendar: calendar) == selected }
+        return [
+          "The month on screen is \(AssistantWords.month(month)), with \(sets.count) sets.",
+          "The day picked is \(day.map(AssistantWords.day) ?? selected): "
+            + (onDay.isEmpty ? "no sets." : onDay.map { "\($0.label ?? "Set") [set:\($0.id)]" }.joined(separator: ", ") + "."),
+        ]
+      },
+      moves: [
+        "date": { action in
+          guard case .date(let ymd) = action, let day = SetCalendar.date(ymd: ymd, calendar: calendar) else {
+            throw AssistantMoveError(message: "That isn't a date.")
+          }
+          withAnimation(.smooth(duration: 0.25)) {
+            month = SetCalendar.monthStart(day, calendar: calendar)
+            selected = ymd
+          }
+          return "Showing \(AssistantWords.day(day))"
+        },
+        "point": { action in
+          guard case .point(let ids, _) = action, let id = ids.first else {
+            throw AssistantMoveError(message: "I couldn't find that on this page.")
+          }
+          let set: ApiSet
+          if let known = allSets.first(where: { $0.id == id }) { set = known } else { set = try await model.api.set(id: id) }
+          withAnimation(.smooth(duration: 0.25)) {
+            month = SetCalendar.monthStart(set.startsAt, calendar: calendar)
+            selected = SetCalendar.ymd(set.startsAt, calendar: calendar)
+          }
+          return "Showing \(AssistantWords.day(set.startsAt))"
+        },
+        "open-set": { action in
+          guard case .openSet(let id) = action else { return "" }
+          path = []
+          await openFromNotification(id)
+          guard path.last?.id == id else { throw AssistantMoveError(message: "That set didn't open.") }
+          return "Opened \(opened[id]?.label ?? "the set")"
+        },
+      ],
+      refresh: { await load() }
+    )
+  }
+
+  /// The set pushed over the Calendar, while it's showing.
+  private func assistantSet(_ id: String) -> AssistantScreen {
+    AssistantScreen(
+      about: {
+        guard let set = allSets.first(where: { $0.id == id }) ?? opened[id] else { return ["A set is open [set:\(id)]."] }
+        return ["A set is open: \(set.label ?? "Set"), \(AssistantWords.day(set.startsAt)) [set:\(id)]."]
+      },
+      moves: [
+        "close": { _ in
+          path = []
+          return "Closed it"
+        },
+      ]
+    )
   }
 }
 
