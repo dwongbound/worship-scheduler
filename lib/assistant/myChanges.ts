@@ -214,7 +214,9 @@ async function suggestWeekly(ask: Input, s: Session): Promise<string> {
     named.includes(d.slice(0, 3).toLowerCase()) ? [i] : []
   );
   const hours = hoursIn(ask);
-  if (daysOfWeek.length === 0 || !hours) return 'Give "weekdays", and "start" and "end" as HH:MM.';
+  // Every day named has to be one, or the wrong pattern would be suggested.
+  const readable = named.length > 0 && daysOfWeek.length === new Set(named).size;
+  if (!readable || !hours) return 'Give "weekdays", and "start" and "end" as HH:MM.';
   const until = ask.until ? dayIn(ask.until) : null;
   if (ask.until && !until) return 'Give "until" as YYYY-MM-DD.';
   if (until && endOf({ startsAt: until, durationMinutes: 1440 }) < s.now) {
