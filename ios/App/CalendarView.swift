@@ -59,7 +59,7 @@ struct CalendarView: View {
           loadedList.loadedContent()
         }
       }
-      .animation(.easeInOut(duration: 0.35), value: phase == .loading && loaded[monthKey] == nil)
+      .animation(Motion.reveal, value: phase == .loading && loaded[monthKey] == nil)
       .toolbar {
         // Top right, across from the title, like Apple's Calendar.
         // All / one org (OrgMenu.swift), the only thing up here: with "Today"

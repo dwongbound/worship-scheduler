@@ -32,7 +32,7 @@ struct TeamView: View {
   var body: some View {
     NavigationStack {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
@@ -165,7 +165,7 @@ struct TeamView: View {
       model.adminPeopleCount = freshUsers.count
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }

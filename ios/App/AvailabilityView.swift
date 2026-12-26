@@ -46,7 +46,7 @@ struct AvailabilityView: View {
   var body: some View {
     NavigationStack {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .pageHeader("Availabilities") {
           // The form bar, sticky above the tab bar and riding it as it
           // slims (Dylan 2026-12-21/22). Its + is a separate thing above it.

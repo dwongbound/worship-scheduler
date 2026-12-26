@@ -39,7 +39,7 @@ struct MySetsView: View {
   var body: some View {
     NavigationStack {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .pageHeader("My Schedule") { EmptyView() }
         // All / one org (OrgMenu.swift); nothing when I'm in one org.
         .toolbar { OrgMenuToolbarItem() }
@@ -215,7 +215,7 @@ struct MySetsView: View {
         covers = freshCovers
         proposals = freshAsks
       }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }

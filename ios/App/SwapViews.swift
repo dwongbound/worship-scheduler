@@ -128,7 +128,7 @@ struct SwapPickerSheet: View {
   var body: some View {
     NavigationStack {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .navigationTitle("Swap \(RoleLabels.label(for: seat.role))")
         .navigationBarTitleDisplayMode(.inline)
         .sheetChrome(close: { dismiss() })
@@ -211,7 +211,7 @@ struct SwapPickerSheet: View {
       // row, but re-sorting across pages would move rows under a thumb.
       candidates = reset ? page.items : candidates + page.items.filter { fresh in !candidates.contains { $0.id == fresh.id } }
       hasMore = page.hasMore && !page.items.isEmpty
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) {
         if reset { phase = .failed(message) } else { hasMore = false }

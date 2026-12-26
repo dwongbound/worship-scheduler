@@ -94,14 +94,14 @@ struct SetNotesSection: View {
   private func load() async {
     do {
       let fresh = try await model.api.noteLog(setId: setId)
-      withAnimation(.easeInOut(duration: 0.35)) { log = fresh }
+      withAnimation(Motion.reveal) { log = fresh }
     } catch is CancellationError {
       return
     } catch {
       // The log is extra; the current note still shows without it.
       _ = model.handle(error)
     }
-    withAnimation(.easeInOut(duration: 0.35)) { loaded = true }
+    withAnimation(Motion.reveal) { loaded = true }
   }
 
   private func send() async {
@@ -226,7 +226,7 @@ struct PracticeFreeView: View {
     error = nil
     do {
       let fresh = try await model.api.practiceAvailability(setId: setId, practiceId: practice.id).sorted
-      withAnimation(.easeInOut(duration: 0.35)) { people = fresh }
+      withAnimation(Motion.reveal) { people = fresh }
     } catch {
       self.error = model.handle(error)
     }

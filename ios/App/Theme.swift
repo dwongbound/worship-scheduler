@@ -106,3 +106,13 @@ private struct ClearsTabBar: ViewModifier {
     content.contentMargins(.bottom, barHeight + extra, for: .scrollContent)
   }
 }
+
+/// The app's shared animation curves (2026-12-25), so a screen loading on
+/// one tab settles the same way it does on the next. Each page used to spell
+/// these out itself, and the same intent drifted between 0.3 and 0.35s.
+enum Motion {
+  /// A loaded screen replacing its skeleton or spinner: a calm cross-fade.
+  static let reveal = Animation.easeInOut(duration: 0.35)
+  /// A screen's phase changing (loading → loaded → failed) under `.animation`.
+  static let phase = Animation.smooth(duration: 0.3)
+}

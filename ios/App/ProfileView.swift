@@ -280,7 +280,7 @@ struct ProfileView: View {
     loadError = nil
     do {
       let fresh = try await model.api.profile()
-      withAnimation(.easeInOut(duration: 0.35)) { profile = fresh }
+      withAnimation(Motion.reveal) { profile = fresh }
       name = fresh.name ?? ""
       email = fresh.email ?? ""
     } catch {
