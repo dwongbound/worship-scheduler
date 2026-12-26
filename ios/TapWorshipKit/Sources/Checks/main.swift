@@ -1289,6 +1289,8 @@ check("tour: never says \"set\", one short sentence each",
 
 checkSameAnswers()
 
+checkAssistant(signedIn: signedIn)
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
 

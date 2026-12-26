@@ -129,9 +129,12 @@ public struct APIClient: Sendable {
   /// Writes, and reads that wait on Google, keep the system's longer limit:
   /// a slow save mustn't be reported as failed while the server finishes it.
   public static let slowTimeout: TimeInterval = 60
+  /// The AI assistant thinks before it answers (the route allows 120 s).
+  public static let assistantTimeout: TimeInterval = 120
 
   /// Pure: the timeout for one request.
   public static func timeout(method: String, path: String) -> TimeInterval {
+    if path.hasPrefix("/api/assistant") { return assistantTimeout }
     guard method.uppercased() == "GET" else { return slowTimeout }
     // Import's calendar list and preview read the person's Google Calendar.
     if path.hasPrefix("/api/google-calendar/") { return slowTimeout }

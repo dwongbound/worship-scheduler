@@ -49,6 +49,7 @@ struct RequestsView: View {
           .padding(.bottom, 170)
         }
         .refreshable { await load() }
+        .assistantScreen(.requests) { assistantSay() }
         .overlay(alignment: .bottomTrailing) {
           if !model.readOnly {
             Button { creating = true } label: { PlusDisc(rotated: false) }
@@ -60,6 +61,8 @@ struct RequestsView: View {
         }
       }
     }
+    // A failed load fades in like a loaded one, rather than popping.
+    .animation(Motion.phase, value: phase)
     .adminHeaderInset()
     .background(Color.twPage)
     .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
@@ -84,6 +87,8 @@ struct RequestsView: View {
         Spacer()
         Text("\(done)/\(total)")
           .font(TW.subheadline.weight(.semibold).monospacedDigit())
+          // Rolls when a refresh brings in new answers.
+          .contentTransition(.numericText())
           .foregroundStyle(done == total && total > 0 ? Color.green : .secondary)
       }
       ProgressBar(value: total == 0 ? 0 : Double(done) / Double(total))
@@ -144,6 +149,23 @@ private struct ProgressBar: View {
     }
     .frame(height: 8)
     .accessibilityHidden(true)
+  }
+}
+
+// MARK: Assistant
+
+extension RequestsView {
+  /// What Admin › Requests tells the assistant: the org's availability requests.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        let ymd = { (d: Date) in d.formatted(.iso8601.year().month().day()) }
+        return ["Admin › Requests lists the org's \(requests.count) availability requests."]
+          + requests.prefix(6).map { "Request: \($0.name ?? "Availability"), \(ymd($0.startDate)) to \(ymd($0.endDate))." }
+      },
+      refresh: { await load() }
+    )
   }
 }
 

@@ -94,14 +94,14 @@ struct SetNotesSection: View {
   private func load() async {
     do {
       let fresh = try await model.api.noteLog(setId: setId)
-      withAnimation(.easeInOut(duration: 0.35)) { log = fresh }
+      withAnimation(Motion.reveal) { log = fresh }
     } catch is CancellationError {
       return
     } catch {
       // The log is extra; the current note still shows without it.
       _ = model.handle(error)
     }
-    withAnimation(.easeInOut(duration: 0.35)) { loaded = true }
+    withAnimation(Motion.reveal) { loaded = true }
   }
 
   private func send() async {
@@ -198,7 +198,8 @@ struct PracticeFreeView: View {
           }
         } else if let error {
           BrandedEmpty(title: "Couldn't load", systemImage: "wifi.exclamationmark", message: error) {
-            Button("Try again") { Task { await load() } }
+            Button("Try Again") { Task { await load() } }
+              .buttonStyle(.borderedProminent)
           }
         } else {
           List { Group {
@@ -226,7 +227,7 @@ struct PracticeFreeView: View {
     error = nil
     do {
       let fresh = try await model.api.practiceAvailability(setId: setId, practiceId: practice.id).sorted
-      withAnimation(.easeInOut(duration: 0.35)) { people = fresh }
+      withAnimation(Motion.reveal) { people = fresh }
     } catch {
       self.error = model.handle(error)
     }
@@ -552,12 +553,15 @@ struct SetShapeSheet: View {
       List {
         Section {
           ForEach(rows) { row in
-            Stepper(value: binding(row), in: 0...SetShape.maxPerRole) {
+            // The number rolls to its new value rather than swapping in
+            // place (2026-12-25), so a tap on − or + reads as a change.
+            Stepper(value: binding(row).animation(.snappy(duration: 0.2)), in: 0...SetShape.maxPerRole) {
               HStack {
                 Text(row.label)
                 Spacer()
                 Text("\(counts[row.key] ?? row.defaultCount)")
                   .monospacedDigit()
+                  .contentTransition(.numericText())
                   .foregroundStyle(.secondary)
               }
             }

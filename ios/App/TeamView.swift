@@ -29,10 +29,13 @@ struct TeamView: View {
   /// The org the list on screen belongs to (OrgSwitchCover).
   @State private var loadedFor: String?
 
+  /// The member pages pushed over the list, so the assistant can open one.
+  @State private var memberPath: [String] = []
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $memberPath) {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
@@ -43,6 +46,8 @@ struct TeamView: View {
             teams: teams
           )
           .pausesTabSwipe()
+          .onAppear { model.teamPushed = true }
+          .onDisappear { model.teamPushed = false }
         }
         // The bar is hidden at the root (Admin's switch sits above both
         // halves), so the search box lives at the top of the page instead.
@@ -89,6 +94,7 @@ struct TeamView: View {
           }
         }
         .sheet(isPresented: $inviting) { InviteSheet() }
+        .assistantScreen(.team) { assistantSay() }
     }
   }
 
@@ -165,7 +171,7 @@ struct TeamView: View {
       model.adminPeopleCount = freshUsers.count
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }
@@ -192,12 +198,7 @@ struct MemberRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(TeamList.initials(user.name))
-        .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.twAccent)
-        .frame(width: 30, height: 30)
-        .background(Circle().fill(Color.twAccentSoft))
-        .accessibilityHidden(true)
+      InitialsAvatar(name: user.name)
       if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 4) {
           nameLine
@@ -711,5 +712,56 @@ private struct HardTopEdge: ViewModifier {
     } else {
       content
     }
+  }
+}
+
+// MARK: Assistant
+
+extension TeamView {
+  /// What Team tells the assistant, and the moves it makes: a team's chip,
+  /// a search, and a member's page.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase == .loaded },
+      about: {
+        let team = teams.first { $0.id == teamFilter }?.name
+        return [
+          "The Team page lists all \(users.count) people in this org.",
+          "Showing: \(team.map { "people on \($0)" } ?? "everyone")\(query.isEmpty ? "" : ", searched for \"\(query)\"").",
+          "Teams: \(teams.map(\.name).joined(separator: ", ")).",
+        ]
+      },
+      moves: [
+        "filter": { action in
+          guard case .filter(let text, _, let teamId) = action else { return "" }
+          if let teamId {
+            if !teamId.isEmpty && !teams.contains(where: { $0.id == teamId }) {
+              throw AssistantMoveError(message: "That team isn't in this org.")
+            }
+            withAnimation(.smooth(duration: 0.25)) {
+              teamFilter = teamId.isEmpty ? nil : teamId
+              // A search shows everyone, so picking a team ends it.
+              if text == nil { query = ""; model.teamSearchOpen = false }
+            }
+          }
+          if let text {
+            withAnimation(.smooth(duration: 0.25)) {
+              query = text
+              model.teamSearchOpen = !text.isEmpty
+            }
+          }
+          if let text, !text.isEmpty { return "Searched for \(text)" }
+          return teams.first { $0.id == teamFilter }.map { "Showing \($0.name)" } ?? "Showing everyone"
+        },
+        "open-person": { action in
+          guard case .openPerson(let id) = action, let user = users.first(where: { $0.id == id }) else {
+            throw AssistantMoveError(message: "They aren't in this org.")
+          }
+          memberPath = [id]
+          return "Opened \(user.name)"
+        },
+      ],
+      refresh: { await load() }
+    )
   }
 }

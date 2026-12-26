@@ -212,6 +212,9 @@ test("preview mode draws only the set types you tick", async ({ page }) => {
   // untick them all rather than assuming a count): "See preview" then has
   // nothing to draw, and says why.
   const rows = options.getByRole("checkbox");
+  // The rows appear once the recurring sets have loaded. `all()` doesn't wait,
+  // so asked too early it finds none and nothing gets unticked.
+  await expect(rows.first()).toBeVisible();
   for (const row of await rows.all()) await row.uncheck();
   const see = options.getByRole("button", { name: "See preview" });
   await expect(see).toBeDisabled();

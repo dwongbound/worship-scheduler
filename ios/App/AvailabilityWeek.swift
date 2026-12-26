@@ -74,19 +74,29 @@ struct AvailabilityWeekGrid: View {
     let clock = Availability.phoneUses24Hour
     VStack(spacing: 8) {
       HStack {
-        Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-          .accessibilityLabel("Previous week")
+        Button { shift(-1) } label: {
+          Image(systemName: "chevron.left")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Previous week")
         Spacer()
         HStack(spacing: 10) {
           Text(title).font(TW.headline)
           if let accessory { accessory }
         }
         Spacer()
-        Button { shift(1) } label: { Image(systemName: "chevron.right") }
-          .accessibilityLabel("Next week")
+        Button { shift(1) } label: {
+          Image(systemName: "chevron.right")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Next week")
       }
       .buttonStyle(.borderless)
-      .padding(.horizontal, 6)
+      // 44pt arrows like the month grid's (MonthGrid.swift), whose padding
+      // they now carry themselves (2026-12-25): the bare glyphs were a
+      // ~12pt target.
 
       // Day headers.
       HStack(spacing: 0) {

@@ -59,7 +59,7 @@ struct CalendarView: View {
           loadedList.loadedContent()
         }
       }
-      .animation(.easeInOut(duration: 0.35), value: phase == .loading && loaded[monthKey] == nil)
+      .animation(Motion.reveal, value: phase == .loading && loaded[monthKey] == nil)
       .toolbar {
         // Top right, across from the title, like Apple's Calendar.
         // All / one org (OrgMenu.swift), the only thing up here: with "Today"
@@ -78,6 +78,7 @@ struct CalendarView: View {
       .navigationDestination(for: SetLink.self) { link in
         SetDetailView(set: allSets.first { $0.id == link.id } ?? opened[link.id], reload: load)
           .pausesTabSwipe()
+          .assistantSet { assistantSet(link.id) }
       }
       // Its own Task: clearing the id straight away mustn't cancel the fetch.
       .onChange(of: model.openSetID, initial: true) { _, id in
@@ -86,6 +87,7 @@ struct CalendarView: View {
         Task { await openFromNotification(id) }
       }
       .refreshable { await load() }
+      .assistantScreen(.calendar) { assistantSay() }
       .task(id: monthKey) { await load() }
       .onChange(of: monthKey) { _, key in
         // The day under the grid follows the month: today when it's this
@@ -259,6 +261,75 @@ struct CalendarView: View {
   }
 }
 
+// MARK: Assistant
+
+extension CalendarView {
+  /// What the Calendar tells the assistant, and the moves it makes: the
+  /// month and day on screen, a set opened, a set pointed out (its day).
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { loaded[monthKey] != nil },
+      about: {
+        let day = SetCalendar.date(ymd: selected, calendar: calendar)
+        let onDay = sets.filter { SetCalendar.ymd($0.startsAt, calendar: calendar) == selected }
+        return [
+          "The month on screen is \(AssistantWords.month(month)), with \(sets.count) sets.",
+          "The day picked is \(day.map(AssistantWords.day) ?? selected): "
+            + (onDay.isEmpty ? "no sets." : onDay.map { "\($0.label ?? "Set") [set:\($0.id)]" }.joined(separator: ", ") + "."),
+        ]
+      },
+      moves: [
+        "date": { action in
+          guard case .date(let ymd) = action, let day = SetCalendar.date(ymd: ymd, calendar: calendar) else {
+            throw AssistantMoveError(message: "That isn't a date.")
+          }
+          withAnimation(.smooth(duration: 0.25)) {
+            month = SetCalendar.monthStart(day, calendar: calendar)
+            selected = ymd
+          }
+          return "Showing \(AssistantWords.day(day))"
+        },
+        "point": { action in
+          guard case .point(let ids, _) = action, let id = ids.first else {
+            throw AssistantMoveError(message: "I couldn't find that on this page.")
+          }
+          let set: ApiSet
+          if let known = allSets.first(where: { $0.id == id }) { set = known } else { set = try await model.api.set(id: id) }
+          withAnimation(.smooth(duration: 0.25)) {
+            month = SetCalendar.monthStart(set.startsAt, calendar: calendar)
+            selected = SetCalendar.ymd(set.startsAt, calendar: calendar)
+          }
+          return "Showing \(AssistantWords.day(set.startsAt))"
+        },
+        "open-set": { action in
+          guard case .openSet(let id) = action else { return "" }
+          path = []
+          await openFromNotification(id)
+          guard path.last?.id == id else { throw AssistantMoveError(message: "That set didn't open.") }
+          return "Opened \(opened[id]?.label ?? "the set")"
+        },
+      ],
+      refresh: { await load() }
+    )
+  }
+
+  /// The set pushed over the Calendar, while it's showing.
+  private func assistantSet(_ id: String) -> AssistantScreen {
+    AssistantScreen(
+      about: {
+        guard let set = allSets.first(where: { $0.id == id }) ?? opened[id] else { return ["A set is open [set:\(id)]."] }
+        return ["A set is open: \(set.label ?? "Set"), \(AssistantWords.day(set.startsAt)) [set:\(id)]."]
+      },
+      moves: [
+        "close": { _ in
+          path = []
+          return "Closed it"
+        },
+      ]
+    )
+  }
+}
+
 /// A set's id as a navigation value. Its own type so it can't collide with
 /// another screen's String destinations.
 struct SetLink: Hashable {
@@ -296,7 +367,7 @@ struct SetStatusPill: View {
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .foregroundStyle(tint)
+      .foregroundStyle(Color.pillText(tint))
       .background(tint.opacity(0.15), in: Capsule())
       .accessibilityLabel(status.label)
   }
@@ -338,7 +409,7 @@ struct CalendarSetRow: View {
   /// The row's shape, for the loading skeleton.
   static var placeholder: some View {
     HStack(alignment: .top, spacing: 12) {
-      RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.twAccentSoft).frame(width: 52, height: 52)
+      AccentTile(width: 52, height: 52, relativeTo: .headline) { Color.clear }.tileTypeCap()
       VStack(alignment: .leading, spacing: 6) {
         Text("Sunday Morning Worship").font(TW.headline)
         Text("9:00 AM – 10:30 AM · Confirmed").font(TW.subheadline)
@@ -355,22 +426,20 @@ struct CalendarSetRow: View {
       // On a 24-hour phone there is no AM/PM: leave that line out, or its
       // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
       let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
-      VStack(spacing: 0) {
-        Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
-          .font(TW.headline)
-          .monospacedDigit()
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
-        if !amPM.isEmpty {
-          Text(amPM)
-            .font(TW.caption2.weight(.bold))
-            .foregroundStyle(Color.twAccent)
+      // Same AccentTile as the skeleton, so the two stay one size.
+      AccentTile(width: 52, height: 52, relativeTo: .headline) {
+        VStack(spacing: 0) {
+          Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+            .font(TW.headline)
+            .monospacedDigit()
+          if !amPM.isEmpty {
+            Text(amPM)
+              .font(TW.caption2.weight(.bold))
+              .foregroundStyle(Color.twAccent)
+          }
         }
       }
-      .padding(.horizontal, 4)
-      .frame(width: 52, height: 52)
-      .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .accessibilityHidden(true)
+      .tileTypeCap()
 
       VStack(alignment: .leading, spacing: 6) {
         // The tile already says when it starts: the row is the name, then
