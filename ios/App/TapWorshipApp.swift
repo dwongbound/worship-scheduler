@@ -40,6 +40,8 @@ struct RootView: View {
 
   var body: some View {
     content
+      .accessibilityHidden(model.signingIn)
+      .overlay { SigningInCover() }
       .overlay {
         if splash {
           if rotalyLaunch {
