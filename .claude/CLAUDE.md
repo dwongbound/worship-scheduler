@@ -63,6 +63,7 @@ Playwright (e2e) · Docker.
 - **Loaders:** `RotalySpinner` (the wordmark's wheel turning in quarter
   steps: `look="brand"` ink with the coloured quarter in the org's accent
   (`accent`, `wheelAccent`; amber when no org is known) for a full screen,
+  drawn oversized so it stays sharp while turning (`.wheel-sharp`),
   `look="tint"` in the
   text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
   (3 jumping dots for in-place refreshes — keep content mounted so data
