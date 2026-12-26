@@ -140,6 +140,11 @@ struct AvailabilityView: View {
             taps += 1
             openDay = OpenDay(ymd: SetCalendar.ymd(day, calendar: calendar), date: day)
           }
+          // Drawn on the GPU (2026-12-25), like Calendar's month: changing
+          // week fades seven old columns out and seven new ones in, and the
+          // default renderer re-rasterised their text and blocks on the main
+          // thread every frame of that fade.
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 12))
           // Seven day columns and an hour ruler in a phone's width: past
           // the default size every label truncated to "…".
@@ -154,6 +159,10 @@ struct AvailabilityView: View {
             }
             AvailabilityLegend()
           }
+          // Drawn on the GPU (2026-12-25), like Calendar's month: a month
+          // change crossfades all 42 numbers and tiles, which otherwise
+          // re-rasterises the grid's text on the main thread every frame.
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
@@ -499,8 +508,10 @@ struct AvailabilityView: View {
       let fresh = try await model.api.availability()
       // A write still on its way would be undone by this answer.
       guard inFlight == 0 else { return }
-      withAnimation(.smooth(duration: 0.2)) { data = fresh }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      // An answer that matches what's on screen (a pull to refresh, usually)
+      // would only redraw the whole page for nothing (2026-12-25).
+      if fresh != data { withAnimation(.smooth(duration: 0.2)) { data = fresh } }
+      if phase != .loaded { withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded } }
     } catch {
       if let message = model.handle(error), phase != .loaded { phase = .failed(message) }
     }
