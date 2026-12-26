@@ -34,10 +34,10 @@
 // SetDetailModal uses).
 //
 // LOCKING: picking someone by hand LOCKS them into that slot (indigo box + a
-// 🔒 marker). Re-running "Auto schedule" keeps every locked slot exactly as it
+// padlock). Re-running "Auto schedule" keeps every locked slot exactly as it
 // is and re-proposes only the rest, so the admin can pin the two or three
 // people they care about and let the algorithm redo the rest around them.
-// Clearing a slot (picking "None") — or clicking its 🔒 — releases the lock.
+// Clearing a slot (picking "None") — or clicking its padlock — releases the lock.
 //
 // COLOURS: the options dialog can tint each recurring set; those tints arrive
 // as `colors` (templateId → hex) and paint the matching cards at half strength,
@@ -56,13 +56,14 @@
 //     before you leave once something has actually changed;
 //   • every real seat opens LOCKED (toStagedSet), so the plan-wide Auto
 //     schedule fills only the gaps until the admin unlocks seats — one at a
-//     time with a card's 🔒, or all at once with Unlock all (Lock all puts
+//     time with a card's padlock, or all at once with Unlock all (Lock all puts
 //     them back);
 //   • "Already exists" on every card would be noise, so that badge sits out;
 //   • a draft parked here holds one roster per EXISTING set, so it is kept
 //     apart from the generate flow's drafts (its own five slots, its own
 //     recovery slot) and is reopened by laying it back over the calendar as
 //     it stands — see lib/calendarPreview.applyDraftSets.
+import { LockIcon, WarnIcon } from "@/components/common/Glyphs";
 import {
   useCallback,
   useEffect,
@@ -73,7 +74,7 @@ import {
 } from "react";
 import Modal from "./common/Modal";
 import AiConsidered from "./AiConsidered";
-import Assistant from "./Assistant";
+import { useReviewScreen, type ReviewTools } from "./assistant/screens/review";
 import AiWorking from "./AiWorking";
 import OrgRules from "./OrgRules";
 import ScheduleHelpModal from "./ScheduleHelpModal";
@@ -82,8 +83,10 @@ import AiIcon from "./common/AiIcon";
 import Button from "./common/Button";
 import Input from "./common/Input";
 import Badge from "./common/Badge";
+import InfoTooltip from "./common/InfoTooltip";
 import LoadingDots from "./common/LoadingDots";
 import ScrollRow from "./common/ScrollRow";
+import Segmented from "./common/Segmented";
 import { type PlayerOption } from "./PlayerSelect";
 import StagedSetCard, {
   PlanCounts,
@@ -162,7 +165,6 @@ import {
   type SeatWarning,
 } from "@/lib/ruleWarnings";
 import { withAiEdits, type AiReport, type AiSet } from "@/lib/aiSchedule";
-import { applyPlanActions, type PlanAction, type Suggestion } from "@/lib/assistant";
 import { requestAiSchedule } from "@/lib/aiScheduleClient";
 import { setLabel, templateLabel, type RuleOptions } from "@/lib/ruleNames";
 import type { ApiAdminUser, ApiTeam, StagedPlan, StagedSet } from "@/lib/types";
@@ -1018,6 +1020,36 @@ export default function StagedScheduleModal({
   // a card draw again; filled in below, where the edits are written.
   const cardEdits = useRef<CardEdits>(null!);
 
+  // What the assistant may see and do here. Its changes are staged like any
+  // other edit, as one step that its own Undo or ⌘Z takes back. The tools are
+  // filled in below, where there is a plan for them to work on.
+  const reviewTools = useRef<ReviewTools | null>(null);
+  useReviewScreen({
+    open: !!plan,
+    preview,
+    orgId,
+    sets,
+    users,
+    keyOf: stagingKey,
+    grouping: view,
+    setGrouping: setView,
+    filterUserIds,
+    setFilterUserIds,
+    tools: reviewTools,
+    stage: (after) => {
+      setUndoStack((stack) => pushUndo(stack, { idx: Math.max(0, after.findIndex((s, i) => s !== sets[i])), before: sets, after }));
+      setSets(after);
+    },
+    unstage: (after) => {
+      const undone = popUndo(undoStack, sets);
+      if (!undone.ok || sets !== after) return false;
+      setUndoStack(undone.stack);
+      setSets(undone.sets);
+      return true;
+    },
+    close: onClose,
+  });
+
   // Nothing to show yet. While a run is in flight that's the skeleton; the rest
   // of the time this modal simply isn't open.
   //
@@ -1098,7 +1130,7 @@ export default function StagedScheduleModal({
   }
 
   const totalAssignments = sets.reduce((n, s) => n + s.assignments.length, 0);
-  // Hand-picked slots a re-run must keep — drives the 🔒 hint and the button's
+  // Hand-picked slots a re-run must keep — drives the locked hint and the button's
   // tooltip.
   const lockedTotal = totalLocked(sets);
   // How many staged sets already exist (get filled) vs. are created fresh —
@@ -1282,21 +1314,6 @@ export default function StagedScheduleModal({
     editable,
     mdUserId: mdInfo(s).mdUserId,
   });
-
-  // Changes the admin approved in the assistant's chat, staged like any other
-  // edit here. ⌘Z takes them back in one go, as it does a paste.
-  const applySuggestions = (suggestions: Suggestion<PlanAction>[]): string | null => {
-    const { sets: after, skipped } = applyPlanActions(
-      sets,
-      suggestions.map((s) => s.action),
-      stagingKey
-    );
-    const idx = sets.findIndex((s) => stagingKey(s) === suggestions[0].action.key);
-    setUndoStack((stack) => pushUndo(stack, { idx: Math.max(idx, 0), before: sets, after }));
-    setSets(after);
-    if (skipped === 0) return null;
-    return `Applied, except ${plural(skipped, "change")} to seats that have moved since.`;
-  };
 
   // Hand a freshly filled plan to the AI (POST /api/admin/ai-schedule), which
   // reads the org's AI rules and answers with seats to change. `draft` is
@@ -1599,6 +1616,11 @@ export default function StagedScheduleModal({
   const pendingSaves = preview ? previewSaves(plan.sets, sets) : [];
   const dirty = pendingSaves.length > 0;
   dirtyRef.current = dirty;
+  reviewTools.current = {
+    autoSchedule: autoScheduleAll,
+    aiSets: () => sets.map((s) => aiSetOf(s, true, (a) => !!a.locked)),
+    unsaved: !preview || dirty,
+  };
   // Leaving the generate flow always destroys a proposal that exists nowhere
   // else, so it asks first. A preview asks only once it has edits to lose.
   const requestClose = () =>
@@ -1641,34 +1663,17 @@ export default function StagedScheduleModal({
       // in a workspace this tall a control parked above the cards is scrolled
       // away the moment you start reading.
       headerActions={
-        <div className="flex items-center gap-1 rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
-          {(
-            [
-              ["type", "By set type"],
-              ["chrono", "Chronological (week)"],
-              ["linear", "Chronological (linear)"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setView(value)}
-              aria-pressed={view === value}
-              className={`whitespace-nowrap rounded-md font-medium transition-colors ${
-                // Preview mode is the read-the-season view, where switching how
-                // the calendar is laid out is the main thing you do here — so
-                // its toggle is a size up.
-                preview ? "px-3 py-1.5 text-sm" : "px-2.5 py-1 text-xs"
-              } ${
-                view === value
-                  ? "bg-indigo-600 text-white"
-                  : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="How the sets are laid out"
+          size="sm"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "type", label: "By set type" },
+            { value: "chrono", label: "Chronological (week)" },
+            { value: "linear", label: "Chronological (linear)" },
+          ]}
+        />
       }
       footer={
         <div className="w-full">
@@ -1729,7 +1734,7 @@ export default function StagedScheduleModal({
                     justify-end row, well clear of the two buttons that keep the
                     work. */}
                 <Button
-                  variant="danger"
+                  variant="dangerOutline"
                   className="mr-auto"
                   onClick={requestClose}
                   disabled={busy}
@@ -1790,56 +1795,53 @@ export default function StagedScheduleModal({
           sit here now lives in the Help tour, which is the one place to change
           it — a wall of prose above the plan was read once and then skipped
           past forever. */}
-      <p className="text-sm text-gray-600 dark:text-gray-400">
-        {summaryParts.join(" · ")}
-      </p>
-
-      {/* Unfillable chip: a role has an open slot with no available person to
-          fill it (nobody plays it, or all are busy). Look for the red roles. */}
-      {unfillable > 0 && (
-        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
-          ⚠ {unfillable} role{unfillable === 1 ? "" : "s"} can’t be filled —
-          nobody available. Look for the red roles marked “no one available”
-          below.
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-1 text-sm text-gray-600 dark:text-gray-400">
+          {summaryParts.join(" · ")}
         </p>
-      )}
-
-      {/* Rule-held chip: somebody could play the slot, but a REQUIRED
-          scheduling rule says they mustn't, so the fill left it open rather
-          than break the rule. Indigo, matching the rules' own surfaces — it's
-          the plan obeying an instruction, not a problem with the roster. */}
-      {ruleHeld > 0 && (
-        <p className="mt-3 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">
-          <RuleAlertIcon />
-          {ruleHeld} slot{ruleHeld === 1 ? "" : "s"} left open by a required
-          scheduling rule — look for the “!” marks below. Edit the rules in Org
-          settings → Scheduling, or fill {ruleHeld === 1 ? "it" : "them"} by hand.
-        </p>
-      )}
-
-      {/* Conflict chip: a manual edit put someone on a set they're not free
-          for. Non-blocking — surfaced so it's a deliberate choice. */}
-      {conflicts > 0 && (
-        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-          ⚠ {conflicts} assignment{conflicts === 1 ? "" : "s"} to someone who is
-          unavailable at that time — look for the amber “unavailable” marks
-          below.
-        </p>
-      )}
-
-      {/* Rule-warning chip: a seat breaks one of the org's own scheduling
-          rules. Yellow, and it says the quiet part out loud — nothing here is
-          refused. The rules exist to steer Auto schedule, and an admin putting
-          someone somewhere on purpose outranks them. */}
-      {planWarnings.total > 0 && (
-        <p className="mt-3 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200">
-          <RuleAlertIcon />
-          {planWarnings.total} seat{planWarnings.total === 1 ? "" : "s"} break
-          {planWarnings.total === 1 ? "s" : ""} a scheduling rule — look for the
-          yellow boxes below, and hover the “!” for which rule. You can still
-          {preview ? " save" : " apply"}: rules only steer Auto schedule.
-        </p>
-      )}
+        {/* What to look at, counted: one pill per kind of mark on the cards
+            below, in that mark's own colour. None of them blocks anything. */}
+        {/* A role with an open slot and nobody available for it. */}
+        {unfillable > 0 && (
+          <PlanNote
+            tone="red"
+            icon={<WarnIcon className="h-4 w-4" />}
+            text={`${unfillable} can’t be filled`}
+            why="Nobody is available. Look for the red roles marked “no one available”."
+          />
+        )}
+        {/* Somebody could play it, but a REQUIRED rule says they mustn't: the
+            plan obeying an instruction, so it wears the rules' own colour. */}
+        {ruleHeld > 0 && (
+          <PlanNote
+            tone="indigo"
+            icon={<RuleAlertIcon />}
+            text={`${ruleHeld} held open by a rule`}
+            why="A required scheduling rule left these open. Look for the “!” marks. Change the rule, or fill them by hand."
+          />
+        )}
+        {/* Someone placed on a set they aren't free for. */}
+        {conflicts > 0 && (
+          <PlanNote
+            tone="amber"
+            icon={<WarnIcon className="h-4 w-4" />}
+            text={`${conflicts} unavailable`}
+            why="These people aren’t free at that time. Look for the amber “unavailable” marks."
+          />
+        )}
+        {/* A seat that breaks one of the org's rules. Never refused: rules
+            steer Auto schedule, and a person placed on purpose outranks them. */}
+        {planWarnings.total > 0 && (
+          <PlanNote
+            tone="yellow"
+            icon={<RuleAlertIcon />}
+            text={`${planWarnings.total} break${planWarnings.total === 1 ? "s" : ""} a rule`}
+            why={`Look for the yellow boxes, and hover a “!” for which rule. You can still ${
+              preview ? "save" : "apply"
+            }: rules only steer Auto schedule.`}
+          />
+        )}
+      </div>
 
       {/* What the AI weighed up, folded away; or why it had nothing to say. */}
       {aiReport && <AiConsidered report={aiReport} />}
@@ -1868,7 +1870,7 @@ export default function StagedScheduleModal({
                 finds may as well not exist. Dropped once it's been used — by
                 then the banner below is saying the same thing. */}
             {!filtering && rows.length > 0 && (
-              <span className="ml-2 text-gray-400 dark:text-gray-500">
+              <span className="ml-2 text-gray-500 dark:text-gray-400">
                 click names to see only their sets
               </span>
             )}
@@ -1895,7 +1897,7 @@ export default function StagedScheduleModal({
           </div>
         </div>
         {rows.length === 0 ? (
-          <p className="text-sm text-gray-400">Nobody assigned yet.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Nobody assigned yet.</p>
         ) : (
           /* While a window loads, the list stays MOUNTED but hidden and the
              dots sit in the middle of the space it was already holding —
@@ -2000,7 +2002,8 @@ export default function StagedScheduleModal({
                 : "Unlock every seat, so Auto schedule may re-propose anyone"
             }
           >
-            {lockedTotal < totalAssignments ? "🔒 Lock all" : "🔓 Unlock all"}
+            <LockIcon open={lockedTotal === totalAssignments} className="mr-1 h-3.5 w-3.5" />
+            {lockedTotal < totalAssignments ? "Lock all" : "Unlock all"}
           </Button>
         )}
         {orgId && (
@@ -2020,8 +2023,7 @@ export default function StagedScheduleModal({
         )}
         {lockedTotal > 0 && (
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            🔒 {lockedTotal} locked pick{lockedTotal === 1 ? "" : "s"} kept on
-            a re-run
+            {lockedTotal} locked
           </span>
         )}
       </div>
@@ -2161,14 +2163,6 @@ export default function StagedScheduleModal({
         of the confirmation rather than out of the review. */}
     {/* The guided tour. Opened by Help, and once on its own the first time this
         browser reaches this workspace. */}
-    <Assistant<PlanAction>
-      inModal
-      orgId={orgId}
-      view="plan"
-      context={() => ({ sets: sets.map((s) => aiSetOf(s, true, (a) => !!a.locked)) })}
-      onApply={applySuggestions}
-      examples={["Who is playing the most?", "Which sets still have open seats?"]}
-    />
     <ScheduleHelpModal open={helpOpen} preview={preview} ai={!!aiReady} onClose={closeHelp} />
 
     {/* The org's scheduling rules, over the plan they govern. The editor owns
@@ -2676,7 +2670,7 @@ function LoadBar({
           <span className="truncate text-gray-800 dark:text-gray-100">
             {name}
             {isMD && (
-              <span className="ml-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+              <span className="ml-1 text-xs font-medium text-indigo-700 dark:text-indigo-400">
                 MD
               </span>
             )}
@@ -2684,7 +2678,7 @@ function LoadBar({
           <span
             className={`shrink-0 text-xs font-semibold tabular-nums ${
               heavy
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-amber-700 dark:text-amber-400"
                 : "text-gray-500 dark:text-gray-400"
             }`}
           >
@@ -2704,8 +2698,41 @@ function LoadBar({
   );
 }
 
-// The banner glyph for the two rule chips. A drawn circled "!" rather than a
-// bare "!" character: beside the "⚠" the other two banners lead with, a lone
+// One line of "look at these" at the top of the review: how many, in the colour
+// of the marks it counts on the cards below, with where to look behind the (i).
+const NOTE_TONES = {
+  red: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+  indigo: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300",
+  amber: "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+  yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200",
+} as const;
+
+function PlanNote({
+  tone,
+  icon,
+  text,
+  why,
+}: {
+  tone: keyof typeof NOTE_TONES;
+  icon: ReactNode;
+  text: string;
+  why: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-2.5 pr-2 text-sm ${NOTE_TONES[tone]}`}
+    >
+      <span className="inline-flex items-center" aria-hidden>
+        {icon}
+      </span>
+      {text}
+      <InfoTooltip side="bottom" text={why} />
+    </span>
+  );
+}
+
+// The glyph for the two rule notes. A drawn circled "!" rather than a
+// bare "!" character: beside the triangle the other two notes lead with, a lone
 // exclamation mark reads as punctuation that lost its sentence rather than as
 // the mark it is naming. The seats themselves still carry a plain "!" — that
 // one sits inside a badge, which gives it the frame this one has to draw.
@@ -2715,7 +2742,7 @@ function RuleAlertIcon() {
       viewBox="0 0 20 20"
       fill="none"
       aria-hidden="true"
-      className="mr-1 inline-block h-4 w-4 shrink-0 align-[-0.1875rem]"
+      className="inline-block h-4 w-4 shrink-0"
     >
       <circle cx="10" cy="10" r="7.25" stroke="currentColor" strokeWidth="1.5" />
       <path

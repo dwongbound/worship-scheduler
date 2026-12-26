@@ -388,7 +388,7 @@ export default function DateSelect({
             focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60
             dark:border-gray-600 dark:bg-gray-800`}
         >
-          <span className={displayText ? "" : "text-gray-400 dark:text-gray-500"}>
+          <span className={displayText ? "" : "text-gray-500 dark:text-gray-400"}>
             {displayText || "mm/dd/yyyy"}
           </span>
           <CalendarIcon />
@@ -509,7 +509,7 @@ export default function DateSelect({
                         }
                         ${midRange && !selected ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-800/60 dark:text-indigo-100" : ""}
                         ${selected ? "bg-indigo-600 font-semibold text-white hover:bg-indigo-600 dark:bg-indigo-500" : ""}
-                        ${isToday && !selected && !midRange && !blocked ? "font-semibold text-indigo-600 ring-1 ring-inset ring-indigo-400 dark:text-indigo-300" : ""}`}
+                        ${isToday && !selected && !midRange && !blocked ? "font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-400 dark:text-indigo-300" : ""}`}
                     >
                       {d.getDate()}
                       {marker && (
@@ -528,7 +528,7 @@ export default function DateSelect({
 
               {/* While mid-range, nudge the user to complete it. */}
               {pickingEnd && (
-                <p className="mt-2 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+                <p className="mt-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
                   Now pick the end date (or the same day for a single day).
                 </p>
               )}
@@ -546,7 +546,7 @@ export default function DateSelect({
                         setOpen(false);
                       }
                     }}
-                    className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                   >
                     Clear
                   </button>
@@ -563,7 +563,7 @@ export default function DateSelect({
                   // "Today" beside "Clear" reads as "take me there", not "fill
                   // this in for me".
                   onClick={() => setFirstWeek(centredWeek(new Date()))}
-                  className="font-medium text-indigo-600 hover:underline disabled:opacity-40 dark:text-indigo-400"
+                  className="font-medium text-indigo-700 hover:underline disabled:opacity-40 dark:text-indigo-400"
                 >
                   Today
                 </button>

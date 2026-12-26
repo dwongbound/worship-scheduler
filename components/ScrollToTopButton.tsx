@@ -18,7 +18,7 @@ export default function ScrollToTopButton() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // On a page with the assistant this sits above it: they share a corner.
+  // With the assistant about, this sits above its button: they share a corner.
   return (
     <button
       type="button"

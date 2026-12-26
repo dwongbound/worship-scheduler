@@ -195,7 +195,6 @@ export default function Navbar() {
     setTheme(next);
   };
 
-  const themeIcon = theme === "light" ? "☀️" : theme === "dark" ? "🌙" : "🖥️";
   const themeLabel = `Theme: ${theme} (click to change)`;
 
   // Every navbar reminder dot/banner comes from ONE request: the swap-dot
@@ -436,7 +435,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-4">
           {/* Page logo, far left */}
-          <Link href="/calendar" aria-label="Rotaly home" className="shrink-0">
+          <Link href="/calendar" aria-label="Rotaly home" className="touch-area shrink-0">
             {/* Until my orgs load, the default (Classic tw), which is what
                 nearly every org shows; never an empty box or the Rotaly mark. */}
             <Logo className="h-9 w-9" icon={logoIcon ?? DEFAULT_APP_ICON} />
@@ -471,7 +470,7 @@ export default function Navbar() {
                   // The "something new" red dot.
                   <span
                     data-testid={"dotTestId" in tab ? tab.dotTestId : undefined}
-                    className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500"
+                    className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500"
                   />
                 )}
               </Link>
@@ -498,7 +497,7 @@ export default function Navbar() {
                     {adminHasDot && (
                       <span
                         data-testid="admin-dot"
-                        className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500"
+                        className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500"
                       />
                     )}
                     <ChevronIcon
@@ -552,9 +551,9 @@ export default function Navbar() {
             onClick={cycleTheme}
             aria-label={themeLabel}
             title={themeLabel}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="touch-area flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
           >
-            {themeIcon}
+            <ThemeIcon theme={theme} />
           </button>
 
           {/* User menu: avatar initial → Edit profile / Log out */}
@@ -595,7 +594,7 @@ export default function Navbar() {
                 // desktop-oriented full-page view.
                 <Link
                   href="/orgs"
-                  className="hidden items-center gap-1.5 px-4 py-2 text-sm font-medium text-amber-600
+                  className="hidden items-center gap-1.5 px-4 py-2 text-sm font-medium text-amber-700
                     hover:bg-gray-100 dark:text-amber-400 dark:hover:bg-gray-700 sm:flex"
                 >
                   <ShieldIcon />
@@ -605,7 +604,7 @@ export default function Navbar() {
               {session.user.isSuperAdmin && (
                 <Link
                   href="/platform"
-                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-amber-600 hover:bg-gray-100 dark:text-amber-400 dark:hover:bg-gray-700"
+                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-gray-100 dark:text-amber-400 dark:hover:bg-gray-700"
                 >
                   <ShieldIcon />
                   Platform admin
@@ -792,17 +791,16 @@ function monthDay(iso: string): string {
 // Tab styling. Admin tabs get an amber accent so they read as distinct from
 // the everyday tabs; the active tab is filled, inactive tabs are plain.
 function tabClassName(active: boolean, admin: boolean): string {
-  // `focus:outline-none` drops the browser's focus ring that otherwise lingers
-  // as a rounded border on a tab after it's clicked; the active tab's filled
-  // background is the selection cue instead.
+  // The ring is for the keyboard only (`focus-visible`), so it never lingers
+  // on a tab that was clicked: the filled background is the selection cue.
   const base =
-    "relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none";
+    "relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 
   if (admin) {
     if (active) {
       return `${base} bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300`;
     }
-    return `${base} text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
+    return `${base} text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
   }
 
   if (active) {
@@ -815,22 +813,22 @@ function tabClassName(active: boolean, admin: boolean): string {
 // reads as active whenever the current route is one of the admin pages.
 function adminTriggerClassName(active: boolean): string {
   const base =
-    "relative flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none";
+    "relative flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
   if (active) {
     return `${base} bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300`;
   }
-  return `${base} text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
+  return `${base} text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
 }
 
 // One row inside the Admin dropdown: icon + label, with the active page's row
 // filled amber the same way an active tab is.
 function adminMenuItemClassName(active: boolean): string {
   const base =
-    "flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors focus:outline-none";
+    "flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
   if (active) {
     return `${base} bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300`;
   }
-  return `${base} text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
+  return `${base} text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/30`;
 }
 
 // Bottom-bar tab styling: stacked icon + label, evenly sharing the pill's
@@ -839,13 +837,13 @@ function bottomTabClassName(active: boolean, admin: boolean): string {
   // `rounded-full` matches the surrounding pill so the active-tab highlight
   // echoes the bar's own corner roundness.
   const base =
-    "flex flex-1 flex-col items-center gap-0.5 rounded-full px-1 py-1.5 transition-colors focus:outline-none";
+    "flex flex-1 flex-col items-center gap-0.5 rounded-full px-1 py-1.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 
   if (admin) {
     if (active) {
       return `${base} bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300`;
     }
-    return `${base} text-amber-600 dark:text-amber-400`;
+    return `${base} text-amber-700 dark:text-amber-400`;
   }
 
   if (active) {
@@ -869,6 +867,18 @@ const USERS_ICON =
 
 // Renders one of the outline paths above as an icon. Defaults to the bottom-bar
 // size; the admin dropdown passes a smaller className.
+// The theme button's icon: a sun, a moon, or a screen for "follow the device".
+// Drawn, like the "?" beside it, so it takes the bar's colour in both themes.
+const THEME_ICONS: Record<Theme, string> = {
+  light:
+    "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1",
+  dark: "M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2Z",
+  system: "M4.5 5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM9 20h6M12 16v4",
+};
+function ThemeIcon({ theme }: { theme: Theme }) {
+  return <TabIcon d={THEME_ICONS[theme]} className="h-5 w-5" />;
+}
+
 function TabIcon({ d, className = "h-6 w-6" }: { d: string; className?: string }) {
   return (
     <svg

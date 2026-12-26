@@ -100,7 +100,7 @@ export default function HomePage() {
       {/* The mark and the name together, which is what the OAuth review
           matches against the consent screen. Sticky so "Get started" is always
           one press away however far down the page you are. */}
-      <header className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/85 backdrop-blur dark:border-gray-800 dark:bg-gray-900/85">
+      <header className="sticky top-0 z-10 mx-[calc(50%-50vw)] border-b border-gray-200 bg-white/85 backdrop-blur dark:border-gray-800 dark:bg-gray-900/85">
         <div className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3">
           <a href="#top" className="mr-auto flex min-w-0 items-center gap-2.5">
             <Logo className="h-8 w-8" />

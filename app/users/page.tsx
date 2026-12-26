@@ -9,11 +9,12 @@
 //
 // A master date-range selector at the top drives a per-person count of how
 // many sets each member is on within that range (see STAT_RANGES).
+import LoadFailed from "@/components/common/LoadFailed";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Assistant from "@/components/Assistant";
+import { useTeamScreen } from "@/components/assistant/screens/admin";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -33,7 +34,6 @@ import TeamMembersModal from "@/components/TeamMembersModal";
 import { TEAMS_CHANGED_EVENT } from "@/components/Navbar";
 import { useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
-import type { Suggestion, TeamAction } from "@/lib/assistant";
 import { replaceUrl } from "@/lib/urlParam";
 import { type Instrument } from "@/lib/constants";
 import { DEFAULT_TEAM_ROLES, MD_KEY, orderedRoles } from "@/lib/teamRoles";
@@ -73,9 +73,9 @@ function SetBreakdown({
           no matter how many teams / activity lines a person has. */}
       <div className="h-24 overflow-y-auto pr-1">
         {loading ? (
-          <p className="text-sm text-gray-400">…</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">…</p>
         ) : total === 0 && activity.length === 0 ? (
-          <p className="text-sm text-gray-400">None in range</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">None in range</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {/* Sets grouped by team. */}
@@ -200,12 +200,27 @@ function UsersPageInner() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const handledHighlight = useRef<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(() => {
     if (!adminOrgId) return;
-    fetchJsonArray<ApiAdminUser>("/api/admin/users", {
-      headers: orgHeaders(adminOrgId),
-    }).then(setUsers);
-    fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`).then(setTeams);
+    // A failed load keeps what's on screen and says so: an empty list here
+    // would read as "nobody is on this team".
+    let failed = false;
+    const onFail = () => {
+      failed = true;
+    };
+    void Promise.all([
+      fetchJsonArray<ApiAdminUser>(
+        "/api/admin/users",
+        { headers: orgHeaders(adminOrgId) },
+        onFail
+      ),
+      fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`, undefined, onFail),
+    ]).then(([people, teamList]) => {
+      setLoadFailed(failed);
+      setUsers((shown) => (failed && shown ? shown : people));
+      setTeams((shown) => (failed && shown ? shown : teamList));
+    });
   }, [adminOrgId]);
 
   // `load`'s identity only changes when adminOrgId does, so this effect fires
@@ -374,59 +389,16 @@ function UsersPageInner() {
     [load, adminOrgId]
   );
 
-  // Changes the admin approved in the assistant's chat. Each goes through the
-  // route its button uses, one at a time and in order, since a later one can
-  // build on an earlier one ("add Sam to Youth, then give him drums").
-  const applySuggestions = async (
-    suggestions: Suggestion<TeamAction>[]
-  ): Promise<string | null> => {
-    // Where each person stands as this goes along: `users` won't move until the
-    // reload at the end, and the routes take whole lists.
-    const teamsOf = new Map(
-      (users ?? []).map((u) => [u.id, new Map(u.teams.map((t) => [t.id, t.roles as string[]]))])
-    );
-    const bodyFor = (a: Exclude<TeamAction, { do: "remove" }>) => {
-      const mine = teamsOf.get(a.userId) ?? new Map<string, string[]>();
-      switch (a.do) {
-        case "rename":
-          return { name: a.name };
-        case "director":
-          return { isMD: a.on };
-        case "active":
-          return { teamActive: [{ teamId: a.teamId, active: a.active }] };
-        case "leave":
-          mine.delete(a.teamId);
-          return { teamIds: [...mine.keys()] };
-        case "join":
-          mine.set(a.teamId, a.roles);
-          return { teamRoles: [{ teamId: a.teamId, roles: a.roles }] };
-        case "roles": {
-          const had = mine.get(a.teamId) ?? [];
-          const roles = [...new Set([...had, ...a.add])].filter((r) => !a.remove.includes(r));
-          mine.set(a.teamId, roles);
-          return { teamRoles: [{ teamId: a.teamId, roles }] };
-        }
-      }
-    };
-    const failed: string[] = [];
-    for (const { action, label } of suggestions) {
-      const url = `/api/admin/users/${action.userId}`;
-      const res = await fetch(
-        url,
-        action.do === "remove"
-          ? { method: "DELETE", headers: orgHeaders(adminOrgId) }
-          : {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json", ...orgHeaders(adminOrgId) },
-              body: JSON.stringify(bodyFor(action)),
-            }
-      ).catch(() => null);
-      if (!res?.ok) failed.push(label);
-    }
-    load();
-    window.dispatchEvent(new Event(TEAMS_CHANGED_EVENT));
-    return failed.length > 0 ? `Didn't work: ${failed.join("; ")}` : null;
-  };
+  // Bulk-set every member on the chosen team to it; "all" clears each card's
+  // selection so nobody's roles are shown.
+  function showTeam(teamId: string) {
+    setTeamFilter(teamId);
+    const onIt = (users ?? []).filter((u) => u.teams.some((t) => t.id === teamId));
+    setTeamByUser(Object.fromEntries(onIt.map((u) => [u.id, teamId])));
+  }
+
+  // What the assistant may see and do here.
+  useTeamScreen({ users, teams, team: teamFilter, showTeam, refresh: load });
 
   // Open "Edit details" for one member, seeded with their current name.
   function startDetailsEdit(user: ApiAdminUser) {
@@ -628,7 +600,7 @@ function UsersPageInner() {
   if (status === "loading") return null;
   // Non-admins never see the tab, but guard direct visits too.
   if (!isAdmin) {
-    return <p className="text-gray-500">You need admin access for this page.</p>;
+    return <p className="text-gray-500 dark:text-gray-400">You need admin access for this page.</p>;
   }
   if (!users || !teams) return null;
 
@@ -643,15 +615,15 @@ function UsersPageInner() {
 
   return (
     <div className="space-y-6">
+      {loadFailed && <LoadFailed onRetry={load} />}
       {/* Title + subtext on the left; the master range selector (which drives
           each person's set breakdown) sits at the top-right. */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Team</h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Pick a team to see its members and set the roles each person plays on
-            it (roles are per-team). Grant or revoke admin access here too.
-            Changes save automatically.
+            Pick a team to set who&rsquo;s on it and what they play. Changes
+            save automatically.
           </p>
         </div>
 
@@ -734,21 +706,7 @@ function UsersPageInner() {
                 hideLabel
                 data-testid="team-filter"
                 value={teamFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setTeamFilter(v);
-                  // Bulk-set every member on the chosen team to it; "all" clears
-                  // each card's selection so nobody's roles are shown.
-                  if (v === "all") {
-                    setTeamByUser({});
-                  } else {
-                    const next: Record<string, string> = {};
-                    for (const u of users ?? []) {
-                      if (u.teams.some((t) => t.id === v)) next[u.id] = v;
-                    }
-                    setTeamByUser(next);
-                  }
-                }}
+                onChange={(e) => showTeam(e.target.value)}
               >
                 <option value="all">Set all to a team…</option>
                 {teams.map((t) => (
@@ -761,7 +719,7 @@ function UsersPageInner() {
           </div>
         </div>
         {teams.length === 0 ? (
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             No teams yet. Add one on the{" "}
             <Link
               href="/orgs"
@@ -938,7 +896,7 @@ function UsersPageInner() {
                             <span
                               aria-label={`Settings for ${user.name}`}
                               title="Member settings"
-                              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                              className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                             >
                               <CogIcon />
                             </span>
@@ -1019,7 +977,7 @@ function UsersPageInner() {
                                   }
                                   aria-pressed={selected}
                                   title={`Show ${user.name}'s roles on ${team.name}`}
-                                  className={selected ? "" : "cursor-pointer"}
+                                  className={`touch-area ${selected ? "" : "cursor-pointer"}`}
                                 >
                                   {team.name}
                                   {inactive && " (inactive)"}
@@ -1031,10 +989,10 @@ function UsersPageInner() {
                                   onClick={() => removeFromTeam(user, team)}
                                   aria-label={`Remove ${user.name} from ${team.name}`}
                                   title={`Remove from ${team.name}`}
-                                  className={`ml-1 flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
+                                  className={`touch-area ml-1 flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors ${
                                     selected
                                       ? "text-indigo-100 hover:bg-indigo-700 hover:text-white dark:hover:bg-indigo-600"
-                                      : "text-gray-400 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-600 dark:hover:text-gray-100"
+                                      : "text-gray-500 dark:text-gray-400 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-600 dark:hover:text-gray-100"
                                   }`}
                                 >
                                   <svg
@@ -1056,7 +1014,7 @@ function UsersPageInner() {
                             <Dropdown
                               align="left"
                               trigger={
-                                <span className="inline-flex items-center rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-xs font-medium text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200">
+                                <span className="touch-area inline-flex items-center rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-xs font-medium text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200">
                                   + Add to team
                                 </span>
                               }
@@ -1364,12 +1322,6 @@ function UsersPageInner() {
         teams={teams}
       />
 
-      <Assistant<TeamAction>
-        orgId={adminOrgId}
-        view="team"
-        onApply={applySuggestions}
-        examples={["Who isn't on a team?", "Who has no upcoming sets?"]}
-      />
     </div>
   );
 }

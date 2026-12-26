@@ -276,7 +276,7 @@ export default function GuidedTour({ isAdmin }: { isAdmin: boolean }) {
         onClick={openTour}
         aria-label="Guided tour"
         title="Guided tour"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+        className="touch-area flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
       >
         <QuestionIcon />
       </button>

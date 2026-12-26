@@ -197,9 +197,11 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   order = the preference ranking), `params: Json` (the kind + its ids; see
   `lib/schedulingRules.ts`). Rules naming something since deleted are dropped
   on load. Edited in Org settings → Scheduling rules (`components/OrgRules.tsx`).
-- **AiRun** — one call to the AI (`orgId`, `kind`, `model`, token counts; never
-  the question or the answer). Written before the call: a day's rows are the
-  org's cap (`AI_DAILY_LIMIT`).
+- **AiRun** — one use of the AI (`orgId`, `kind`, `model`, token counts, and
+  `userId` for an assistant message; never the question or the answer). Written
+  before the call: a day's rows are the caps (`AI_DAILY_LIMIT`,
+  `AI_CHAT_DAILY_LIMIT`, `AI_CHAT_PERSON_DAILY_LIMIT`). A message is one row
+  however many rounds it takes.
 - **Unavailability** — `RECURRING` (dayOfWeek + startMinute/endMinute, plus an
   optional startDate/endDate bounding the span it repeats over — the /schedule
   form's Repeats: Forever · N weeks · Until a date · Time Range),
@@ -371,7 +373,12 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   /profile's card is `components/AccessKeysCard.tsx`. ✅tested
 - Sets/assignments: `sets`, `sets/[id]` (GET = ONE set in the same shape a
   list row has — what a `?set=` deep link resolves through), `assignments`,
-  `assignments/[id]`, `assignments/confirm-all`.
+  `assignments/[id]`, `assignments/confirm-all`. `sets/[id]` PATCH also moves,
+  resizes and renames a set (`startsAt`/`durationMinutes`/`label`, org admin).
+- Assistant: `assistant` — GET `{ready}` (is AI set up) and POST
+  `AssistantRequest` → a stream of `AssistantEvent`s, one JSON object a line. Any
+  signed-in org member, never an access key. Writes nothing but its `AiRun`.
+  See `lib/assistant/`.
 - Swaps: `swaps`, `swaps/[id]/take`, `swaps/[id]/decline` (the "not me" on an
   open cover — see CoverDecline), `swaps/propose`, `swaps/proposals/*`.
 - Practices: `sets/[id]/practices` (POST, org admin — one ad-hoc practice on
@@ -501,24 +508,50 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   ignored by `buildSchedule`. No code can check a required one: the AI is told
   to keep it, may empty a seat for it, and reports when it couldn't. No key =
   no trace of AI in the UI (kind, icons and tour step are all hidden). `aiClient.ts`
-  is the only door to AI (`askAi`: never throws; the daily cap and the failure
-  wording) and `aiProviders.ts` is which AI: Claude (`ANTHROPIC_API_KEY`), or any
+  is the only door to AI (`askAi`: one schedule, never throws; `claimAiRun`: the
+  daily caps; the failure wording) and `aiProviders.ts` is which AI: Claude (`ANTHROPIC_API_KEY`), or any
   OpenAI-compatible service (`AI_BASE_URL` + `AI_MODEL`, wins when both are set;
   half set = off, never Claude). Nothing else may name a provider; /privacy reads
   it from `aiSettings()`. UI: `StagedScheduleModal.runAi` (a fresh plan carries
   `aiPending`, dropped from drafts so reopening never re-bills), `SetDetailModal`,
   `AiWorking` (blocking, Skip keeps the draft), `AiConsidered` (the panel),
   `useAiReady`, `common/AiIcon`. ✅tested
-- `assistant.ts` — the chat in the bottom right corner (`components/Assistant.tsx`,
-  computers only, on the Team page and the review workspace), pure: the two
-  prompts, `buildTeamAsk`, and `checkPlanAnswer`/`checkTeamAnswer`, which turn the
-  model's changes into actions the page already knows and write the label shown
-  for each. It SUGGESTS; the admin applies. Unlike `aiSchedule.ts`, a busy person
-  or a broken rule is a warning, not a refusal. `POST /api/admin/assistant`
-  answers `{reply, suggestions, refused}` and writes nothing: a plan change is
-  staged (`applyPlanActions`), a team change goes through `admin/users/[id]`.
-  Granting admin is left out on purpose. `aiDraft.ts` is the db half shared with
-  Auto schedule. Its own model and cap: `AI_CHAT_MODEL`, `AI_CHAT_DAILY_LIMIT`. ✅tested
+- `assistant/` — the chat's server half. `protocol.ts` is the contract with the
+  browser: lookups run on the server, SCREEN MOVES run at once (nothing is
+  saved), CHANGES are only suggested and applied by the page after a yes, through
+  the buttons' own routes. `session.ts` is the fence: who is asking, their orgs,
+  `setsInView()` (the calendar's visibility rule) and `teamFacts()` (admins only);
+  every read goes through one of those. `refs.ts` gives everything a short name
+  (`p3`, `c1`), so the model can only name what a lookup showed it. `tools.ts` is
+  the list of tools, by who gets them (everyone · admins · an open review); the
+  code is in `lookups`/`adminLookups` (read), `moves` (screen) and
+  `myChanges`/`setChanges`/`adminChanges` (suggest, with OUR label and warnings;
+  a busy person or a broken rule is a warning, never a refusal). `plan.ts`/
+  `team.ts` are the pure checks, `applyPlanChanges` lays plan changes over staged
+  sets. `prompt.ts`: the instructions are the same text for every admin and every
+  member so they cache; anything about the person goes in with their message.
+  Page lines may carry `[set:<id>]`/`[person:<id>]`, turned into short names.
+  `run.ts` is the loop and all its limits; `reply.ts` reads the closing
+  `NEXT: a | b` line into the "next" event. Never sent: emails, set notes, cover
+  reasons, availability notes. Granting admin is left out on purpose.
+  `aiDraft.ts` is the db half shared with Auto schedule. ✅tested
+- `aiConversation.ts` — tool calling and streaming behind one interface, for
+  Claude and for OpenAI-compatible services. History is only ever added to, and
+  goes back exactly as it came (Claude's thinking is tied to it). ✅tested
+  `tests/fake-ai.mjs` plays an AI service from a script typed into the chat, so
+  the true route runs with no key; how is at the top of the file.
+- `components/assistant/` — the chat's browser half, `lg` and up. `AssistantGate`
+  (mounted once in app/layout) loads the rest only when an AI is set up; the
+  conversation is kept in sessionStorage per person + org and cleared on sign out.
+  **A page joins in with one hook** from `screens/`: what it shows (`about`), the
+  moves it makes (`handlers`), what would be lost (`unsaved`), `refresh`. Things it
+  can point at carry `data-set-id`/`data-user-id`. `lib/assistant/screen.ts
+  runMove` goes to the right page, waits for it and asks before unsaved edits are
+  lost; registering is a ref, so streaming never re-renders a page. `apply.ts` sends
+  each change through the routes the buttons use, `undo.ts` offers only true
+  inverses, plan changes are staged on the review. `stream.ts`/`chat.ts`/
+  `format.ts`/`find.ts` are the pure rest. ✅tested; e2e over a scripted stream
+  (`tests/e2e/fakeAssistant.ts`)
 - `ruleNames.ts` — `RuleOptions`, `ruleNamesFrom`: a rule's ids as words.
 - `schedulingRules.ts` — the Rules vocabulary: five person-shaped kinds
   (ONLY_IF_NEEDED, PREFER, SAME_PLAYER weekly-by-set-type or two specific sets,
@@ -1027,14 +1060,12 @@ set and let Auto schedule keep working on the rest); every slot row
 leads with a ✕ that drops THAT slot from THAT set — capacity − 1 plus its
 occupant, written into `StagedSet.slotCapacities`, which both apply and the
 preview save persist, the same edit `SetDetailModal.deleteSlot` makes — and a
-role emptied of slots comes back via the card's "+ role" chips; the unfillable
-(red) and conflict (amber) banners ride ON the footer's action bar, bled to the
-modal's edges — the body scrolls for a long plan, so at the top they were gone
-by the time you were looking at the roles they named. The two RULE banners
-(indigo "left open by a required rule", yellow "break a scheduling rule") lead
-with `RuleAlertIcon`, a drawn circled "!", not a bare "!" character — beside
-the "⚠" the other two lead with, a lone exclamation mark read as stray
-punctuation. The per-seat marks stay a plain "!": those sit in a `Badge`,
+role emptied of slots comes back via the card's "+ role" chips; the plan's four
+warnings (red can't be filled, indigo held open by a rule, amber unavailable,
+yellow breaks a rule) are one row of `PlanNote` pills beside the plan's counts,
+each with its explanation behind an (i). The two RULE ones lead with
+`RuleAlertIcon`, a drawn circled "!", the other two with `WarnIcon`
+(`common/Glyphs.tsx`, which also draws the padlocks: no emoji). The per-seat marks stay a plain "!": those sit in a `Badge`,
 which gives them the frame this icon has to draw. Clicking a
 card's own space SELECTS it — ⌘/Ctrl+C then copies its shape + people and
 ⌘/Ctrl+V stamps them onto another selected card, ⌘/Ctrl+Z takes the last paste
@@ -1085,6 +1116,11 @@ RotalySpinner`.
 (`Dropdown` portals its menu to `<body>` so a modal can't clip it, then places
 it with `lib/dropdownPosition.ts placeMenu` — it renders the panel hidden for
 one pass to MEASURE it, since the panel's own size is half of where it can go.)
+Also `Segmented` (a two- or three-way switch), `StepControls` (Today ‹ ›),
+`CardActions` (a card's buttons), `LoadFailed` ("Couldn't load this", so a
+failed load never reads as an empty list; `fetchJsonArray`'s `onFail`) and
+`Glyphs`. The `touch-area` class (`globals.css`) widens a small control's hit
+area on touch screens without moving anything.
 Prefer extending these. (`Stepper` = number field with big − / + either side,
 replacing a native spinner — a plain text box under the hood, digits only, so
 it can be cleared and retyped; `ColorPicker` = a swatch opening a portaled

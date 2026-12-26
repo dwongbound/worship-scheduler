@@ -8,18 +8,19 @@
 //                 Ollama and most others. AI_PROVIDER_NAME is what the privacy
 //                 page calls it. Wins over a Claude key when both are set.
 //
-// Nothing outside this file knows which one is in use. lib/aiClient.ts owns the
-// daily cap and the wording of failures, the same for every provider.
+// Only this file and lib/aiConversation.ts (the assistant's back and forth with
+// tools) know which one is in use. lib/aiClient.ts owns the daily caps and the
+// wording of failures, the same for every provider.
 import Anthropic from "@anthropic-ai/sdk";
 
 /**
  * What the AI is for. A schedule is one big careful answer; a chat message is
- * small and there are many of them, so it gets a cheaper model.
+ * small and there are many of them, so it gets the smallest model.
  */
 export type AiUse = "schedule" | "chat";
 const DEFAULT_CLAUDE_MODEL: Record<AiUse, string> = {
   schedule: "claude-opus-5-6",
-  chat: "claude-sonnet-5-6",
+  chat: "claude-haiku-5-5",
 };
 
 const env = (name: string) => process.env[name]?.trim() || null;
@@ -87,6 +88,16 @@ export class AiCallError extends Error {
 export const askProvider = (settings: AiSettings, q: AiQuestion): Promise<AiReply> =>
   settings.kind === "claude" ? askClaude(settings.model, q) : askCompatible(settings, q);
 
+/** Headers for a chat completions request. */
+export const chatHeaders = ({ apiKey }: { apiKey: string | null }): Record<string, string> => ({
+  "Content-Type": "application/json",
+  ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+});
+
+/** OpenAI's newer models refuse `max_tokens`; the others only document that one. */
+export const maxTokensField = (baseUrl: string) =>
+  new URL(baseUrl).hostname.endsWith("openai.com") ? "max_completion_tokens" : "max_tokens";
+
 async function askClaude(model: string, q: AiQuestion): Promise<AiReply> {
   try {
     const client = new Anthropic({ timeout: q.timeoutMs, maxRetries: 1 });
@@ -117,12 +128,17 @@ async function askClaude(model: string, q: AiQuestion): Promise<AiReply> {
       outputTokens: message.usage.output_tokens,
     };
   } catch (err) {
-    throw new AiCallError(
-      err instanceof Anthropic.APIError ? (err.status ?? null) : null,
-      err instanceof Anthropic.APIUserAbortError ||
-        err instanceof Anthropic.APIConnectionTimeoutError
-    );
+    throw claudeError(err);
   }
+}
+
+/** The SDK's failures as ours, which carry no text from the provider. */
+export function claudeError(err: unknown): AiCallError {
+  return new AiCallError(
+    err instanceof Anthropic.APIError ? (err.status ?? null) : null,
+    err instanceof Anthropic.APIUserAbortError ||
+      err instanceof Anthropic.APIConnectionTimeoutError
+  );
 }
 
 /** The fields read from a chat completions answer; any may be missing. */
@@ -138,20 +154,13 @@ async function askCompatible(
   { baseUrl, apiKey, model }: Extract<AiSettings, { kind: "compatible" }>,
   q: AiQuestion
 ): Promise<AiReply> {
-  // OpenAI's newer models refuse `max_tokens`; the others only document that one.
-  const capField = new URL(baseUrl).hostname.endsWith("openai.com")
-    ? "max_completion_tokens"
-    : "max_tokens";
   const send = (enforceShape: boolean) =>
     fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
+      headers: chatHeaders({ apiKey }),
       body: JSON.stringify({
         model,
-        [capField]: q.maxTokens,
+        [maxTokensField(baseUrl)]: q.maxTokens,
         messages: [
           // The shape is spelled out as well as enforced: some services accept
           // `response_format` and then ignore it.

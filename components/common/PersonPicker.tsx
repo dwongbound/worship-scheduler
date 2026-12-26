@@ -137,10 +137,10 @@ export default function PersonPicker({
               : "border-gray-300 dark:border-gray-600"
           } bg-white dark:bg-gray-900`}
       >
-        <span className={`truncate ${selected ? "" : "text-gray-400"}`}>
+        <span className={`truncate ${selected ? "" : "text-gray-500 dark:text-gray-400"}`}>
           {selected ? selected.name : placeholder}
         </span>
-        <span aria-hidden className="shrink-0 text-gray-400">
+        <span aria-hidden className="shrink-0 text-gray-500 dark:text-gray-400">
           ▾
         </span>
       </button>
@@ -195,7 +195,7 @@ export default function PersonPicker({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
               {matches.length === 0 && (
-                <p className="px-3 py-2 text-sm text-gray-400">No one matches.</p>
+                <p className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">No one matches.</p>
               )}
               {matches.map((o, i) => (
                 <button
@@ -215,7 +215,7 @@ export default function PersonPicker({
                   {/* The one Enter would take, so the shortcut is discoverable
                       rather than something you have to be told about. */}
                   {i === 0 && q !== "" && (
-                    <span className="ml-2 text-[11px] text-gray-400">Enter</span>
+                    <span className="ml-2 text-[11px] text-gray-500 dark:text-gray-400">Enter</span>
                   )}
                 </button>
               ))}

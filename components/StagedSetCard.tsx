@@ -9,6 +9,7 @@
 // So every prop is either about THIS set or keeps its identity between renders:
 // the edits come through a ref, and the ×n load counts, which any swap can move
 // on any card, come through a context that only the counts themselves read.
+import { LockIcon } from "@/components/common/Glyphs";
 import {
   createContext,
   memo,
@@ -172,6 +173,7 @@ function StagedSetCard({
   return (
     <div
       data-testid="staged-set-card"
+      data-set-id={set.setId ?? stagingKey(set)}
       data-selected={selected || undefined}
       style={tint as CSSProperties | undefined}
       // Clicking the card's own space selects it for copy/paste;
@@ -261,7 +263,7 @@ function StagedSetCard({
             )}
             {supportsMD && set.requiresMD && (
               <Badge tone={missingMD ? "amber" : "blue"}>
-                {missingMD ? "⚠ No MD" : "MD ✓"}
+                {missingMD ? "No MD" : "MD ✓"}
               </Badge>
             )}
           </div>
@@ -309,13 +311,13 @@ function StagedSetCard({
                   noneAvailable
                     ? "text-red-600 dark:text-red-400"
                     : ruleHolds
-                      ? "text-indigo-600 dark:text-indigo-400"
+                      ? "text-indigo-700 dark:text-indigo-400"
                       : "text-gray-600 dark:text-gray-400"
                 }`}
               >
                 {roleName}
                 {capacity > 1 && (
-                  <span className="ml-1 text-gray-400">
+                  <span className="ml-1 text-gray-500 dark:text-gray-400">
                     ({filled.length}/{capacity})
                   </span>
                 )}
@@ -573,10 +575,10 @@ function LockSetButton({
         disabled:hover:bg-transparent ${
           allLocked
             ? "bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900/40 dark:text-indigo-300"
-            : "text-gray-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400"
+            : "text-gray-500 dark:text-gray-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400"
         }`}
     >
-      {allLocked ? "🔒" : "🔓"}
+      <LockIcon open={!allLocked} />
     </button>
   );
 }
@@ -607,7 +609,7 @@ function FillSetButton({
       disabled={disabled || full}
       title={label}
       aria-label={label}
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-400
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-500 dark:text-gray-400
         transition-colors hover:bg-indigo-50 hover:text-indigo-600
         disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent
         disabled:hover:text-gray-400 dark:hover:bg-indigo-900/30 dark:hover:text-indigo-400"
@@ -641,7 +643,7 @@ function RefreshIcon() {
   );
 }
 
-// The 🔒 column to the LEFT of a slot's dropdown: shown when you picked this
+// The padlock column to the LEFT of a slot's dropdown: shown when you picked this
 // person yourself (auto schedule will then keep them), and clicking it hands
 // the slot back to the scheduler without emptying it. It keeps its width when
 // there's no lock to draw, so every dropdown on a card starts at the same edge.
@@ -661,9 +663,9 @@ function LockCell({
           onClick={onUnlock}
           aria-label="Unlock this slot"
           title="You picked this person — auto schedule will keep them. Click to unlock."
-          className="leading-none text-indigo-600 hover:opacity-70 dark:text-indigo-400"
+          className="leading-none text-indigo-700 hover:opacity-70 dark:text-indigo-400"
         >
-          🔒
+          <LockIcon />
         </button>
       )}
     </span>
@@ -689,7 +691,7 @@ function SlotDeleteButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="shrink-0 rounded p-0.5 text-xs leading-none text-gray-400
+      className="shrink-0 rounded p-0.5 text-xs leading-none text-gray-500 dark:text-gray-400
         hover:bg-red-50 hover:text-red-600 disabled:opacity-50
         dark:hover:bg-red-900/30 dark:hover:text-red-400"
     >
@@ -707,7 +709,7 @@ function LoadCell({ userId }: { userId?: string }) {
   const count = userId === undefined ? undefined : counts.get(userId) ?? 0;
   return (
     <span
-      className="w-7 shrink-0 text-right text-xs tabular-nums text-gray-400"
+      className="w-7 shrink-0 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400"
       title={
         count === undefined
           ? undefined

@@ -9,6 +9,7 @@
 // Layout maths: lib/weekView.ts.
 import { useEffect, useState } from "react";
 import { toYmd } from "@/components/common/DateSelect";
+import StepControls from "@/components/common/StepControls";
 import { FULL_DAY_MIN } from "@/lib/availability";
 import {
   VIEW_END_MIN,
@@ -62,6 +63,7 @@ function weekTitle(start: Date): string {
 export default function AvailabilityWeekView({
   entries,
   highlightRange,
+  focusDay,
   googleImport = false,
   legendKinds,
 }: {
@@ -69,6 +71,8 @@ export default function AvailabilityWeekView({
   // A request's window (YYYY-MM-DD, inclusive): days outside it are dimmed,
   // and the view jumps to the week it starts in — as the month view does.
   highlightRange?: { start: string; end: string } | null;
+  // A day whose week to turn to, each time a new one is asked for.
+  focusDay?: Date | null;
   // Is Import from Google Calendar set up? Without it the legend has no
   // Google entry — unless blocks from an earlier import are still here.
   googleImport?: boolean;
@@ -89,6 +93,9 @@ export default function AvailabilityWeekView({
     const [y, m, d] = highlightRange.start.split("-").map(Number);
     if (y && m && d) setStart(weekStart(new Date(y, m - 1, d)));
   }, [highlightRange?.start]);
+  useEffect(() => {
+    if (focusDay) setStart(weekStart(focusDay));
+  }, [focusDay]);
 
   const todayYmd = toYmd(new Date());
   const days = weekDays(start);
@@ -101,36 +108,20 @@ export default function AvailabilityWeekView({
       data-testid="availability-week-view"
       className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
     >
-      <div className="flex items-center gap-2 px-3 py-2">
-        <button
-          type="button"
-          aria-label="Previous week"
-          onClick={() => setStart((s) => shiftWeek(s, -1))}
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-        >
-          ‹
-        </button>
+      {/* Laid out as the month view's header is, so switching between the two
+          changes the grid and nothing above it. */}
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
         <h3
           data-testid="week-view-title"
-          className="flex-1 text-center text-base font-semibold text-gray-900 dark:text-gray-100"
+          className="text-base font-semibold text-gray-900 sm:text-lg dark:text-gray-100"
         >
           {weekTitle(start)}
         </h3>
-        <button
-          type="button"
-          onClick={() => setStart(weekStart(new Date()))}
-          className="rounded-lg px-2 py-1 text-sm text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
-        >
-          Today
-        </button>
-        <button
-          type="button"
-          aria-label="Next week"
-          onClick={() => setStart((s) => shiftWeek(s, 1))}
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-        >
-          ›
-        </button>
+        <StepControls
+          unit="week"
+          onStep={(delta) => setStart((s) => shiftWeek(s, delta))}
+          onToday={() => setStart(weekStart(new Date()))}
+        />
       </div>
 
       {/* Day headings, lined up over the columns below. */}
@@ -145,7 +136,7 @@ export default function AvailabilityWeekView({
               key={ymd}
               className={`py-1.5 ${outside ? "opacity-40" : ""} ${
                 ymd === todayYmd
-                  ? "font-semibold text-indigo-600 dark:text-indigo-300"
+                  ? "font-semibold text-indigo-700 dark:text-indigo-300"
                   : "text-gray-600 dark:text-gray-300"
               }`}
             >
@@ -167,7 +158,7 @@ export default function AvailabilityWeekView({
             {Array.from({ length: HOURS }, (_, i) => (
               <div
                 key={i}
-                className="absolute right-1 -translate-y-1/2 text-[10px] text-gray-400"
+                className="absolute right-1 -translate-y-1/2 text-[10px] text-gray-500 dark:text-gray-400"
                 style={{ top: i * HOUR_PX }}
               >
                 {/* The top line's label would hang off the box; 7a onward. */}

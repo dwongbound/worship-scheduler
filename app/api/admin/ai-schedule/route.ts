@@ -58,7 +58,6 @@ export async function POST(req: NextRequest) {
   const ask = buildAiAsk(sets, ctx);
   const result = await askAi({
     orgId,
-    kind: "schedule",
     system: AI_SYSTEM_PROMPT,
     prompt: ask.prompt,
     schema: AI_ANSWER_SCHEMA,
