@@ -247,17 +247,25 @@ input[type="number"]::-webkit-outer-spin-button {
 .assistant-talking {
   height: var(--most);
 }
-/* With the panel open on a screen that has the room, a dialog centres itself in
-   what is left of it, so neither covers the other. The full-size review gets
-   narrower the same way. 27.5rem = the panel and a gap on each side. */
-@media (min-width: 1280px) {
-  div:has(> [role="dialog"]) {
-    transition: padding 0.25s ease-out;
-  }
-  body:has([data-assistant="right"]) div:has(> [role="dialog"]) {
+/* With the panel open a dialog centres itself in what is left of the screen, so
+   neither covers the other. 27.5rem = the panel and a gap on each side. */
+div:has(> [role="dialog"]) {
+  transition: padding 0.25s ease-out;
+}
+@media (min-width: 1024px) {
+  body:has([data-assistant="right"]) div:has(> [role="dialog"]:not(.h-full)) {
     padding-right: 27.5rem;
   }
-  body:has([data-assistant="left"]) div:has(> [role="dialog"]) {
+  body:has([data-assistant="left"]) div:has(> [role="dialog"]:not(.h-full)) {
+    padding-left: 27.5rem;
+  }
+}
+/* The full-size review gets narrower the same way, once it can spare the room. */
+@media (min-width: 1280px) {
+  body:has([data-assistant="right"]) div:has(> [role="dialog"].h-full) {
+    padding-right: 27.5rem;
+  }
+  body:has([data-assistant="left"]) div:has(> [role="dialog"].h-full) {
     padding-left: 27.5rem;
   }
 }
@@ -268,7 +276,7 @@ body:has([role="dialog"].h-full) .assistant-launcher {
 }
 @media (max-width: 1279px) {
   body:has([role="dialog"].h-full) .assistant-panel {
-    --most: min(40rem, 100dvh - 9rem);
+    --most: min(40rem, 100dvh - 12rem);
     bottom: 6rem;
   }
 }
