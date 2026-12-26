@@ -29,6 +29,9 @@ struct InviteSheet: View {
                   .font(.system(.title2, design: .monospaced).weight(.semibold))
                   .foregroundStyle(.primary)
                   .redacted(reason: org == nil ? .placeholder : [])
+                  // A new key rolls in over the old one, so "New key"
+                  // visibly did something.
+                  .contentTransition(.numericText())
                 // Inline with the words, so the symbol is the text's size.
                 Text(justCopied ? "\(Image(systemName: "checkmark")) Copied" : "Tap to copy")
                   .font(TW.footnote.weight(.medium))
@@ -115,7 +118,10 @@ struct InviteSheet: View {
   private func load() async {
     guard let orgId = model.adminOrgID else { return }
     do {
-      org = try await model.api.orgKey(orgId: orgId)
+      let fresh = try await model.api.orgKey(orgId: orgId)
+      // The QR code and the Share / New key rows fade in with the key,
+      // rather than popping in under it.
+      withAnimation(Motion.reveal) { org = fresh }
     } catch {
       self.error = model.handle(error)
     }
@@ -127,7 +133,8 @@ struct InviteSheet: View {
     error = nil
     Task {
       do {
-        org = try await model.api.rotateJoinKey(orgId: orgId)
+        let fresh = try await model.api.rotateJoinKey(orgId: orgId)
+        withAnimation(.smooth) { org = fresh }
         copied += 1
       } catch {
         self.error = model.handle(error)
