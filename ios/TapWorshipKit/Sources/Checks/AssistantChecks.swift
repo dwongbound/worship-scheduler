@@ -77,6 +77,8 @@ func checkAssistant(signedIn: APIClient) {
           == .screen(.preview(from: "2027-01-01", to: "2027-01-31")))
 
   section("assistant · the conversation")
+  check("a conversation per person per org", AssistantChat.key(userId: "u1", orgId: "o1") != AssistantChat.key(userId: "u1", orgId: "all")
+    && AssistantChat.key(userId: "u1", orgId: "o1") != AssistantChat.key(userId: "u2", orgId: "o1"))
   var answer = AssistantMessage.blankAnswer(id: "m")
   for e in events { answer = AssistantChat.with(e, answer) }
   check("words join into one run", answer.words == "Your next set is Sunday Morning — café at 9.")

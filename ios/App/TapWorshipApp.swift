@@ -105,6 +105,8 @@ struct MainTabView: View {
   }
 
   @State private var barHeight: CGFloat = 0
+  /// What the pages ignore: the keyboard, while the assistant's chat has it.
+  private var keyboardIgnored: SafeAreaRegions { model.assistant.open ? .keyboard : [] }
   /// The bar's slim height, once it has slimmed: barHeight − this is how far
   /// its top edge drops.
   @State private var slimBarHeight: CGFloat = 0
@@ -126,13 +128,15 @@ struct MainTabView: View {
         // its sections sat far apart. One small, even rhythm instead.
         .contentMargins(.top, 8, for: .scrollContent)
         .listSectionSpacing(20)
+        // While the assistant's chat has the keyboard, the pages and the bar
+        // ignore it: the chat lies on top and never moves what's under it.
+        .ignoresSafeArea(keyboardIgnored, edges: .bottom)
       // The AI assistant's sparkle, bottom left across from the page's +
       // (Dylan 2026-12-25, option A). It fades with the page it serves.
-      AssistantButton(onAdminTab: selection == .admin)
+      AssistantButton()
         .padding(.leading, 20)
         .padding(.bottom, 104)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .allowsHitTesting(!swiping)
       AppTabBar(items: tabItems, selection: $selection, compact: model.tabBarCompact)
         // Redrawn in the new colour when the org's accent changes.
         .id(model.brandColor)
@@ -141,6 +145,13 @@ struct MainTabView: View {
           barHeight = max(barHeight, h)
           if model.tabBarCompact { slimBarHeight = h }
         }
+        .ignoresSafeArea(keyboardIgnored, edges: .bottom)
+      // The assistant's chat, a card lying over the page and the bar. It
+      // alone rises with the keyboard.
+      if model.assistant.open && model.assistant.ready {
+        AssistantPanel(barHeight: barHeight)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
     }
     // Anything popped up over the app (a sheet, a drawer, the + menu) takes
     // the focus: everything behind it softens and dims.
@@ -157,12 +168,20 @@ struct MainTabView: View {
         AddMenuOverlay(options: menu, bottomInset: barHeight, anchor: model.addMenuAnchor)
       }
     }
+    .animation(.smooth(duration: 0.3), value: model.assistant.open)
     // The web's page color behind everything, the clock's strip included.
     .background(Color.twPage.ignoresSafeArea())
-    // Whether the assistant can be offered: asked again on an org switch.
-    .task(id: model.adminOrgID) {
-      guard let orgId = model.adminOrgID, model.isAdminAnywhere else { model.assistantReady = false; return }
-      model.assistantReady = AssistantDemo.on ? true : await model.api.assistantReady(orgId: orgId)
+    // Whether the server has an AI, once per sign-in. Without one (or in a
+    // read-only build) nothing of the assistant shows anywhere.
+    .task(id: model.session?.user.id) {
+      model.assistant.ready = !model.readOnly && model.session != nil ? await model.api.assistantReady() : false
+    }
+    // The tab on screen, for the assistant; and the tab it asks for.
+    .onChange(of: selection, initial: true) { _, tab in model.currentTab = tab }
+    .onChange(of: model.tabRequest) { _, tab in
+      guard let tab, tabs.contains(tab) else { model.tabRequest = nil; return }
+      model.tabRequest = nil
+      withAnimation(.smooth(duration: 0.3)) { selection = tab }
     }
   }
 

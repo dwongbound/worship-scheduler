@@ -425,6 +425,10 @@ public struct AssistantMessage: Hashable, Identifiable, Sendable {
 }
 
 public enum AssistantChat {
+  /// One conversation per person per org ("all" when no one org is picked),
+  /// like the web: switching org shows that org's own chat.
+  public static func key(userId: String, orgId: String) -> String { "\(userId)|\(orgId)" }
+
   /// The answer after one more event. Moves and endings are the caller's.
   public static func with(_ event: AssistantEvent, _ m: AssistantMessage) -> AssistantMessage {
     var m = m

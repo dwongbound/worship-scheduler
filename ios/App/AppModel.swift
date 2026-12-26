@@ -28,6 +28,7 @@ final class AppModel {
 
   init(store: SessionStore = SessionStore(), baseURL: URL = AppConfig.baseURL) {
     self.store = store
+    self.assistant = AssistantModel()
     let saved = store.load()
     let live = saved.flatMap { $0.isExpired() ? nil : $0 }
     if saved != nil && live == nil { store.clear() }
@@ -45,14 +46,17 @@ final class AppModel {
     // The client reads the token through the store rather than capturing it,
     // so signing in or out never needs a new client.
     self.api = APIClient(baseURL: baseURL, readOnly: AppConfig.readOnly, token: { store.load()?.token })
+    assistant.app = self
   }
 
   /// For previews: a model that is already signed in and never touches the
   /// Keychain's real entry.
   init(previewSession: MobileSession?, api: APIClient) {
     self.store = SessionStore()
+    self.assistant = AssistantModel()
     self.session = previewSession
     self.api = api
+    assistant.app = self
   }
 
   func signIn(username: String, password: String) async throws {
@@ -122,6 +126,7 @@ final class AppModel {
     }
     pendingDestination = nil
     openSetID = nil
+    assistant.forget()
     orgsLoad?.cancel()
     orgsLoad = nil
     store.clear()
@@ -235,11 +240,13 @@ final class AppModel {
   var teamSearchOpen = false
   /// A member's page is pushed over the Team list (the assistant steps aside).
   var teamPushed = false
-  /// The server has an AI to ask (GET /api/admin/ai-schedule), for the
-  /// assistant's button. False on an older server.
-  var assistantReady = false
-  /// The assistant's chat sheet is open (the page it's on presents it).
-  var assistantOpen = false
+  /// The AI assistant: its conversation, and its hold on the screen
+  /// (AssistantModel.swift). Shows nowhere unless the server has an AI.
+  let assistant: AssistantModel
+  /// The tab on screen, kept by MainTabView, for the assistant to read.
+  var currentTab = AppTab.mySets
+  /// A tab the assistant wants on screen; MainTabView switches and clears it.
+  var tabRequest: AppTab?
 
   var isAdminAnywhere: Bool {
     if let adminOrgs { return !adminOrgs.isEmpty }

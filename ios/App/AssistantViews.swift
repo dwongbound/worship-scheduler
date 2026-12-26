@@ -1,10 +1,12 @@
 import SwiftUI
 import TapWorshipKit
 
-// The AI assistant on the phone: a sparkle button at the bottom left (across
-// from the page's +) that opens a chat sheet. Only on pages that have one
-// (AssistantPlacement.page — Admin › Team for now), only for admins, and only
-// when the server has an AI. The server suggests; nothing changes until Apply.
+// The AI assistant on the phone: a sparkle at the bottom left (across from the
+// page's +) that fades in only on pages that have it (AssistantPlacement), and
+// a chat that LIES ON TOP of the page. It never moves, resizes or pushes what's
+// under it: no sheet (a sheet shrinks the page behind it), and while it has
+// the keyboard the pages ignore the keyboard (MainTabView). Words stream in as
+// they're written, moves drive the screen at once, and changes wait on Apply.
 
 /// The sparkle disc: the +'s size and weight, so the two read as a pair.
 struct SparkleDisc: View {
@@ -21,106 +23,160 @@ struct SparkleDisc: View {
   }
 }
 
+extension AppModel {
+  /// The assistant page on screen, or nil for no button.
+  var assistantPage: AssistantPage? {
+    AssistantPlacement.page(
+      tab: currentTab.assistantTab,
+      adminSection: adminSection.rawValue,
+      pushedSet: assistant.pushedSet.contains(currentTab.assistantTab),
+      // Team's member page and search only count while Admin is on screen.
+      pushedOther: currentTab == .admin && ((adminSection == .team && teamPushed) || adminPushed),
+      searching: currentTab == .admin && adminSection == .team && teamSearchOpen,
+      popup: backdropFocused,
+      readOnly: readOnly,
+      ready: assistant.ready
+    )
+  }
+}
+
 /// The button, placed by the app over every page. It fades in when an
-/// assistant page is on screen and out when it isn't.
+/// assistant page is on screen and out when it isn't, or while the chat is open.
 struct AssistantButton: View {
   @Environment(AppModel.self) private var model
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let onAdminTab: Bool
-
-  private var page: AssistantPage? {
-    AssistantPlacement.page(
-      onAdminTab: onAdminTab,
-      adminSection: model.adminSection.rawValue.lowercased(),
-      pushed: model.teamPushed || model.adminPushed,
-      searching: model.teamSearchOpen,
-      readOnly: model.readOnly,
-      ready: model.assistantReady
-    )
-  }
 
   var body: some View {
+    let shown = model.assistantPage != nil && !model.assistant.open
     ZStack {
-      if page != nil {
-        Button { model.assistantOpen = true } label: { SparkleDisc() }
+      if shown {
+        Button { model.assistant.open = true } label: { SparkleDisc() }
           .buttonStyle(.plain)
           .accessibilityLabel("Ask the assistant")
           .transition(.opacity)
       }
     }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: page)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: shown)
   }
 }
 
-// ── The sheet ─────────────────────────────────────────────────────────────
+// ── The chat ──────────────────────────────────────────────────────────────
 
-private struct ChatEntry: Identifiable {
-  let id = UUID()
-  var turn: AssistantTurn
-  var suggestions: [AssistantSuggestion] = []
-  var refused: [String] = []
-  var failed = false
-  /// "Applied" / "Dismissed" / what went wrong, under the card.
-  var result: String?
-}
-
-struct AssistantSheet: View {
+/// The chat card, floating over the page above the tab bar. Drag its handle
+/// down to put it away.
+struct AssistantPanel: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.dismiss) private var dismiss
-  let page: AssistantPage
-  let examples: [String]
-  /// The people on the page now, for tracking team lists while applying.
-  let users: [ApiAdminUser]
-  /// Reload the page once something was applied.
-  let onApplied: () async -> Void
-
-  @State private var entries: [ChatEntry] = []
-  @State private var draft = ""
-  @State private var asking = false
-  @State private var applying: UUID?
-  @State private var appliedTick = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// How tall the floating tab bar is, to sit clear of it.
+  let barHeight: CGFloat
   @FocusState private var typing: Bool
+  @State private var drag: CGFloat = 0
+
+  private var chat: AssistantModel { model.assistant }
 
   var body: some View {
-    NavigationStack {
-      ScrollViewReader { proxy in
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 12) {
-            if entries.isEmpty { intro }
-            ForEach(entries) { entry in
-              bubble(entry).id(entry.id)
-            }
-            if asking {
-              ProgressView().padding(.leading, 4).id("thinking")
-            }
-          }
-          .padding(16)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .onChange(of: entries.count) { _, _ in
-          withAnimation { proxy.scrollTo(entries.last?.id, anchor: .bottom) }
-        }
-        .onChange(of: asking) { _, now in
-          if now { withAnimation { proxy.scrollTo("thinking", anchor: .bottom) } }
-        }
+    GeometryReader { geo in
+      // One height whatever it holds: a card that grew with every line would
+      // be the page jumping under it all over again.
+      let height = min(geo.size.height * (typing ? 0.9 : 0.62), 560)
+      VStack(spacing: 0) {
+        header
+        Divider()
+        transcript
+        Divider()
+        inputBar
       }
-      .background(Color.twPage)
-      .navigationTitle("Assistant")
-      .navigationBarTitleDisplayMode(.inline)
-      .sheetChrome(close: { dismiss() })
-      .safeAreaInset(edge: .bottom) { inputBar }
+      .frame(height: height)
+      .background(Color.twPage, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.twBorder))
+      .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
+      .offset(y: max(0, drag))
+      .padding(.horizontal, 10)
+      // Above the tab bar, or just above the keyboard while typing.
+      .padding(.bottom, typing ? 8 : barHeight + 6)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
-    .sensoryFeedback(.impact(weight: .light), trigger: appliedTick)
-    .presentationDetents([.large])
+  }
+
+  // MARK: Header
+
+  private var header: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "sparkles")
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundStyle(Color(red: 0.43, green: 0.31, blue: 0.93))
+      Text("Assistant").font(TW.headline)
+      Spacer()
+      if !chat.messages.isEmpty {
+        Button("Clear") { chat.clear() }
+          .font(TW.subheadline)
+          .disabled(chat.applying)
+      }
+      Button { close() } label: {
+        Image(systemName: "xmark")
+          .font(.system(size: 14, weight: .semibold))
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.secondary)
+      .accessibilityLabel("Close")
+    }
+    .padding(.leading, 16)
+    .padding(.trailing, 4)
+    .frame(height: 48)
+    // The grip: a drag down puts it away, like a sheet, without being one.
+    .overlay(alignment: .top) {
+      Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 36, height: 4).padding(.top, 5)
+    }
+    .contentShape(Rectangle())
+    .gesture(
+      DragGesture(minimumDistance: 8)
+        .onChanged { drag = $0.translation.height }
+        .onEnded { value in
+          if value.translation.height > 90 || value.predictedEndTranslation.height > 220 { close() }
+          withAnimation(.snappy(duration: 0.25)) { drag = 0 }
+        }
+    )
+  }
+
+  private func close() {
+    typing = false
+    withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { chat.open = false }
+  }
+
+  // MARK: Transcript
+
+  private var transcript: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 12) {
+          if chat.messages.isEmpty { intro }
+          ForEach(chat.messages) { message in
+            if message.from == .person { PersonBubble(text: message.text) } else { answer(message) }
+          }
+          Color.clear.frame(height: 1).id("end")
+        }
+        .padding(14)
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .defaultScrollAnchor(.bottom)
+      // Follows the answer as it streams.
+      .onChange(of: chat.tick) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+      .onChange(of: chat.messages.count) { _, _ in
+        withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
+      }
+    }
   }
 
   private var intro: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text("Ask about your team, or ask for a change. Nothing changes until you tap Apply.")
+      Text("Ask about your sets and availability, or ask for a change. Nothing changes until you tap Apply.")
         .font(TW.subheadline)
         .foregroundStyle(.secondary)
       ForEach(examples, id: \.self) { example in
-        Button { send(example) } label: {
+        Button { chat.send(example) } label: {
           Text(example)
             .font(TW.subheadline)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -133,209 +189,276 @@ struct AssistantSheet: View {
     }
   }
 
-  @ViewBuilder private func bubble(_ entry: ChatEntry) -> some View {
-    let mine = entry.turn.from == .admin
-    VStack(alignment: mine ? .trailing : .leading, spacing: 8) {
-      Text(entry.turn.text)
-        .font(TW.body)
-        .foregroundStyle(mine ? Color.white : entry.failed ? Color.red : Color.primary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 18).fill(mine ? Color.twAccent : Color.twCard))
-        .frame(maxWidth: 320, alignment: mine ? .trailing : .leading)
-      ForEach(entry.refused, id: \.self) { line in
+  /// Things worth trying here (the web's lib/assistant/examples.ts).
+  private var examples: [String] {
+    let admin = model.isAdminAnywhere
+    switch model.assistantPage {
+    case .calendar?: return admin ? ["Which sets still need people?", "Show me next month"] : ["When do I serve next?", "Show me next month"]
+    case .mySchedule?: return ["When do I serve next?", "Confirm all my sets", "I can't make my next set"]
+    case .availability?: return ["I'm away next weekend", "Block Tuesday evenings"]
+    case .team?: return ["Who hasn't served lately?", "Who can play drums?"]
+    case .approvals?: return ["What needs my answer?", "Is anyone free for the open covers?"]
+    case .requests?: return ["Who hasn't sent availability?", "Ask for next month's availability"]
+    case .set?: return ["Who's free for this set?", "Who else is on it?"]
+    default: return ["When do I serve next?", "I can't make my next set"]
+    }
+  }
+
+  @ViewBuilder private func answer(_ m: AssistantMessage) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if m.parts.isEmpty && m.state == .answering {
+        HStack(spacing: 8) {
+          ProgressView().controlSize(.small)
+          Text(m.status.isEmpty ? "Thinking" : m.status).font(TW.footnote).foregroundStyle(.secondary)
+        }
+      }
+      ForEach(m.parts) { part in
+        if part.kind == .text {
+          Text(Self.markdown(part.text))
+            .font(TW.body)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+          MoveLine(part: part)
+        }
+      }
+      if !m.parts.isEmpty && m.state == .answering && !m.status.isEmpty {
+        Text(m.status).font(TW.footnote).foregroundStyle(.secondary)
+      }
+      ForEach(m.refused, id: \.self) { line in
         Label(line, systemImage: "nosign").font(TW.footnote).foregroundStyle(.secondary)
       }
-      if !entry.suggestions.isEmpty { card(entry) }
+      if !m.items.isEmpty {
+        ChangeCard(
+          items: m.items,
+          waiting: m.state == .answering,
+          applying: chat.applying,
+          undo: chat.undoable?.messageId == m.id ? chat.undoable : nil,
+          onApply: { ids in Task { await chat.apply(m.id, ids: ids) } },
+          onDismiss: { ids in chat.dismiss(m.id, ids: ids) },
+          onUndo: { Task { await chat.undo() } }
+        )
+      }
+      if m.state == .failed || m.state == .stopped {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(m.state == .stopped ? "Stopped." : (m.error ?? "Something went wrong."))
+            .font(TW.footnote)
+            .foregroundStyle(m.state == .failed ? Color.red : Color.secondary)
+          // Only the latest answer can be asked again.
+          if m.id == chat.messages.last?.id && !chat.answering {
+            Button("Try again") { chat.retry() }.font(TW.footnote.weight(.semibold))
+          }
+        }
+      }
+      if m.state == .done && m.id == chat.messages.last?.id && !m.next.isEmpty {
+        FlowLayout(spacing: 6) {
+          ForEach(m.next, id: \.self) { prompt in
+            Button { chat.send(prompt) } label: {
+              Text(prompt)
+                .font(TW.footnote)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Capsule().strokeBorder(Color.twBorder))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.twAccent)
+          }
+        }
+      }
     }
-    .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private func card(_ entry: ChatEntry) -> some View {
-    let danger = entry.suggestions.contains(where: \.danger)
-    return VStack(alignment: .leading, spacing: 8) {
-      Text(entry.suggestions.count == 1 ? "Suggested change" : "Suggested changes")
-        .font(TW.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .textCase(.uppercase)
-      ForEach(entry.suggestions, id: \.self) { s in
-        VStack(alignment: .leading, spacing: 2) {
-          Label(s.label, systemImage: s.danger ? "exclamationmark.triangle.fill" : "circle.fill")
-            .labelStyle(SuggestionLabel(danger: s.danger))
-            .font(TW.subheadline)
-          if let warning = s.warning {
-            Text(warning).font(TW.footnote).foregroundStyle(.orange).padding(.leading, 18)
-          }
-        }
-      }
-      if let result = entry.result {
-        Text(result).font(TW.footnote).foregroundStyle(.secondary)
-      } else {
-        HStack(spacing: 10) {
-          Button("Dismiss") { dismissSuggestions(entry.id) }
-            .buttonStyle(.bordered)
-          Button {
-            Task { await apply(entry.id) }
-          } label: {
-            if applying == entry.id { ProgressView().tint(.white) } else { Text("Apply") }
-          }
-          .buttonStyle(.borderedProminent)
-          .tint(danger ? .red : Color.twAccent)
-        }
-        // Large: a 44pt+ target, like every other button in a sheet.
-        .controlSize(.large)
-        .disabled(applying != nil)
-      }
-    }
-    .padding(14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 16).fill(Color.twCard))
-    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(danger ? Color.red.opacity(0.4) : Color.twBorder))
+  /// The answer's **bold** and line breaks; anything else stays as typed.
+  static func markdown(_ text: String) -> AttributedString {
+    (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+      ?? AttributedString(text)
   }
+
+  // MARK: Input
 
   private var inputBar: some View {
-    HStack(alignment: .bottom, spacing: 8) {
-      TextField("Ask or say what to change", text: $draft, axis: .vertical)
+    @Bindable var chat = chat
+    let empty = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return HStack(alignment: .bottom, spacing: 8) {
+      TextField("Ask or change something", text: $chat.draft, axis: .vertical)
         .font(TW.body)
         .lineLimit(1...4)
         .focused($typing)
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.twCard))
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Color.twCard))
         .submitLabel(.send)
-        .onSubmit { send(draft) }
-      Button { send(draft) } label: {
-        Image(systemName: "arrow.up")
-          .font(.system(size: 17, weight: .semibold))
+        .onSubmit { chat.send(chat.draft) }
+      // Send, and Stop in its place while an answer is coming.
+      Button {
+        if chat.answering { chat.stop() } else { chat.send(chat.draft) }
+      } label: {
+        Image(systemName: chat.answering ? "stop.fill" : "arrow.up")
+          .font(.system(size: 16, weight: .semibold))
           .foregroundStyle(.white)
           .frame(width: 44, height: 44)
           .background(Circle().fill(Color.twAccent))
       }
       .buttonStyle(.plain)
-      .disabled(asking || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-      .opacity(asking || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
-      .accessibilityLabel("Send")
+      .disabled(!chat.answering && (empty || chat.applying))
+      .opacity(!chat.answering && (empty || chat.applying) ? 0.4 : 1)
+      .accessibilityLabel(chat.answering ? "Stop" : "Send")
     }
-    .padding(.horizontal, 16)
+    .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(Color.twPage)
-  }
-
-  // ── Talking to the server ───────────────────────────────────────────────
-
-  /// The conversation as the server takes it, with what became of each card.
-  private var turns: [AssistantTurn] {
-    entries.filter { !$0.failed }.map { e in
-      var t = e.turn
-      if !e.suggestions.isEmpty {
-        t.suggested = e.suggestions.map(\.label)
-        t.outcome = e.result == "Applied" ? .applied : .dismissed
-      }
-      return t
-    }
-  }
-
-  private func send(_ text: String) {
-    let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !question.isEmpty, !asking else { return }
-    draft = ""
-    entries.append(ChatEntry(turn: AssistantTurn(from: .admin, text: question)))
-    asking = true
-    let ask = turns
-    Task {
-      defer { asking = false }
-      do {
-        let reply = try await AssistantDemo.ask(page, turns: ask, users: users, model: model)
-        entries.append(ChatEntry(
-          turn: AssistantTurn(from: .assistant, text: reply.reply.isEmpty ? "Here's what I'd change." : reply.reply),
-          suggestions: reply.suggestions, refused: reply.refused))
-      } catch {
-        let message = model.handle(error) ?? "Couldn't reach the assistant. Try again."
-        entries.append(ChatEntry(turn: AssistantTurn(from: .assistant, text: message), failed: true))
-      }
-    }
-  }
-
-  private func dismissSuggestions(_ id: UUID) {
-    guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-    entries[i].result = "Dismissed"
-  }
-
-  private func apply(_ id: UUID) async {
-    guard let i = entries.firstIndex(where: { $0.id == id }),
-          let orgId = await model.currentAdminOrgID() else { return }
-    applying = id
-    defer { applying = nil }
-    let suggestions = entries[i].suggestions
-    let steps = AssistantApply.steps(suggestions.map(\.action), users: users)
-    var failed: [String] = []
-    for (step, suggestion) in zip(steps, suggestions) {
-      do { try await AssistantDemo.run(step, orgId: orgId, model: model) } catch { failed.append(suggestion.label) }
-    }
-    entries[i].result = failed.isEmpty ? "Applied" : "Didn't work: \(failed.joined(separator: "; "))"
-    appliedTick += 1
-    await onApplied()
   }
 }
 
-private struct SuggestionLabel: LabelStyle {
-  let danger: Bool
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
-      configuration.icon
-        .font(.system(size: danger ? 11 : 5))
-        .foregroundStyle(danger ? Color.red : Color.secondary)
-        .frame(width: 10)
-      configuration.title
-    }
+private struct PersonBubble: View {
+  let text: String
+  var body: some View {
+    Text(text)
+      .font(TW.body)
+      .foregroundStyle(.white)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9)
+      .background(RoundedRectangle(cornerRadius: 18).fill(Color.twAccent))
+      .frame(maxWidth: 300, alignment: .trailing)
+      .frame(maxWidth: .infinity, alignment: .trailing)
   }
 }
 
-// ── Canned answers for screenshots (DEBUG only) ──────────────────────────
+/// One move of the screen, as the small line that tells of it.
+private struct MoveLine: View {
+  let part: AssistantPart
+  var body: some View {
+    HStack(spacing: 6) {
+      switch part.moveState {
+      case .running?: ProgressView().controlSize(.mini)
+      case .failed?: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
+      case .skipped?: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+      default: Image(systemName: "arrow.turn.down.right").foregroundStyle(Color.twAccent)
+      }
+      Text(part.text).foregroundStyle(.secondary)
+    }
+    .font(TW.footnote)
+  }
+}
 
-/// With TAPWORSHIP_ASSISTANT_DEMO=1 on a debug build, the button shows and
-/// the assistant answers from here instead of the server, and Apply changes
-/// nothing — so screenshots never need an AI key or write anywhere. Every
-/// other build goes straight to the server.
-enum AssistantDemo {
-  static var on: Bool {
-    #if DEBUG
-    ProcessInfo.processInfo.environment["TAPWORSHIP_ASSISTANT_DEMO"] == "1"
-    #else
-    false
-    #endif
+/// The changes that came with an answer, in the server's words. Nothing on it
+/// has happened until Apply. One that can't be taken back, or that messages
+/// other people, looks it and has to be ticked by hand.
+private struct ChangeCard: View {
+  let items: [AssistantItem]
+  let waiting: Bool
+  let applying: Bool
+  let undo: AssistantModel.Undoable?
+  let onApply: ([String]) -> Void
+  let onDismiss: ([String]) -> Void
+  let onUndo: () -> Void
+
+  /// Ticks flipped away from how each one started.
+  @State private var flipped: Set<String> = []
+  @State private var appliedTick = 0
+
+  private var open: [AssistantItem] { items.filter { $0.state == .open } }
+  private var alone: Bool { items.count == 1 }
+  private func picked(_ item: AssistantItem) -> Bool { alone || item.suggestion.danger == flipped.contains(item.id) }
+
+  var body: some View {
+    let chosen = open.filter(picked)
+    let danger = chosen.contains { $0.suggestion.danger }
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(items) { item in
+        row(item)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 10)
+        if item.id != items.last?.id { Divider().padding(.leading, 12) }
+      }
+      if !open.isEmpty || undo != nil {
+        Divider()
+        HStack(spacing: 10) {
+          if undo != nil {
+            Button("Undo", action: onUndo).buttonStyle(.bordered).disabled(applying)
+            if undo?.partial == true {
+              Text("Not all of it").font(TW.caption).foregroundStyle(.secondary)
+            }
+          }
+          Spacer()
+          if !open.isEmpty {
+            Button("Dismiss") { onDismiss(open.map(\.id)) }
+              .buttonStyle(.bordered)
+              .disabled(applying)
+            Button {
+              appliedTick += 1
+              onApply(chosen.map(\.id))
+            } label: {
+              if applying && items.contains(where: { $0.state == .applying }) {
+                ProgressView().tint(.white)
+              } else {
+                Text(applyLabel(chosen.count))
+              }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(danger ? .red : Color.twAccent)
+            .disabled(waiting || applying || chosen.isEmpty)
+          }
+        }
+        .controlSize(.regular)
+        .padding(10)
+        .background(Color.twCard.opacity(0.6))
+      }
+    }
+    .background(RoundedRectangle(cornerRadius: 14).fill(Color.twCard))
+    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(danger ? Color.red.opacity(0.45) : Color.twBorder))
+    .clipShape(RoundedRectangle(cornerRadius: 14))
+    .sensoryFeedback(.impact(weight: .light), trigger: appliedTick)
   }
 
-  @MainActor
-  static func ask(_ page: AssistantPage, turns: [AssistantTurn], users: [ApiAdminUser], model: AppModel) async throws -> AssistantReply {
-    guard on else {
-      guard let orgId = await model.currentAdminOrgID() else { throw APIError.network("No org") }
-      return try await model.api.askAssistant(page, turns: turns, orgId: orgId)
-    }
-    try? await Task.sleep(for: .seconds(1))
-    let someone = users.first { !$0.isMD } ?? users.first
-    let team = someone?.teams.first
-    guard let someone, let team else { return AssistantReply(reply: "No one's on a team yet.", suggestions: []) }
-    if turns.last?.text.lowercased().contains("remove") == true {
-      return AssistantReply(
-        reply: "Removing \(someone.name) takes them off every team and every upcoming set.",
-        suggestions: [AssistantSuggestion(
-          label: "Remove \(someone.name) from the org", warning: "They're on 2 upcoming sets", danger: true,
-          action: .remove(userId: someone.id))])
-    }
-    return AssistantReply(
-      reply: "\(someone.name) plays on \(team.name) and has led before, so they'd make a good MD.",
-      suggestions: [
-        AssistantSuggestion(label: "Make \(someone.name) an MD", action: .director(userId: someone.id, on: true)),
-        AssistantSuggestion(
-          label: "Pause \(someone.name) on \(team.name)", warning: "They're on 2 upcoming sets",
-          action: .active(userId: someone.id, teamId: team.id, active: false)),
-      ])
+  /// "Apply", "Apply all" or "Apply 2".
+  private func applyLabel(_ count: Int) -> String {
+    if items.count == 1 || count == 0 { return "Apply" }
+    return count == items.count ? "Apply all" : "Apply \(count)"
   }
 
-  @MainActor
-  static func run(_ step: AssistantStep, orgId: String, model: AppModel) async throws {
-    if on { return }
-    try await model.api.run(step, orgId: orgId)
+  @ViewBuilder private func row(_ item: AssistantItem) -> some View {
+    let s = item.suggestion
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      if item.state == .open {
+        if !alone {
+          Button { if flipped.remove(item.id) == nil { flipped.insert(item.id) } } label: {
+            Image(systemName: picked(item) ? "checkmark.square.fill" : "square")
+              .font(.system(size: 18))
+              .foregroundStyle(picked(item) ? (s.danger ? Color.red : Color.twAccent) : Color.secondary)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(picked(item) ? "Included" : "Left out")
+        }
+      } else {
+        outcomeMark(item.state)
+      }
+      VStack(alignment: .leading, spacing: 3) {
+        Text(s.label)
+          .font(TW.subheadline.weight(s.danger && item.state == .open ? .semibold : .regular))
+          .foregroundStyle(item.state == .dismissed || item.state == .undone ? Color.secondary
+                           : s.danger && item.state == .open ? Color.red : Color.primary)
+        if let warning = s.warning, item.state == .open {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(TW.footnote)
+            .foregroundStyle(.orange)
+        }
+        if let note = item.note {
+          Text(note).font(TW.footnote).foregroundStyle(.red)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private func outcomeMark(_ state: AssistantItemState) -> some View {
+    switch state {
+    case .applying: ProgressView().controlSize(.mini).frame(width: 18)
+    case .applied: Image(systemName: "checkmark").foregroundStyle(.green).frame(width: 18).accessibilityLabel("Applied")
+    case .failed: Image(systemName: "xmark").foregroundStyle(.red).frame(width: 18).accessibilityLabel("Not applied")
+    case .undone: Image(systemName: "arrow.uturn.backward").foregroundStyle(.secondary).frame(width: 18).accessibilityLabel("Undone")
+    default: Image(systemName: "minus").foregroundStyle(.secondary).frame(width: 18).accessibilityLabel("Dismissed")
+    }
   }
 }
