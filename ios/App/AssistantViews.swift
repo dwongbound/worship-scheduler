@@ -307,6 +307,7 @@ struct AssistantPanel: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
+    .keepsKeyboard()
   }
 }
 
