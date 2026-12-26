@@ -32,7 +32,14 @@ struct TabStrip: View {
   /// finger, so it always was. Derived from `touchLock`, which lapses on its
   /// own by the clock — never a latch waiting for an end that might not be
   /// seen (Dylan 2026-12-22: pages ignored taps, the tab bar still worked).
-  @State private var swiping = false
+  private var swiping: Bool { swipingFrom != nil }
+  /// The tab the swipe's finger is on, while `swiping`. Only that page has
+  /// its scrolling turned off: `.scrollDisabled` is an environment value, and
+  /// flipped on the whole strip it reached every list cell on all five pages,
+  /// twice a swipe (2026-12-25 profile: cell hosting views re-reading their
+  /// environment, setScrollEnabled on every page's list). The other pages
+  /// can't be scrolled by this touch anyway.
+  @State private var swipingFrom: AppTab?
   /// When the swipe's finger last moved. A reference, so the per-frame
   /// writes during a drag don't re-run this body.
   @State private var touchLock = TouchLockBox()
@@ -57,15 +64,19 @@ struct TabStrip: View {
       HStack(spacing: 0) {
         ForEach(tabs, id: \.self) { tab in
           page(tab).frame(width: w)
+            // The pull moves only the page on screen and its two neighbours,
+            // the only ones it can bring into view. Moving the whole strip
+            // re-placed every page's views each frame of the drag, and with
+            // them every list and screen inside (2026-12-25 profile). Pages
+            // further out stay parked; any gap that opens is off-screen.
+            .offset(x: isNear(tab, index) ? outerPull : 0)
         }
       }
-      .offset(x: -index * w + outerPull)
+      .offset(x: -index * w)
       // Hit testing, not .disabled: .disabled is an environment value, and
       // flipping it re-rendered every control on every page at the end of
       // each swipe — the hitch as a fast fling settled (Dylan 2026-12-22).
       .allowsHitTesting(!swiping)
-      // And no vertical scrolling while the touch is a swipe.
-      .scrollDisabled(swiping)
     }
     // Pages off to the side stay hidden; the list still runs under the home
     // indicator area above the tab bar.
@@ -135,7 +146,9 @@ struct TabStrip: View {
       touchLock.lock.moved(at: .now, pulled: now != 0)
       // The release too: a finger held still mid-swipe lets the lock lapse,
       // and letting go must still not open the row under it.
-      if !swiping { swiping = true }
+      // The page under the finger can't scroll vertically meanwhile; a second
+      // swipe that starts on the next page before this one lapses moves it.
+      if swipingFrom == nil || (now != 0 && swipingFrom != selection) { swipingFrom = selection }
     }
     .task(id: swiping) {
       guard swiping else { return }
@@ -146,7 +159,7 @@ struct TabStrip: View {
         let wait = min(0.05, max(0.02, (touchLock.lock.lapses ?? .now).timeIntervalSinceNow))
         try? await Task.sleep(for: .seconds(wait))
         if !touchLock.lock.isLocked(at: .now) {
-          swiping = false
+          swipingFrom = nil
           return
         }
       }
@@ -171,6 +184,14 @@ struct TabStrip: View {
       .environment(\.tabShowing, on)
       .allowsHitTesting(on)
       .accessibilityHidden(!on)
+      // No vertical scrolling while the touch is a swipe.
+      .scrollDisabled(tab == swipingFrom)
+  }
+
+  /// The tab on screen or right next to it.
+  private func isNear(_ tab: AppTab, _ index: CGFloat) -> Bool {
+    guard let i = tabs.firstIndex(of: tab) else { return false }
+    return abs(CGFloat(i) - index) <= 1
   }
 
   /// The pull goes to Admin's own pager while it has a half to move to in
