@@ -66,19 +66,50 @@ public enum AvailabilityRequests {
   }
 
   public static func range(_ r: ApiAdminRequest, calendar: Calendar = .current) -> String {
+    let f = RangeFormatter.shared.formatter(for: calendar)
+    let a = f.string(from: r.startDate), b = f.string(from: r.endDate)
+    return a == b ? a : "\(a) – \(b)"
+  }
+
+  /// `range` the old way, a new formatter per call: what Checks compares the
+  /// kept formatter against.
+  public static func freshRangeFormatter(_ calendar: Calendar) -> DateFormatter {
     let f = DateFormatter()
     f.calendar = calendar
     f.timeZone = calendar.timeZone
     f.locale = calendar.locale ?? .current
     f.setLocalizedDateFormatFromTemplate("MMM d")
-    let a = f.string(from: r.startDate), b = f.string(from: r.endDate)
-    return a == b ? a : "\(a) – \(b)"
+    return f
   }
 
   /// "YYYY-MM-DD" in the given calendar, the body's date format.
   public static func ymd(_ date: Date, calendar: Calendar = .current) -> String {
-    let c = calendar.dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    SetCalendar.ymd(date, calendar: calendar)
+  }
+}
+
+/// The "MMM d" formatter `range` uses, kept between calls (2026-12-25): a new
+/// one per row, with its template lookup, showed in the tab-swipe profile.
+/// Rebuilt only when asked for another calendar, zone or language.
+final class RangeFormatter: @unchecked Sendable {
+  static let shared = RangeFormatter()
+
+  private let lock = NSLock()
+  private var key: String?
+  private var kept: DateFormatter?
+
+  func formatter(for calendar: Calendar) -> DateFormatter {
+    let locale = calendar.locale ?? .current
+    // Locale.current is rebuilt when the phone's language changes, so its
+    // identifier in the key is enough to notice.
+    let key = "\(calendar.identifier)|\(calendar.timeZone.identifier)|\(locale.identifier)"
+    lock.lock()
+    defer { lock.unlock() }
+    if let kept, self.key == key { return kept }
+    let fresh = AvailabilityRequests.freshRangeFormatter(calendar)
+    self.key = key
+    kept = fresh
+    return fresh
   }
 }
 

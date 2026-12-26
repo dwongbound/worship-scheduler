@@ -46,7 +46,12 @@ public enum WeekView {
   /// and touching pieces of one kind join up. The web's lib/weekView.ts still
   /// draws lanes; this is a presentation choice for the phone.
   public static func dayBlocks(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> [Block] {
-    let spans = Availability.blocks(on: ymd, in: entries, calendar: calendar)
+    dayBlocks(Availability.blocks(on: ymd, in: entries, calendar: calendar))
+  }
+
+  /// The same, from the blocks already found on the day.
+  public static func dayBlocks(_ hits: [ApiUnavailability]) -> [Block] {
+    let spans = hits
       .map { e -> (kind: Kind, start: Int, end: Int) in
         let allDay = e.isAllDay
         return (

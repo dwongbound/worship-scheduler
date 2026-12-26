@@ -104,32 +104,6 @@ struct MainTabView: View {
       : [.calendar, .mySets, .availability, .account]
   }
 
-  /// The finger's sideways pull during a tab swipe. A @GestureState, so it
-  /// snaps back to 0 by itself when iOS cancels the drag (a row's own swipe
-  /// action, a scroll taking over) — a plain @State never heard about the
-  /// cancel and left the page stuck off-screen.
-  /// Springs back with its own animation, scoped to the pull alone, on the
-  /// SAME curve as Admin's half-switch: the pull returning to 0 and the page
-  /// moving a width then add up to one glide (a faster spring-back made the
-  /// list lurch backwards before it went).
-  @GestureState(resetTransaction: Transaction(animation: .smooth(duration: 0.3))) private var pull: CGFloat = 0
-  /// A tab swipe is under way (or just ended). Everything under the finger
-  /// is disabled meanwhile, so letting go after a sideways drag never opens
-  /// the row or card it started on (Dylan 2026-12-22): a Button fires on
-  /// release if the finger is still on it, and the card moves WITH the
-  /// finger, so it always was. Derived from `touchLock`, which lapses on its
-  /// own by the clock — never a latch waiting for an end that might not be
-  /// seen (Dylan 2026-12-22: pages ignored taps, the tab bar still worked).
-  @State private var swiping = false
-  /// When the swipe's finger last moved. A reference, so the per-frame
-  /// writes during a drag don't re-run this body.
-  @State private var touchLock = TouchLockBox()
-  /// Which way this touch was decided to go, from its first movement, and
-  /// the touch it belongs to. Locked for the rest of the touch (Dylan
-  /// 2026-12-22): a sideways swipe doesn't also scroll, a scroll that
-  /// drifts sideways never turns into a tab swipe.
-  @State private var lock: (start: CGPoint, sideways: Bool)?
-  @State private var width: CGFloat = 400
   @State private var barHeight: CGFloat = 0
   /// The bar's slim height, once it has slimmed: barHeight − this is how far
   /// its top edge drops.
@@ -180,118 +154,16 @@ struct MainTabView: View {
     .background(Color.twPage.ignoresSafeArea())
   }
 
-  /// All the tabs side by side, as one strip: the one on screen and its
-  /// neighbours are real, already-loaded pages, so a swipe drags the next tab
-  /// in under your finger and release glides the strip one width over. (It
-  /// used to swap tabs at release and slide the new one in, which is the
-  /// little jump at the end.)
+  /// The strip of pages, and what the app does as tabs come and go. The
+  /// swipe itself lives in TabStrip, so its frames don't re-run this view.
   private var pages: some View {
-    GeometryReader { proxy in
-      let w = proxy.size.width
-      let index = CGFloat(tabs.firstIndex(of: selection) ?? 0)
-      HStack(spacing: 0) {
-        ForEach(tabs, id: \.self) { tab in
-          page(tab).frame(width: w)
-        }
-      }
-      .offset(x: -index * w + outerPull)
-      // Hit testing, not .disabled: .disabled is an environment value, and
-      // flipping it re-rendered every control on every page at the end of
-      // each swipe — the hitch as a fast fling settled (Dylan 2026-12-22).
-      .allowsHitTesting(!swiping)
-      // And no vertical scrolling while the touch is a swipe.
-      .scrollDisabled(swiping)
-    }
-    // Pages off to the side stay hidden; the list still runs under the home
-    // indicator area above the tab bar.
-    .mask { Rectangle().ignoresSafeArea() }
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    // Swipe left/right on a tab's main screen to move to the next/previous
-    // tab, like the web's SwipePager. Off on pushed screens (a set's page,
-    // Profile…), where a sideways drag belongs to rows and to Back.
-    .simultaneousGesture(
-      DragGesture(minimumDistance: 12, coordinateSpace: .global)
-        .onChanged { value in
-          // A new touch: decide its axis once, here.
-          if lock?.start != value.startLocation {
-            lock = (value.startLocation, TabSwipe.isSideways(start: value.startLocation, translation: value.translation))
-          }
-        }
-        .updating($pull) { value, pull, _ in
-          let sideways = lock?.start == value.startLocation
-            ? lock?.sideways ?? false
-            : TabSwipe.isSideways(start: value.startLocation, translation: value.translation)
-          guard sideways,
-                !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width)
-          else { return }
-          model.tabSwipeAt = Date()
-          // Resist at the ends, where there's nothing to go to.
-          let dx = value.translation.width
-          let step = dx < 0 ? 1 : -1
-          pull = neighbour(step) == nil && adminStep(step) == nil ? dx * 0.25 : dx
-        }
-        .onEnded { value in
-          touchLock.lock.moved(at: .now, pulled: false)
-          let locked = lock?.start == value.startLocation && lock?.sideways == true
-          lock = nil
-          guard locked,
-                !model.tabSwipePaused(on: selection),
-                !model.ownsSideSwipe(at: value.startLocation, on: selection, width: width),
-                let step = TabSwipe.step(
-                  start: value.startLocation,
-                  translation: value.translation,
-                  predicted: value.predictedEndTranslation,
-                  locked: true
-                )
-          else { return }
-          model.tabSwipeAt = Date()
-          // Inside Admin, its own sections come before the next tab.
-          if let section = adminStep(step) {
-            // Both halves are already laid out side by side: just glide
-            // from wherever the finger left the page.
-            withAnimation(.smooth(duration: 0.3)) { model.adminSection = section }
-          } else if let next = neighbour(step) {
-            // Arriving on Admin from the right lands on its last section.
-            // Set it with no animation BEFORE the slide: inside the slide it
-            // glided Admin's own pager at the same time as the strip, so the
-            // page arrived moving twice.
-            if next == .admin {
-              let section: AdminSection = step > 0 ? .approvals : (AdminSection.allCases.last ?? .approvals)
-              if model.adminSection != section {
-                var plain = Transaction()
-                plain.disablesAnimations = true
-                withTransaction(plain) { model.adminSection = section }
-              }
-            }
-            slide(step: step) { selection = next }
-          }
-        }
+    TabStrip(
+      tabs: tabs, selection: $selection, brandColor: model.brandColor, barHeight: barHeight,
+      barSlide: model.tabBarCompact && slimBarHeight > 0 ? barHeight - slimBarHeight : 0
     )
-    // Any movement of the pull (its return to 0 included) restarts the
-    // lock; touches come back by the clock alone (TouchLock: 0.2 s after
-    // letting go, 1.5 s at most if the end is never seen), so a missed end
-    // can't leave the pages dead.
-    .onChange(of: pull) { _, now in
-      touchLock.lock.moved(at: .now, pulled: now != 0)
-      // The release too: a finger held still mid-swipe lets the lock lapse,
-      // and letting go must still not open the row under it.
-      if !swiping { swiping = true }
-    }
-    .task(id: swiping) {
-      guard swiping else { return }
-      while !Task.isCancelled {
-        let wait = max(0.02, (touchLock.lock.lapses ?? .now).timeIntervalSinceNow)
-        try? await Task.sleep(for: .seconds(wait))
-        if !touchLock.lock.isLocked(at: .now) {
-          swiping = false
-          return
-        }
-      }
-    }
     .sensoryFeedback(.selection, trigger: selection)
     .task {
-      await model.refreshAdminOrgs()
+      await model.loadOrgs()
       await model.refreshBadges()
     }
     // First the tour (once, for someone new), then the one-time "turn on
@@ -327,7 +199,7 @@ struct MainTabView: View {
     // Badges follow what you just did on a tab, and catch up on return.
     .onChange(of: selection) {
       // A new tab starts at its top, so the bar starts full size.
-      model.tabBarCompact = false
+      if model.tabBarCompact { model.tabBarCompact = false }
       Task { await model.refreshBadges() }
     }
     .onChange(of: scenePhase) { _, phase in
@@ -377,43 +249,6 @@ struct MainTabView: View {
     }
   }
 
-  @ViewBuilder private func tabContent(_ tab: AppTab) -> some View {
-    switch tab {
-    case .calendar: CalendarView()
-    case .mySets: MySetsView()
-    case .availability: AvailabilityView()
-    case .admin: AdminView()
-    case .account: AccountView()
-    }
-  }
-
-  /// One tab in the strip. Only the tab on screen takes touches and is read
-  /// by VoiceOver. Admin gets the pull itself while it's switching between
-  /// its own halves, so its header can stay put.
-  private func page(_ tab: AppTab) -> some View {
-    let on = tab == selection
-    return tabContent(tab)
-      // Rebuilt when the org's accent changes, so every colour picks it up
-      // (they read Brand directly). The tab you're on stays put.
-      .id(model.brandColor)
-      .environment(\.tabBarHeight, barHeight)
-      .environment(\.tabBarSlide, model.tabBarCompact && slimBarHeight > 0 ? barHeight - slimBarHeight : 0)
-      .background(Color.twPage)
-      .environment(\.tabPull, on && tab == .admin ? innerPull : 0)
-      .environment(\.tabPulling, on && tab == .admin && innerPull != 0)
-      .environment(\.appTab, tab)
-      .allowsHitTesting(on)
-      .accessibilityHidden(!on)
-  }
-
-  /// The pull goes to Admin's own pager while it has a half to move to in
-  /// that direction; otherwise the whole strip moves.
-  private var pullsAdminInside: Bool {
-    selection == .admin && pull != 0 && adminStep(pull < 0 ? 1 : -1) != nil
-  }
-  private var innerPull: CGFloat { pullsAdminInside ? pull : 0 }
-  private var outerPull: CGFloat { pullsAdminInside ? 0 : pull }
-
   private var tabItems: [AppTabBar.Item] {
     tabs.map { tab in
       switch tab {
@@ -426,33 +261,6 @@ struct MainTabView: View {
     }
   }
 
-  private func neighbour(_ step: Int) -> AppTab? {
-    guard let index = tabs.firstIndex(of: selection) else { return nil }
-    let next = index + step
-    return tabs.indices.contains(next) ? tabs[next] : nil
-  }
-
-  /// Switch tabs and let the new page glide in from the side the finger
-  /// came from. The old version slid the old page out first and waited on an
-  /// animation's completion to bring the new one in; when that completion
-  /// didn't fire (a second swipe, a tab tap mid-slide) the page was left
-  /// parked off-screen and the tab looked black. Now nothing waits: the new
-  /// page is placed a little to the side and always animates to 0.
-  /// The strip glides to the next tab from wherever the finger let go; the
-  /// pull springs back on the same curve, so the two add up to one motion.
-  private func slide(step: Int, change: () -> Void) {
-    withAnimation(.smooth(duration: 0.3)) { change() }
-  }
-
-  /// The Admin section a swipe moves to before leaving the tab, if any:
-  /// only the first and last sections hand the swipe on to the next tab.
-  private func adminStep(_ step: Int) -> AdminSection? {
-    guard selection == .admin else { return nil }
-    let all = AdminSection.allCases
-    guard let index = all.firstIndex(of: model.adminSection) else { return nil }
-    let next = index + step
-    return all.indices.contains(next) ? all[next] : nil
-  }
 }
 
 /// Marks a pushed screen: while it's showing in the tab on screen, swiping
@@ -468,12 +276,14 @@ struct PausesTabSwipe: ViewModifier {
 }
 
 /// Marks a row whose own sideways swipe does something (swipe actions): a
-/// drag that starts on it is the row's, and doesn't switch tabs. The row
+/// drag that starts on it, in the direction its actions open, is the row's
+/// and doesn't switch tabs; the other direction still does. The row
 /// reports where it is on screen; a gesture on the row itself never hears
 /// the touch, since List hands it straight to the swipe actions.
 struct OwnsSideSwipe: ViewModifier {
   @Environment(AppModel.self) private var model
   @Environment(\.appTab) private var tab
+  let swipe: RowSwipe
   let enabled: Bool
   @State private var id = UUID().uuidString
 
@@ -481,7 +291,7 @@ struct OwnsSideSwipe: ViewModifier {
     content
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
         guard enabled, let tab else { model.sideSwipeZones[id] = nil; return }
-        model.sideSwipeZones[id] = (tab, frame)
+        model.sideSwipeZones[id] = (tab, frame, swipe)
       }
       .onDisappear { model.sideSwipeZones[id] = nil }
   }
@@ -496,6 +306,8 @@ extension EnvironmentValues {
   /// How far the tab bar's top edge has dropped as it slimmed (0 at full
   /// size). Things riding on the bar offset by this, never re-lay out.
   @Entry var tabBarSlide: CGFloat = 0
+  /// Whether this view's tab is the one showing (true outside the tab bar).
+  @Entry var tabShowing = true
   /// The tab swipe's sideways pull, for a page that moves only part of itself.
   @Entry var tabPull: CGFloat = 0
   /// Whether `tabPull` is non-zero: for views that only care that a swipe
@@ -518,7 +330,9 @@ extension View {
   func pausesTabSwipe() -> some View { modifier(PausesTabSwipe()) }
   func adminHeaderInset() -> some View { modifier(AdminHeaderInset()) }
   /// `enabled: false` when the row has no swipe actions right now (read-only).
-  func ownsSideSwipe(_ enabled: Bool = true) -> some View { modifier(OwnsSideSwipe(enabled: enabled)) }
+  func ownsSideSwipe(_ swipe: RowSwipe, enabled: Bool = true) -> some View {
+    modifier(OwnsSideSwipe(swipe: swipe, enabled: enabled))
+  }
 }
 
 /// Holds the tab strip's TouchLock outside SwiftUI's change tracking.
@@ -528,37 +342,6 @@ final class TouchLockBox {
 
 enum AppTab: Hashable {
   case mySets, calendar, availability, admin, account
-}
-
-/// When a finished drag counts as "go to the next tab". Kept separate from
-/// the view so the thresholds read in one place.
-enum TabSwipe {
-  /// Sideways must beat vertical by this much, so a scroll that drifts
-  /// sideways stays a scroll (the web's AXIS_RATIO).
-  static let axisRatio: CGFloat = 2
-  /// A deliberate pull, or a shorter flick that would have carried this far.
-  static let distance: CGFloat = 90
-  static let flickDistance: CGFloat = 180
-  /// Drags starting this close to the left edge belong to the system's
-  /// back-swipe in a pushed screen.
-  static let edgeGuard: CGFloat = 24
-
-  /// Early in a drag: sideways enough, and not from the back-swipe edge.
-  static func isSideways(start: CGPoint, translation: CGSize) -> Bool {
-    start.x >= edgeGuard && abs(translation.width) > abs(translation.height) * axisRatio
-  }
-
-  /// +1 for the next tab (finger moved left), -1 for the previous, nil if
-  /// the drag wasn't a tab swipe.
-  /// `locked`: the touch was already decided sideways, so a later vertical
-  /// wobble doesn't cancel it.
-  static func step(start: CGPoint, translation: CGSize, predicted: CGSize, locked: Bool = false) -> Int? {
-    if start.x < edgeGuard { return nil }
-    let dx = translation.width, dy = translation.height
-    guard locked || abs(dx) > abs(dy) * axisRatio else { return nil }
-    guard abs(dx) >= distance || abs(predicted.width) >= flickDistance else { return nil }
-    return dx < 0 ? 1 : -1
-  }
 }
 
 #Preview("Tabs · member") {
