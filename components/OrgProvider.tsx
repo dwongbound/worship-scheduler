@@ -1,7 +1,7 @@
 "use client";
 // Client-side org state: which orgs I belong to, plus the two independent
 // navbar selections —
-//   viewOrgId  — the Calendar / My Sets filter ("all" or one orgId)
+//   viewOrgId  — the Calendar / My Schedule filter ("all" or one orgId)
 //   adminOrgId — the single org the admin tabs (Create / Team) operate on
 // Both persist in localStorage (lib/orgPrefs.ts) and are re-validated against
 // the real membership list every load, so a stale/foreign stored id can never
@@ -16,7 +16,8 @@ import {
   type ReactNode,
 } from "react";
 import { useSession } from "next-auth/react";
-import { fetchJsonArray } from "@/lib/api";
+import { useEarlyFetch } from "@/components/useEarlyFetch";
+import { readJsonArray } from "@/lib/api";
 import {
   getStoredAdminOrg,
   getStoredViewOrg,
@@ -32,7 +33,7 @@ export const ORGS_CHANGED_EVENT = "orgs-changed";
 interface OrgContextValue {
   // My orgs (oldest first); null while the first fetch is in flight.
   orgs: ApiOrg[] | null;
-  // Calendar / My Sets scope: "all" or one of my org ids.
+  // Calendar / My Schedule scope: "all" or one of my org ids.
   viewOrgId: string;
   setViewOrg: (orgId: string) => void;
   // The admin tabs' org (always one of my admin orgs; "" when I admin none).
@@ -60,8 +61,9 @@ export default function OrgProvider({ children }: { children: ReactNode }) {
   const [viewOrgId, setViewOrgId] = useState("all");
   const [adminOrgId, setAdminOrgId] = useState("");
 
+  const fetchOrgs = useEarlyFetch("/api/orgs");
   const load = useCallback(async () => {
-    const list = await fetchJsonArray<ApiOrg>("/api/orgs");
+    const list = await readJsonArray<ApiOrg>(fetchOrgs());
     setOrgs(list);
 
     // Re-validate the persisted selections against what I actually belong to.
@@ -79,7 +81,7 @@ export default function OrgProvider({ children }: { children: ReactNode }) {
         ? storedAdmin
         : adminOrgs[0]?.id ?? "" // deterministic default: oldest admin org
     );
-  }, []);
+  }, [fetchOrgs]);
 
   useEffect(() => {
     if (status !== "authenticated" || !userId) return;

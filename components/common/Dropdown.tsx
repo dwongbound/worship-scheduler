@@ -214,7 +214,7 @@ export default function Dropdown({
             ? undefined
             : { maxHeight: placement.maxHeight, overflowY: "auto" }
         }
-        className={`${widthClassName} rounded-lg border border-gray-200 bg-white py-1
+        className={`motion-safe:animate-fade-in ${widthClassName} rounded-lg border border-gray-200 bg-white py-1
           shadow-lg dark:border-gray-700 dark:bg-gray-800 ${menuClassName}`}
       >
         {children}
@@ -224,7 +224,7 @@ export default function Dropdown({
 
   return (
     <div className="relative" ref={ref} {...hoverHandlers}>
-      <button onClick={onTriggerClick} className="flex items-center">
+      <button onClick={onTriggerClick} className="touch-area flex items-center rounded-lg">
         {typeof trigger === "function" ? trigger(open) : trigger}
       </button>
       {menu && typeof document !== "undefined"

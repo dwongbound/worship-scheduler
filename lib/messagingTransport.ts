@@ -60,6 +60,8 @@ export type DmTarget = {
   id: string;
   slackUserId: string | null;
   slackDmChannelId: string | null;
+  /** Whose membership this is — what an iPhone push is addressed by (lib/push). */
+  userId?: string;
 };
 
 /** The prisma `select` that produces a DmTarget — next to the type so they can't drift. */
@@ -67,6 +69,7 @@ export const DM_FIELDS = {
   id: true,
   slackUserId: true,
   slackDmChannelId: true,
+  userId: true,
 } as const;
 
 /** What one HTTP attempt turned out to be. */

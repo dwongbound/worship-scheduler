@@ -131,45 +131,75 @@ public enum Availability {
 
   static func day(_ date: Date, calendar: Calendar) -> Date { calendar.startOfDay(for: date) }
 
-  /// Does this weekly rule fire on `date` (a midnight in `calendar`)?
-  static func recurringApplies(_ e: ApiUnavailability, on date: Date, ymd: String, calendar: Calendar) -> Bool {
-    guard e.type == .recurring, let dow = e.dayOfWeek else { return false }
-    // Foundation's weekday is 1 = Sunday; the server's is 0 = Sunday.
-    guard calendar.component(.weekday, from: date) - 1 == dow else { return false }
-    if let start = e.startDate, date < day(start, calendar: calendar) { return false }
-    if let end = e.endDate, date > day(end, calendar: calendar) { return false }
-    // A date freed from the calendar is a hole in the pattern, not its end.
-    return !(e.exceptDates ?? []).contains(ymd)
+  /// One day ready to be compared with blocks: its midnight, the next day's,
+  /// and its weekday, worked out once. A block's own dates are then compared
+  /// as they are: asking the calendar for each block's day made one month
+  /// grid take tens of thousands of calendar calls.
+  struct DayWindow {
+    let ymd: String
+    let start: Date
+    let next: Date
+    /// 0 = Sunday, the server's way (Foundation's is 1 = Sunday).
+    let weekday: Int
+
+    /// `start` is the day's midnight in `calendar`.
+    init(start: Date, ymd: String, calendar: Calendar) {
+      self.ymd = ymd
+      self.start = start
+      next = day(calendar.date(byAdding: .day, value: 1, to: start) ?? start, calendar: calendar)
+      weekday = calendar.component(.weekday, from: start) - 1
+    }
+
+    init?(ymd: String, calendar: Calendar) {
+      guard let start = SetCalendar.date(ymd: ymd, calendar: calendar) else { return nil }
+      self.init(start: start, ymd: ymd, calendar: calendar)
+    }
+
+    /// Is this day on or after the day `date` falls on?
+    func isOnOrAfter(_ date: Date) -> Bool { date < next }
+    /// Is this day on or before the day `date` falls on?
+    func isOnOrBefore(_ date: Date) -> Bool { date >= start }
   }
 
-  /// Does this dated block (one day or a range) cover `date`?
-  static func datedApplies(_ e: ApiUnavailability, on date: Date, calendar: Calendar) -> Bool {
+  /// Does this weekly rule fire on `day`?
+  static func recurringApplies(_ e: ApiUnavailability, on day: DayWindow) -> Bool {
+    guard e.type == .recurring, e.dayOfWeek == day.weekday else { return false }
+    if let start = e.startDate, !day.isOnOrAfter(start) { return false }
+    if let end = e.endDate, !day.isOnOrBefore(end) { return false }
+    // A date freed from the calendar is a hole in the pattern, not its end.
+    return !(e.exceptDates ?? []).contains(day.ymd)
+  }
+
+  /// Does this dated block (one day or a range) cover `day`?
+  static func datedApplies(_ e: ApiUnavailability, on day: DayWindow) -> Bool {
     guard e.type != .recurring, let start = e.startDate else { return false }
-    let first = day(start, calendar: calendar)
-    let last = day(e.endDate ?? start, calendar: calendar)
-    return date >= first && date <= last
+    return day.isOnOrAfter(start) && day.isOnOrBefore(e.endDate ?? start)
+  }
+
+  static func blocks(on day: DayWindow, in entries: [ApiUnavailability]) -> [ApiUnavailability] {
+    entries.filter { recurringApplies($0, on: day) || datedApplies($0, on: day) }
   }
 
   /// The blocks that land on one day, weekly and dated alike.
   public static func blocks(on ymd: String, in entries: [ApiUnavailability], calendar: Calendar) -> [ApiUnavailability] {
-    guard let date = SetCalendar.date(ymd: ymd, calendar: calendar) else { return [] }
-    return entries.filter {
-      recurringApplies($0, on: date, ymd: ymd, calendar: calendar) || datedApplies($0, on: date, calendar: calendar)
-    }
+    guard let day = DayWindow(ymd: ymd, calendar: calendar) else { return [] }
+    return blocks(on: day, in: entries)
   }
 
-  /// lib/availability.ts dayBlockLevel.
-  public static func level(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> Level? {
-    let hits = blocks(on: ymd, in: entries, calendar: calendar)
+  /// lib/availability.ts dayBlockLevel, from the blocks already found on a day.
+  public static func level(of hits: [ApiUnavailability]) -> Level? {
     if hits.isEmpty { return nil }
     return hits.contains(where: \.isAllDay) ? .full : .partial
+  }
+
+  public static func level(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> Level? {
+    level(of: blocks(on: ymd, in: entries, calendar: calendar))
   }
 
   /// Does a WEEKLY repeat cover this day? Marked on its own: the repeat goes
   /// on next week, which a block made by hand doesn't.
   public static func isRepeating(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> Bool {
-    guard let date = SetCalendar.date(ymd: ymd, calendar: calendar) else { return false }
-    return entries.contains { recurringApplies($0, on: date, ymd: ymd, calendar: calendar) }
+    blocks(on: ymd, in: entries, calendar: calendar).contains { $0.type == .recurring }
   }
 
   /// The days an all-day DATED block covers: the ones a tap CLEARS instead of
@@ -196,19 +226,24 @@ public enum Availability {
   /// What a tap on a day does: block it all day, unless a dated all-day block
   /// is already there, in which case the tap frees it.
   public static func tapBlocks(_ entries: [ApiUnavailability], on ymd: String, calendar: Calendar) -> Bool {
-    !allDayBlockedDays(entries, calendar: calendar).contains(ymd)
+    tapBlocks(over: blocks(on: ymd, in: entries, calendar: calendar))
+  }
+
+  /// The same, from the blocks already found on the day.
+  public static func tapBlocks(over hits: [ApiUnavailability]) -> Bool {
+    !hits.contains { $0.type != .recurring && $0.isAllDay }
   }
 
   /// The entries as they'd read right after a tap, so the grid can answer
   /// before the server does. The reload afterwards is still the truth.
   public static func applyingTap(_ entries: [ApiUnavailability], on ymd: String, block: Bool, calendar: Calendar) -> [ApiUnavailability] {
-    guard let date = SetCalendar.date(ymd: ymd, calendar: calendar) else { return entries }
+    guard let day = DayWindow(ymd: ymd, calendar: calendar) else { return entries }
     if block {
-      return entries + [ApiUnavailability(id: "local-\(ymd)", type: .specific, startMinute: 0, endMinute: fullDay, startDate: date)]
+      return entries + [ApiUnavailability(id: "local-\(ymd)", type: .specific, startMinute: 0, endMinute: fullDay, startDate: day.start)]
     }
     return entries.compactMap { e in
       if e.type == .recurring {
-        guard recurringApplies(e, on: date, ymd: ymd, calendar: calendar) else { return e }
+        guard recurringApplies(e, on: day) else { return e }
         return ApiUnavailability(
           id: e.id, type: e.type, dayOfWeek: e.dayOfWeek, startMinute: e.startMinute, endMinute: e.endMinute,
           startDate: e.startDate, endDate: e.endDate, exceptDates: (e.exceptDates ?? []) + [ymd],
@@ -217,7 +252,7 @@ public enum Availability {
       }
       // A multi-day block loses more than this day here; the reload restores
       // the days that survive.
-      return datedApplies(e, on: date, calendar: calendar) ? nil : e
+      return datedApplies(e, on: day) ? nil : e
     }
   }
 
@@ -251,7 +286,8 @@ public enum Availability {
     var guardrail = 0
     while cursor <= last, guardrail < 3660 {
       let ymd = SetCalendar.ymd(cursor, calendar: calendar)
-      if let level = level(entries, on: ymd, calendar: calendar) { out.append((ymd, cursor, level)) }
+      let today = DayWindow(start: cursor, ymd: ymd, calendar: calendar)
+      if let level = level(of: blocks(on: today, in: entries)) { out.append((ymd, cursor, level)) }
       guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
       cursor = next
       guardrail += 1
@@ -322,20 +358,38 @@ public enum Availability {
 
   public static let dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-  /// "6 PM", "6:30 PM", "12 AM". 1440 reads as midnight.
-  public static func timeLabel(_ minutes: Int) -> String {
+  /// Whether the phone shows a 24-hour clock (Settings › General › Date &
+  /// Time, or a region that uses one): every hand-built time follows it,
+  /// like the system's own formatters do.
+  ///
+  /// Remembered (2026-12-25): asking builds an ICU pattern generator, which
+  /// showed in the tab-swipe profile, and every grid and row asked again on
+  /// every draw. Forgotten when the phone's locale or clock setting changes.
+  public static var phoneUses24Hour: Bool { HourCycleCache.shared.uses24Hour }
+
+  /// The answer `phoneUses24Hour` remembers, worked out the slow way.
+  public static func readPhoneUses24Hour() -> Bool {
+    !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "a").contains("a")
+  }
+
+  /// "6 PM", "6:30 PM", "12 AM"; on a 24-hour phone "18:00", "09:30",
+  /// "00:00". 1440 reads as midnight.
+  public static func timeLabel(_ minutes: Int, twentyFourHour: Bool = phoneUses24Hour) -> String {
     let m = ((minutes % fullDay) + fullDay) % fullDay
     let hour24 = m / 60
     let minute = m % 60
+    if twentyFourHour { return "\(SetCalendar.padded(hour24)):\(SetCalendar.padded(minute))" }
     let hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12
     let suffix = hour24 < 12 ? "AM" : "PM"
-    return minute == 0 ? "\(hour12) \(suffix)" : String(format: "%d:%02d %@", hour12, minute, suffix)
+    return minute == 0 ? "\(hour12) \(suffix)" : "\(hour12):\(SetCalendar.padded(minute)) \(suffix)"
   }
 
   /// "All day" or "6 PM – 9 PM".
   public static func windowLabel(_ e: ApiUnavailability) -> String {
     if e.isAllDay { return "All day" }
-    return "\(timeLabel(e.startMinute ?? 0)) – \(timeLabel(e.endMinute ?? fullDay))"
+    // Asked once for both times: finding out takes longer than writing them.
+    let clock = phoneUses24Hour
+    return "\(timeLabel(e.startMinute ?? 0, twentyFourHour: clock)) – \(timeLabel(e.endMinute ?? fullDay, twentyFourHour: clock))"
   }
 
   /// The weekly rules, Sunday first, earliest window first.
@@ -358,7 +412,8 @@ public enum Availability {
     return entries
       .filter { e in
         guard e.type != .recurring, !e.isAllDay, let start = e.startDate else { return false }
-        return day(e.endDate ?? start, calendar: calendar) >= today
+        // `today` is a midnight, so this says "ends today or later".
+        return (e.endDate ?? start) >= today
       }
       .sorted { ($0.startDate ?? .distantPast, $0.startMinute ?? 0, $0.id) < ($1.startDate ?? .distantPast, $1.startMinute ?? 0, $1.id) }
   }
@@ -406,5 +461,72 @@ extension APIClient {
   public func toggleAvailabilityComplete(requestId: String, note: String? = nil) async throws {
     struct Body: Encodable { let requestId: String; let note: String? }
     let _: Ignored = try await send("POST", "/api/availability/complete", body: Body(requestId: requestId, note: note))
+  }
+}
+
+extension Availability {
+  /// The Availabilities tab's top-right request menu: requests grouped by org,
+  /// orgs in the order their first request appears, for one section each.
+  public static func requestsByOrg(_ requests: [ApiAvailabilityRequest]) -> [(org: String, requests: [ApiAvailabilityRequest])] {
+    var order: [String] = []
+    var groups: [String: [ApiAvailabilityRequest]] = [:]
+    for r in requests {
+      let key = r.org?.name ?? "Requests"
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(r)
+    }
+    return order.map { ($0, groups[$0] ?? []) }
+  }
+}
+
+extension Availability {
+  /// A request as the header's short label: its months ("Jan – Feb", or
+  /// "Jan" when it sits in one), short enough to never crowd the title.
+  public static func shortRange(_ r: ApiAvailabilityRequest, calendar: Calendar) -> String {
+    // A calendar with no locale names months "M1"…"M12": fall back to the
+    // phone's own language.
+    var calendar = calendar
+    // (A bare Calendar(identifier:) reports an empty root locale, not nil.)
+    if (calendar.locale?.identifier ?? "").isEmpty { calendar.locale = .current }
+    let symbols = calendar.shortStandaloneMonthSymbols
+    let a = calendar.component(.month, from: r.startDate)
+    let b = calendar.component(.month, from: r.endDate)
+    let y1 = calendar.component(.year, from: r.startDate)
+    let y2 = calendar.component(.year, from: r.endDate)
+    // The year once, at the end; both when the range crosses New Year.
+    if y1 != y2 { return "\(symbols[a - 1]) \(y1) – \(symbols[b - 1]) \(y2)" }
+    return a == b ? "\(symbols[a - 1]) \(y2)" : "\(symbols[a - 1]) – \(symbols[b - 1]) \(y2)"
+  }
+}
+
+/// Holds `Availability.phoneUses24Hour` until the locale changes. Turning the
+/// 24-hour switch on in Settings posts the same notification as a region
+/// change, so one observer covers both.
+final class HourCycleCache: @unchecked Sendable {
+  static let shared = HourCycleCache()
+
+  private let lock = NSLock()
+  private var cached: Bool?
+  private var observer: NSObjectProtocol?
+
+  private init() {
+    observer = NotificationCenter.default.addObserver(
+      forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
+    ) { [weak self] _ in self?.forget() }
+  }
+
+  var uses24Hour: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached { return cached }
+    let fresh = Availability.readPhoneUses24Hour()
+    cached = fresh
+    return fresh
+  }
+
+  func forget() {
+    lock.lock()
+    cached = nil
+    lock.unlock()
   }
 }

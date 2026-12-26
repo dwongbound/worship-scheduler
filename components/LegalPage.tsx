@@ -3,6 +3,7 @@
 // Signed out there's no navbar, so the back link is the only way out.
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import { LEGAL_LAST_UPDATED, LEGAL_LINKS } from "@/lib/legal";
 
 export function Section({
@@ -38,9 +39,7 @@ export default function LegalPage({
     <div className="mx-auto max-w-3xl px-4 py-10">
       <div className="flex items-center gap-3">
         <Logo className="h-10 w-10" />
-        <span className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          TapWorship
-        </span>
+        <Wordmark className="h-7 w-auto" />
       </div>
 
       <h1 className="mt-6 text-2xl font-bold text-gray-900 dark:text-gray-100">{title}</h1>
@@ -52,13 +51,13 @@ export default function LegalPage({
       {children}
 
       <div className="mt-10 flex flex-wrap gap-x-4 gap-y-2 border-t border-gray-200 pt-4 text-sm dark:border-gray-700">
-        <Link href="/login" className="text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link href="/login" className="text-indigo-700 hover:underline dark:text-indigo-400">
           Back to sign in
         </Link>
         {other && (
           <Link
             href={other.href}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {other.label}
           </Link>

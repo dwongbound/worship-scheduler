@@ -5,15 +5,15 @@ import LegalPage, { Section } from "@/components/LegalPage";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Terms of Service · TapWorship",
-  description: "The terms for using TapWorship.",
+  title: "Terms of Service · Rotaly",
+  description: "The terms for using Rotaly.",
 };
 
 export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      intro="These terms cover your use of TapWorship, scheduling software for teams
+      intro="These terms cover your use of Rotaly, scheduling software for teams
         that serve on a rota. By signing in you agree to them."
     >
       <Section title="Your account">
@@ -65,7 +65,7 @@ export default function TermsPage() {
 
       <Section title="Liability">
         <p>
-          To the extent the law allows, TapWorship is not liable for indirect or
+          To the extent the law allows, Rotaly is not liable for indirect or
           consequential loss arising from use of the app, including a missed set, a
           notification that did not arrive, or information lost through a fault of the
           service or of a connected provider.
@@ -85,7 +85,7 @@ export default function TermsPage() {
           Questions about these terms:{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>

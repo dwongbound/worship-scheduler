@@ -175,9 +175,9 @@ check("500 without json", thrown(500, "<html>") == .server(status: 500, message:
 check("a server message is shown as-is", APIError.server(status: 400, message: "Nope").message == "Nope")
 check("no message falls back to words", !APIError.server(status: 500, message: nil).message.isEmpty)
 
-// ── My Sets ─────────────────────────────────────────────────────────────
+// ── My Schedule ─────────────────────────────────────────────────────────────
 // GET /api/assignments: the set row WITHOUT a roster, plus `pendingSwap`.
-section("My Sets")
+section("My Schedule")
 let mineJSON = """
 [
   { "id": "a_1", "role": "KEYS", "status": "PENDING", "pendingSwap": null,
@@ -474,8 +474,9 @@ let runs = Availability.runs(inWindow, calendar: la)
 check("back-to-back days fold into runs", runs.map(\.days) == [1, 3, 1, 1] && runs[1].level == .full)
 check("a different level starts a new run", Availability.runs(inWindow, calendar: la).last?.level == .partial)
 check("day details put all-day first", Availability.dayDetails([tuesdayEvenings, everyTuesday], on: "2026-11-10", calendar: la).map(\.id) == ["r1", "r2"])
-check("times read like the web's", Availability.timeLabel(18 * 60) == "6 PM" && Availability.timeLabel(9 * 60 + 30) == "9:30 AM" && Availability.timeLabel(0) == "12 AM" && Availability.timeLabel(12 * 60) == "12 PM")
-check("window words", Availability.windowLabel(everyTuesday) == "All day" && Availability.windowLabel(tuesdayEvenings) == "6 PM – 9 PM")
+check("times read like the web's", Availability.timeLabel(18 * 60, twentyFourHour: false) == "6 PM" && Availability.timeLabel(9 * 60 + 30, twentyFourHour: false) == "9:30 AM" && Availability.timeLabel(0, twentyFourHour: false) == "12 AM" && Availability.timeLabel(12 * 60, twentyFourHour: false) == "12 PM")
+check("times follow a 24-hour phone", Availability.timeLabel(18 * 60, twentyFourHour: true) == "18:00" && Availability.timeLabel(9 * 60 + 30, twentyFourHour: true) == "09:30" && Availability.timeLabel(24 * 60, twentyFourHour: true) == "00:00")
+check("window words", Availability.windowLabel(everyTuesday) == "All day" && Availability.windowLabel(tuesdayEvenings) == "\(Availability.timeLabel(18 * 60)) – \(Availability.timeLabel(21 * 60))")
 check("weekly rules sort by day then time", Availability.weeklyRules([tuesdayEvenings, trip, everyTuesday]).map(\.id) == ["r1", "r2"])
 check("weekly title", Availability.weeklyTitle(everyTuesday) == "Every Tuesday")
 check("timed blocks list only part-day, upcoming ones", Availability.timedBlocks([trip, morning, everyTuesday], now: laDay("2026-11-18"), calendar: la).map(\.id) == ["d2"]
@@ -737,18 +738,99 @@ do {
   check("members carry how they sign in", people[0].signInWith == "google" && people[1].signInWith == nil)
 } catch { check("members carry how they sign in", false) }
 
+// Group chat lists stack
+do {
+  let a = ApiAdminUser(id: "a", name: "Ana", username: "ana", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: true)
+  let b = ApiAdminUser(id: "b", name: "Ben", username: "ben", isMD: false, isAdmin: false, teams: [], alwaysInGroupChats: false)
+  let c = ApiAdminUser(id: "c", name: "Cal", username: "cal", isMD: false, isAdmin: false, teams: [])
+  let users = [c, b, a]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 540, durationMinutes: 90, team: nil, chatMemberIds: ["b", "a", "gone"])
+  let old = ApiSetTemplate(id: "o", label: "Old", dayOfWeek: 3, startMinute: 1140, durationMinutes: 60, team: nil, chatMemberIds: nil)
+  check("every chat = the org-wide flag only", GroupChats.everyChat(users).map(\.id) == ["a"])
+  check("own list by name, unknown ids dropped", GroupChats.own(t, users).map(\.id) == ["a", "b"])
+  check("inherited skips people the set lists itself", GroupChats.inherited(t, users).isEmpty)
+  check("absent chatMemberIds reads as none", GroupChats.own(old, users).isEmpty && GroupChats.inherited(old, users).map(\.id) == ["a"])
+  check("candidates hide the already-added", GroupChats.candidates(users, excluding: ["a", "b"], query: "").map(\.id) == ["c"])
+  check("adding keeps one copy", GroupChats.adding("a", to: ["a"]) == ["a"] && GroupChats.adding("c", to: ["a"]) == ["a", "c"])
+  check("removing", GroupChats.removing("a", from: ["a", "c"]) == ["c"])
+  check("when", GroupChats.when(old) == "Wednesday · \(Availability.timeLabel(19 * 60))")
+  let json = #"{"id":"u","name":"U","username":"u","isMD":false,"isAdmin":false,"teams":[]}"#
+  let decoded = try? TapWorship.makeDecoder().decode(ApiAdminUser.self, from: Data(json.utf8))
+  check("older server: no alwaysInGroupChats = not in every chat", decoded?.inEveryChat == false)
+}
+
+// Weekly set time form
+do {
+  let p = { (d: Int, s: Int, e: Int) in TemplatePractice(dayOfWeek: d, startMinute: s, endMinute: e) }
+  if case .success(let list) = TemplatePractices.validate([p(0, 600, 660), p(3, 1140, 1260), p(3, 1140, 1200)]) {
+    check("practices: duplicate dropped, Mon–Sun order", list.map(\.dayOfWeek) == [3, 0] && list.count == 2)
+  } else { check("practices valid", false) }
+  check("practice ending before it starts", TemplatePractices.validate([p(1, 600, 600)]) == .failure(.init("A practice has to end after it starts.")))
+  check("practice too short", TemplatePractices.validate([p(1, 600, 610)]) == .failure(.init("A practice has to run at least 15 minutes.")))
+  check("practice too long", TemplatePractices.validate([p(1, 0, 800)]) == .failure(.init("A practice can't run longer than 12 hours.")))
+
+  let shape: SlotCapacityMap = ["KEYS": 2]
+  let t = ApiSetTemplate(id: "t", label: "Sunday", dayOfWeek: 0, startMinute: 1380, durationMinutes: 90,
+                         team: .init(id: "band", name: "Band"), chatMemberIds: ["u1"], requiresMD: true,
+                         groupChatLeadDays: 3, slotCapacities: shape, practices: [p(3, 1140, 1260)])
+  var draft = TemplateDraft(t)
+  check("draft: end wraps past midnight", draft.endMinute == 30 && draft.durationMinutes == 90)
+  let body = draft.body(batch: false)
+  check("edit keeps the team shape and sends everything", body?.slotCapacities == shape && body?.dayOfWeek == 0
+        && body?.daysOfWeek == nil && body?.groupChatLeadDays == 3 && body?.requiresMD == true
+        && body?.chatMemberIds == ["u1"] && body?.practices.count == 1)
+  draft.teamId = "choir"
+  check("changing team drops the custom shape", draft.body(batch: false)?.slotCapacities == nil)
+  draft.leadDays = "0"
+  check("lead days 0 = off", draft.groupChatLeadDays == nil)
+  draft.leadDays = "900"
+  check("lead days capped", draft.groupChatLeadDays == 365)
+  draft.label = "  "
+  check("blank name refused", draft.problem == "Give it a name." && draft.body(batch: false) == nil)
+  var fresh = TemplateDraft.new(teams: ["band"])
+  fresh.label = "Youth"
+  fresh.days = [5, 0]
+  check("new: batch sends every day, sorted", fresh.body(batch: true)?.daysOfWeek == [0, 5] && fresh.body(batch: true)?.dayOfWeek == nil)
+  fresh.endMinute = fresh.startMinute
+  check("same start and end refused", fresh.problem != nil)
+}
+
+// Team list rows
+do {
+  let band = ApiMemberTeam(id: "t1", name: "Band", roles: ["KEYS", "VOCALS"], active: true)
+  let choir = ApiMemberTeam(id: "t2", name: "Choir", roles: ["VOCALS", "CHOIR"], active: true)
+  let joon = ApiAdminUser(id: "u1", name: "Joon ahn", username: "joon", isMD: false, isAdmin: false, teams: [band, choir])
+  let solo = ApiAdminUser(id: "u2", name: "Al", username: "al", isMD: false, isAdmin: false, teams: [])
+  check("team list: All lists each person once", TeamList.members([joon, solo], teamID: nil).map(\.id) == ["u1", "u2"])
+  check("team list: a team chip lists its members only", TeamList.members([joon, solo], teamID: "t2").map(\.id) == ["u1"])
+  check("team list: All shows every role once", TeamList.roles(of: joon, teamID: nil) == ["KEYS", "VOCALS", "CHOIR"])
+  check("team list: a team shows that team's roles", TeamList.roles(of: joon, teamID: "t2") == ["VOCALS", "CHOIR"])
+  check("team list: initials", TeamList.initials("Joon ahn") == "JA" && TeamList.initials("Al") == "A")
+}
+
 // Week view
 do {
   let evening = ApiUnavailability(id: "w1", type: .specific, startMinute: 18 * 60, endMinute: 21 * 60, startDate: laDay("2026-11-24"))
   let overlap = ApiUnavailability(id: "w2", type: .specific, startMinute: 19 * 60, endMinute: 20 * 60, startDate: laDay("2026-11-24"))
   let later = ApiUnavailability(id: "w3", type: .specific, startMinute: 21 * 60, endMinute: 22 * 60, startDate: laDay("2026-11-24"))
   let blocks = WeekView.dayBlocks([evening, overlap, later], on: "2026-11-24", calendar: la)
-  check("week: overlapping blocks share lanes", blocks.first { $0.id == "w1" }?.lanes == 2 && blocks.first { $0.id == "w2" }?.lane == 1)
-  check("week: a block after the cluster gets the full width", blocks.first { $0.id == "w3" }?.lanes == 1)
+  check("week: overlapping blocks of one kind join into one", blocks.count == 1 && blocks[0].startMinute == 18 * 60 && blocks[0].endMinute == 22 * 60 && blocks[0].lanes == 1)
   let g1 = ApiUnavailability(id: "g1", type: .specific, startMinute: 600, endMinute: 720, startDate: laDay("2026-11-24"), fromGoogle: true)
   let g2 = ApiUnavailability(id: "g2", type: .specific, startMinute: 700, endMinute: 800, startDate: laDay("2026-11-24"), fromGoogle: true)
   let imported = WeekView.dayBlocks([g1, g2], on: "2026-11-24", calendar: la)
   check("week: overlapping imports merge", imported.count == 1 && imported[0].endMinute == 800 && imported[0].kind == .google)
+  // everyTuesday is all day: it hides the imports, and by hand beats it.
+  let stacked = WeekView.dayBlocks([g1, everyTuesday, evening], on: "2026-11-24", calendar: la)
+  check("week: by hand beats weekly beats Google, one block per moment",
+        stacked.map(\.kind) == [.recurring, .specific, .recurring]
+          && stacked[1].startMinute == 18 * 60 && stacked[1].endMinute == 21 * 60
+          && !stacked.contains { $0.kind == .google })
+  let morningRule = ApiUnavailability(id: "r1", type: .recurring, dayOfWeek: 2, startMinute: 6 * 60, endMinute: 17 * 60)
+  let lateImport = ApiUnavailability(id: "g3", type: .specific, startMinute: 16 * 60, endMinute: 22 * 60, startDate: laDay("2026-11-24"), fromGoogle: true)
+  let trimmed = WeekView.dayBlocks([morningRule, lateImport], on: "2026-11-24", calendar: la)
+  check("week: a lower kind keeps what nothing higher covers",
+        trimmed.count == 2 && trimmed[1].kind == .google && trimmed[1].startMinute == 17 * 60 && trimmed[1].endMinute == 22 * 60)
+  check("week: VoiceOver reads the day's times joined", WeekView.busyRanges(trimmed).count == 1 && WeekView.busyRanges(trimmed)[0].end == 22 * 60)
   check("week: weekly repeats are their own kind", WeekView.dayBlocks([everyTuesday], on: "2026-11-24", calendar: la).first?.kind == .recurring)
   let clipped = WeekView.clipped(WeekView.dayBlocks([everyTuesday], on: "2026-11-24", calendar: la))
   check("week: all day clips to the view's hours", clipped.first?.top == 360 && clipped.first?.bottom == 1320)
@@ -764,8 +846,452 @@ check("import: preview grouped by day in order", GoogleImport.byDay([
   .init(ymd: "2026-11-24", startMinute: 540, endMinute: 600),
 ]).map { "\($0.ymd):\($0.windows.map(\.startMinute))" } == ["2026-11-24:[540, 900]", "2026-11-25:[600]"])
 
+check("import: hours must be a non-empty window inside the day",
+      GoogleImport.Hours(fromMinute: 1020, toMinute: 1320).isValid
+      && !GoogleImport.Hours(fromMinute: 600, toMinute: 600).isValid
+      && !GoogleImport.Hours(fromMinute: 0, toMinute: 1500).isValid)
+do {
+  var la = Calendar(identifier: .gregorian)
+  la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let entries = GoogleImport.previewEntries([.init(ymd: "2027-01-04", startMinute: 1020, endMinute: 1080)], calendar: la)
+  check("import: preview entries draw as Google blocks on their own day",
+        entries.count == 1 && entries[0].fromGoogle == true
+        && SetCalendar.ymd(entries[0].startDate!, calendar: la) == "2027-01-04"
+        && entries[0].startMinute == 1020)
+}
+
+check("import: a preview that ignored the asked-for hours is caught",
+      GoogleImport.Preview(windows: [], hours: nil).ignoredHours(.init(fromMinute: 1020, toMinute: 1320))
+      && !GoogleImport.Preview(windows: [], hours: .init(fromMinute: 1020, toMinute: 1320)).ignoredHours(.init(fromMinute: 1020, toMinute: 1320))
+      && !GoogleImport.Preview(windows: [], hours: nil).ignoredHours(nil))
+
+check("home badge: the tab badges added up, never below zero",
+      AppBadge.total(swaps: 2, availabilityOwed: 1, approvals: 3) == 6
+      && AppBadge.total(swaps: 0, availabilityOwed: 0, approvals: 0) == 0
+      && AppBadge.total(swaps: -1, availabilityOwed: 1, approvals: 0) == 1)
+
+check("home badge: approvals count every admin org, or the shown one on an older site",
+      AppBadge.approvals(byOrg: ["a": 2, "b": 5], shownOrg: 2) == 7
+      && AppBadge.approvals(byOrg: [:], shownOrg: 0) == 0
+      && AppBadge.approvals(byOrg: nil, shownOrg: 3) == 3)
+
+check("splash: an org's own icon replaces the wheel, a Rotaly icon doesn't",
+      Branding.SplashLook(appIcon: "ink").splashIcon == nil
+      && Branding.SplashLook(appIcon: "teal").splashIcon == nil
+      && Branding.SplashLook().splashIcon == nil
+      && Branding.SplashLook(appIcon: "sunrise").splashIcon == "sunrise")
+
+section("month heatmap")
+check("heat: merged coverage counts an hour once and only 6 AM – 10 PM",
+      MonthHeat.coverage([(360, 840), (840, 1320)]) == 1
+      && MonthHeat.coverage([(0, 360)]) == 0
+      && MonthHeat.coverage([(360, 680)]) == 320.0 / 960)
+check("heat: steps by thirds, any block at least 1",
+      MonthHeat.step(coverage: 0) == 1 && MonthHeat.step(coverage: 0.33) == 1
+      && MonthHeat.step(coverage: 0.5) == 2 && MonthHeat.step(coverage: 0.9) == 3)
+do {
+  var la = Calendar(identifier: .gregorian)
+  la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let day = SetCalendar.date(ymd: "2027-01-06", calendar: la)!
+  func at(_ s: Int, _ e: Int, _ id: String) -> ApiUnavailability {
+    ApiUnavailability(id: id, type: .specific, startMinute: s, endMinute: e, startDate: day)
+  }
+  // Two overlapping 9–5 blocks: 8 of 16 hours, not 16.
+  check("heat: overlapping blocks merge before counting",
+        MonthHeat.of([at(540, 1020, "a"), at(600, 1020, "b")], on: "2027-01-06", calendar: la) == .partial(step: 2))
+  check("heat: a late-night block still shows",
+        MonthHeat.of([at(1380, 1440, "a")], on: "2027-01-06", calendar: la) == .partial(step: 1))
+  check("heat: all day is full, nothing is free",
+        MonthHeat.of([at(0, 1440, "a")], on: "2027-01-06", calendar: la) == .full
+        && MonthHeat.of([], on: "2027-01-06", calendar: la) == .free)
+}
+
+section("org branding")
+check("brand: classic and unknown keys use the primary icon",
+      Branding.alternateIconName(for: "classic") == nil && Branding.alternateIconName(for: nil) == nil
+      && Branding.alternateIconName(for: "someday-icon") == nil)
+check("brand: a shipped key names its icon set", Branding.alternateIconName(for: "teal") == "AppIcon-teal"
+      && Branding.alternateIconName(for: "ink") == "AppIcon-ink")
+check("brand: hex parses in every spelling",
+      Branding.parseHex("#3e8a9e") == 0x3E8A9E && Branding.parseHex(" 3E8A9E ") == 0x3E8A9E
+      && Branding.parseHex("#abc") == 0xAABBCC && Branding.parseHex("teal") == nil && Branding.parseHex(nil) == nil)
+// "Nothing changes by default" (Dylan 2026-12-20): an org nobody customised,
+// for a member who never picked, is the primary tw icon (no switch, so no iOS
+// alert) and the app's own accent.
+check("brand: splash defaults = Rotaly mark and wordmark, no line",
+      Branding.splashLook(org: nil, icon: "classic") == Branding.SplashLook()
+      && Branding.SplashLook().customName == nil && Branding.SplashLook().customIcon == nil
+      && Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
+            appName: "Rotaly", loadingMessage: "Hi"), icon: "classic") == Branding.SplashLook())
+check("brand: splash wears the org's own name and icon, and never its line",
+      { let l = Branding.splashLook(org: ApiMyOrg(orgId: "o", orgName: "O", isAdmin: false,
+            appName: "Grace", loadingMessage: "Hi"), icon: "teal")
+        return l == Branding.SplashLook(appName: "Grace", appIcon: "teal") }())
+check("brand: a splash look remembered with a line still reads",
+      (try? JSONDecoder().decode(Branding.SplashLook.self,
+        from: Data(#"{"appName":"Grace","appIcon":"teal","loadingMessage":"Hi"}"#.utf8)))
+        == Branding.SplashLook(appName: "Grace", appIcon: "teal"))
+check("brand: uncustomised = primary icon, app accent",
+      Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: nil)) == nil
+      && Branding.alternateIconName(for: Branding.iconToShow(personal: nil, org: "classic")) == nil
+      && (Branding.parseHex(nil) ?? Branding.defaultColor) == Branding.defaultColor
+      && Branding.colorPresets.first == Branding.defaultColor)
+check("brand: first sign-in gets the org's icon", Branding.iconToShow(personal: nil, org: "amber") == "amber")
+check("brand: my own pick beats the org's", Branding.iconToShow(personal: "paper", org: "amber") == "paper")
+check("brand: an org change doesn't touch my pick", Branding.iconToShow(personal: "paper", org: "ink") == "paper")
+check("brand: no pick follows the org's changes", Branding.iconToShow(personal: nil, org: "ink") == "ink")
+check("brand: a retired pick falls back to the org, then the default",
+      Branding.iconToShow(personal: "gone", org: "teal") == "teal" && Branding.iconToShow(personal: "gone", org: nil) == "classic")
+check("brand: hex round-trips with leading zeros", Branding.hexString(0x00FF0A) == "#00ff0a")
+check("brand: mix ends where it should",
+      Branding.mix(0x000000, 0xFFFFFF, 0) == 0x000000 && Branding.mix(0x000000, 0xFFFFFF, 1) == 0xFFFFFF)
+do {
+  let a = ApiMyOrg(orgId: "a", orgName: "Youth", isAdmin: false)
+  let b = ApiMyOrg(orgId: "b", orgName: "college", isAdmin: true)
+  check("brand: my pick wins while I'm still in it", Branding.brandingOrg([a, b], preferred: "a")?.orgId == "a")
+  check("brand: otherwise the first org by name", Branding.brandingOrg([a, b], preferred: "gone")?.orgId == "b")
+  check("brand: no orgs, no look", Branding.brandingOrg([], preferred: nil) == nil)
+}
+check("brand: an older server's membership still decodes",
+      (try? JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"O","isAdmin":true}"#.utf8)))?.appIcon == nil)
+check("brand: the look decodes",
+      (try? JSONDecoder().decode(ApiMyOrg.self, from: Data(##"{"orgId":"o","orgName":"O","isAdmin":true,"appIcon":"navy","brandColor":"#1e3a5f"}"##.utf8)))?.brandColor == "#1e3a5f")
+do {
+  let req = try? signedIn.makeRequest("PATCH", "/api/orgs/o1", body: ["appIcon": "navy"])
+  check("brand: saving the look is a PATCH to the org", req?.httpMethod == "PATCH" && req?.url?.path == "/api/orgs/o1")
+}
+
+// OrgFilter: All by default, one org narrows, a stale pick reads as All.
+check("all shows every org", OrgFilter.shows(orgId: "a", selected: nil))
+check("one org hides others", !OrgFilter.shows(orgId: "b", selected: "a"))
+check("one org shows its own", OrgFilter.shows(orgId: "a", selected: "a"))
+check("org-less item always shows", OrgFilter.shows(orgId: nil, selected: "a"))
+check("default is All", OrgFilter.resolved(nil, orgIds: ["a", "b"]) == nil)
+check("remembered org kept", OrgFilter.resolved("a", orgIds: ["a", "b"]) == "a")
+check("left org reads as All", OrgFilter.resolved("z", orgIds: ["a", "b"]) == nil)
+check("one org = All", OrgFilter.resolved("a", orgIds: ["a"]) == nil)
+
+do {
+  let d = Date()
+  let rs = [
+    ApiAvailabilityRequest(id: "1", startDate: d, endDate: d, orgId: "a", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"a","name":"Sunday"}"#.utf8))),
+    ApiAvailabilityRequest(id: "2", startDate: d, endDate: d, orgId: "b", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"b","name":"Youth"}"#.utf8))),
+    ApiAvailabilityRequest(id: "3", startDate: d, endDate: d, orgId: "a", createdAt: d, org: try! JSONDecoder().decode(ApiOrgRef.self, from: Data(#"{"id":"a","name":"Sunday"}"#.utf8))),
+  ]
+  let g = Availability.requestsByOrg(rs)
+  check("request menu: one section per org, first-seen order", g.map(\.org) == ["Sunday", "Youth"])
+  check("request menu: an org keeps all its requests", g.first?.requests.map(\.id) == ["1", "3"])
+}
+
+do {
+  var cal = Calendar(identifier: .gregorian)
+  cal.locale = Locale(identifier: "en_US")
+  cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+  let d = { (y: Int, m: Int, day: Int) in cal.date(from: DateComponents(year: y, month: m, day: day))! }
+  let r = ApiAvailabilityRequest(id: "r", startDate: d(2027, 1, 1), endDate: d(2027, 2, 28), orgId: "o", createdAt: d(2026, 12, 1))
+  check("short range: two months", Availability.shortRange(r, calendar: cal) == "Jan – Feb 2027")
+  let one = ApiAvailabilityRequest(id: "r", startDate: d(2027, 3, 1), endDate: d(2027, 3, 31), orgId: "o", createdAt: d(2026, 12, 1))
+  check("short range: one month", Availability.shortRange(one, calendar: cal) == "Mar 2027")
+  let cross = ApiAvailabilityRequest(id: "r", startDate: d(2026, 12, 1), endDate: d(2027, 1, 31), orgId: "o", createdAt: d(2026, 11, 1))
+  check("short range: across New Year", Availability.shortRange(cross, calendar: cal) == "Dec 2026 – Jan 2027")
+}
+
+do {
+  let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+  let j = { (p: SetOptionsPatch) in String(decoding: try! enc.encode(p), as: UTF8.self) }
+  check("set options: only the field set is sent", j(SetOptionsPatch(isPrivate: true)) == #"{"isPrivate":true}"#)
+  check("set options: chat Off sends null", j(SetOptionsPatch(chatLeadDays: .some(nil))) == #"{"groupChatLeadDays":null}"#)
+  check("set options: chat days sent", j(SetOptionsPatch(chatLeadDays: 3)) == #"{"groupChatLeadDays":3}"#)
+  check("set options: lead label", SetOptions.leadLabel(nil) == "Off" && SetOptions.leadLabel(1) == "1 day before")
+}
+
+do {
+  let d = Date()
+  let t = { (id: String, active: Bool) in ApiMemberTeam(id: id, name: id, roles: [], active: active) }
+  let r = { (rid: String, done: Bool) in ApiAdminResponse(requestId: rid, completedAt: done ? d : nil, note: nil) }
+  let a = ApiAdminUser(id: "a", name: "A", username: "a", isMD: false, isAdmin: false, teams: [t("sun", true)], availabilityResponses: [r("q", true)])
+  let b = ApiAdminUser(id: "b", name: "B", username: "b", isMD: false, isAdmin: false, teams: [t("sun", false)])
+  let c = ApiAdminUser(id: "c", name: "C", username: "c", isMD: false, isAdmin: false, teams: [t("youth", true)], availabilityResponses: [r("q", false)])
+  let none = ApiAdminUser(id: "n", name: "N", username: "n", isMD: false, isAdmin: false, teams: [])
+  let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+  let sunOnly = try! dec.decode(ApiAdminRequest.self, from: Data(#"{"id":"q","startDate":"2027-01-01T08:00:00Z","endDate":"2027-01-31T08:00:00Z","createdAt":"2026-12-01T08:00:00Z","teams":[{"id":"sun","name":"Sunday"}]}"#.utf8))
+  let all = try! dec.decode(ApiAdminRequest.self, from: Data(#"{"id":"q","startDate":"2027-01-01T08:00:00Z","endDate":"2027-01-31T08:00:00Z","createdAt":"2026-12-01T08:00:00Z","teams":[]}"#.utf8))
+  check("requests: paused on every asked team = not asked", AvailabilityRequests.asked(sunOnly, users: [a, b, c]).map(\.id) == ["a"])
+  check("requests: no teams = the whole org, minus the paused", AvailabilityRequests.asked(all, users: [a, b, c, none]).map(\.id) == ["a", "c", "n"])
+  check("requests: progress counts completed only", AvailabilityRequests.progress(all, users: [a, b, c]) == (1, 2))
+}
+
+check("slack id: cleaned", SlackLink.cleanId(" u0123abcdef ") == "U0123ABCDEF")
+check("slack id: junk refused", SlackLink.cleanId("@dylan") == nil && SlackLink.cleanId("U12") == nil)
+
+check("invite text names the org, site and key", JoinKey.invite(orgName: "Sunday", key: "abc", appName: "Rotaly", site: URL(string: "https://tapworship.com")!) == "Join Sunday on Rotaly: https://tapworship.com/join?key=abc (key: abc)")
+check("scan: join link", JoinKey.parse(scanned: "https://tapworship.com/join?key=tap-college") == "tap-college")
+check("scan: encoded key", JoinKey.parse(scanned: " https://tapworship.com/join?key=a%20b\n") == "a b")
+check("scan: bare key", JoinKey.parse(scanned: "dev-sunday-key") == "dev-sunday-key")
+check("scan: other site or page is no key", JoinKey.parse(scanned: "https://example.com/menu") == nil && JoinKey.parse(scanned: "https://tapworship.com/join") == nil)
+check("scan: sentences and blanks are no key", JoinKey.parse(scanned: "hello there") == nil && JoinKey.parse(scanned: "  ") == nil)
+check("join link carries the key", JoinKey.link(key: "a b", site: URL(string: "https://tapworship.com")!).absoluteString == "https://tapworship.com/join?key=a%20b")
+
+check("org DMs: unrecorded is on", OrgNotifications.isOn("COVER_TAKEN", in: nil) && OrgNotifications.isOn("COVER_TAKEN", in: [:]))
+check("org DMs: an off is off", !OrgNotifications.isOn("COVER_TAKEN", in: ["COVER_TAKEN": false]))
+check("org DMs: all nine kinds", OrgNotifications.kinds.count == 9)
+
+check("every colour preset has a name", Branding.colorPresetNames.count == Branding.colorPresets.count)
+
+do {
+  let u = ApiAdminUser(id: "a", name: "A", username: "a", isMD: false, isAdmin: false, teams: [],
+                       alwaysInGroupChats: true, slackConnected: true,
+                       availabilityResponses: [ApiAdminResponse(requestId: "r", completedAt: nil, note: nil)])
+  let renamed = u.with(name: "B")
+  check("member copy keeps what it wasn't told to change",
+        renamed.name == "B" && renamed.slackConnected == true && renamed.inEveryChat && renamed.availabilityResponses?.count == 1)
+}
+
+do {
+  let rows = SetShape.rows(rosterSet)
+  check("shape: team's seat roles in order, no MD", rows.map(\.key) == ["KEYS", "VOCALS", "DRUMS", "ACOUSTIC_GUITAR"])
+  let counts = SetShape.counts(rosterSet)
+  check("shape: override over default", counts["VOCALS"] == 2 && counts["KEYS"] == 1)
+  check("shape: summary counts seats and says custom", SetShape.summary(rosterSet) == "5 seats · custom")
+  var back = counts; back["VOCALS"] = 3
+  check("shape: all defaults stores nothing", SetShape.stored(back, rows: rows) == nil)
+  check("shape: a change is stored whole", SetShape.stored(counts, rows: rows) == counts)
+  let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+  check("shape: default sends null", String(decoding: try! enc.encode(SetShapePatch(slotCapacities: nil)), as: UTF8.self) == #"{"slotCapacities":null}"#)
+}
+
+do {
+  check("push: a set link opens the set", PushDestination.parse("/calendar?set=s1") == .set("s1")
+        && PushDestination.parse("/set-manager?set=s2") == .set("s2"))
+  check("push: tabs by path", PushDestination.parse("/schedule") == .availability
+        && PushDestination.parse("/approvals") == .approvals
+        && PushDestination.parse("/set-manager") == .mySchedule)
+  check("push: anything else stays put", PushDestination.parse(nil) == nil && PushDestination.parse("/profile") == nil)
+  check("push: token hex", PushToken.hex(Data([0x0a, 0xff, 0x00])) == "0aff00")
+  check("push: kinds hide the digest, and approvals from members",
+        !PushPrefs.kinds(isAdmin: true).map(\.key).contains("DAILY_DIGEST")
+        && PushPrefs.kinds(isAdmin: true).map(\.key).contains("APPROVAL_PENDING")
+        && !PushPrefs.kinds(isAdmin: false).map(\.key).contains("APPROVAL_PENDING"))
+}
+
+do {
+  let old = try JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"A","isAdmin":true}"#.utf8))
+  let new = try JSONDecoder().decode(ApiMyOrg.self, from: Data(#"{"orgId":"o","orgName":"A","isAdmin":true,"appIcon":"classic","brandColor":null}"#.utf8))
+  check("look: an older site has none", !old.serverHasLook && new.serverHasLook)
+}
+
+// ── Rotaly wordmark in motion ───────────────────────────────────────────
+section("rotaly artwork and motion")
+
+check("artwork: reads numbers that run together, and shifts them",
+      RotalyArtwork.parse("M224 0L62-528Q1 2 3-4C1,2 3,4 5,6Z", scale: 2, dx: 1, dy: -1)
+      == [.move(449, -1), .line(125, -1057), .quad(3, 3, 7, -9), .cubic(3, 3, 7, 7, 11, 11), .close])
+check("artwork: five letters and four quarters",
+      RotalyArtwork.letters.count == 5 && RotalyArtwork.quarters.count == 4
+      && RotalyArtwork.letters.allSatisfy { $0.count > 2 } && RotalyArtwork.quarters.allSatisfy { $0.count > 2 })
+
+do {
+  // Every point of every piece, to see they all sit where the box says.
+  func points(_ steps: [PathStep]) -> [(Double, Double)] {
+    steps.flatMap { step -> [(Double, Double)] in
+      switch step {
+      case let .move(x, y), let .line(x, y): return [(x, y)]
+      case let .quad(_, _, x, y): return [(x, y)]
+      case let .cubic(_, _, _, _, x, y): return [(x, y)]
+      case .close: return []
+      }
+    }
+  }
+  let box = RotalyArtwork.box
+  let all = (RotalyArtwork.letters + RotalyArtwork.quarters).flatMap(points)
+  check("artwork: every piece sits inside the wordmark's box",
+        all.allSatisfy { $0.0 >= box.x && $0.0 <= box.x + box.width && $0.1 >= box.y && $0.1 <= box.y + box.height })
+  let center = RotalyArtwork.markCenter
+  let reach = RotalyArtwork.quarters.flatMap(points).map { max(abs($0.0 - center.x), abs($0.1 - center.y)) }.max() ?? 0
+  check("artwork: the wheel fits its square, and nearly fills it",
+        reach <= RotalyArtwork.markSide / 2 && reach > RotalyArtwork.markSide / 2 - 20)
+  // Top left, top right, bottom left, bottom right: the spinner and the
+  // amber quarter depend on that order.
+  let sides = RotalyArtwork.quarters.map { quarter -> (Bool, Bool) in
+    let p = points(quarter)
+    let x = p.map(\.0).reduce(0, +) / Double(p.count)
+    let y = p.map(\.1).reduce(0, +) / Double(p.count)
+    return (x > center.x, y > center.y)
+  }
+  check("artwork: the quarters are in reading order",
+        sides.map { "\($0.0)\($0.1)" } == ["falsefalse", "truefalse", "falsetrue", "truetrue"])
+}
+
+do {
+  let first = LaunchMotion.frame(at: 0)
+  check("launch: starts with nothing showing",
+        first.quarters.allSatisfy { $0.opacity == 0 } && first.letters.allSatisfy { $0.opacity == 0 })
+  check("launch: the ring forms big, in the middle of the word",
+        first.markScale > 2 && abs(RotalyArtwork.markCenter.x + first.markDX - (RotalyArtwork.box.x + RotalyArtwork.box.width / 2)) < 1)
+  let ring = LaunchMotion.frame(at: LaunchMotion.at(0.7))
+  check("launch: the amber quarter arrives last",
+        LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[RotalyArtwork.amberQuarter].opacity == 0
+        && LaunchMotion.frame(at: LaunchMotion.at(0.2)).quarters[0].opacity > 0
+        && ring.quarters.allSatisfy { $0.opacity == 1 && abs($0.dx) < 0.001 && abs($0.dy) < 0.001 })
+  check("launch: no letter shows before the ring starts to roll aside",
+        ring.letters.allSatisfy { $0.opacity == 0 })
+  let end = LaunchMotion.settled
+  check("launch: ends as the plain wordmark",
+        end.quarters.allSatisfy { $0 == LaunchMotion.Piece(dx: 0, dy: 0, opacity: 1) }
+        && end.letters.allSatisfy { $0 == LaunchMotion.Piece(dx: 0, dy: 0, opacity: 1) }
+        && end.markDX == 0 && end.markDY == 0 && end.markScale == 1
+        && end.markDegrees.truncatingRemainder(dividingBy: 360) == 0)
+  check("launch: it has settled a little before it leaves", LaunchMotion.frame(at: LaunchMotion.duration - 0.2) == end)
+  check("launch: an empty page for the lead, then the pieces",
+        LaunchMotion.frame(at: LaunchMotion.lead - 0.01).quarters.allSatisfy { $0.opacity == 0 }
+        && LaunchMotion.frame(at: LaunchMotion.lead + 0.2).quarters[0].opacity > 0)
+  check("launch: 0.3 s lead, then 2.3 s of motion; the glide slowed to match",
+        abs(LaunchMotion.lead - 0.3) < 1e-9 && abs(LaunchMotion.duration - 2.6) < 1e-9
+        && abs(LaunchMotion.glide - 0.5 * 2.3 / 1.7) < 1e-9)
+  let beats = LaunchMotion.haptics(glidesToSignIn: false)
+  let taps = beats.filter { $0.duration == 0 }
+  check("launch haptics: four landing taps, amber last and firmest, then the settle",
+        taps.count == 5 && taps[3].intensity > taps[0].intensity
+        && abs(taps[3].time - LaunchMotion.at(0.05 + 0.24 + 0.38)) < 1e-9
+        && abs(taps[4].time - LaunchMotion.at(1.07)) < 1e-9)
+  check("launch haptics: one soft rumble over the roll, all inside the animation",
+        beats.filter { $0.duration > 0 }.count == 1
+        && beats.allSatisfy { $0.time > LaunchMotion.lead && $0.time + $0.duration <= LaunchMotion.duration && $0.intensity <= 0.6 })
+  check("launch haptics: a light tap as the word lands on sign-in, only when it glides there",
+        LaunchMotion.haptics(glidesToSignIn: true).count == beats.count + 1
+        && LaunchMotion.haptics(glidesToSignIn: true).last!.time == LaunchMotion.duration + LaunchMotion.glide)
+  check("launch: leaving runs 0 to 1 and stops there",
+        LaunchMotion.leaving(0, over: 0.5) == 0 && LaunchMotion.leaving(0.5, over: 0.5) == 1
+        && LaunchMotion.leaving(9, over: 0.5) == 1 && LaunchMotion.leaving(-1, over: 0.5) == 0)
+}
+
+do {
+  // Switching org: the old org's content never shows under the new name.
+  check("org switch: stale only once content is from another org",
+        OrgSwitch.isStale(chosen: "b", shown: "a") && !OrgSwitch.isStale(chosen: "a", shown: "a")
+        && !OrgSwitch.isStale(chosen: "b", shown: nil) && !OrgSwitch.isStale(chosen: nil, shown: "a"))
+  check("org switch: a quick answer (0.1 s) gets no wheel, just a blank beat",
+        OrgSwitch.cover(at: 0.05, answeredAt: 0.1) == .blank && OrgSwitch.cover(at: 0.15, answeredAt: 0.1) == .none
+        && OrgSwitch.cover(at: 0.25, answeredAt: 0.1) == .none)
+  check("org switch: a slow answer shows the wheel from 0.2 s, held 0.4 s",
+        OrgSwitch.cover(at: 0.1, answeredAt: 0.3) == .blank && OrgSwitch.cover(at: 0.3, answeredAt: 0.3) == .wheel
+        && OrgSwitch.cover(at: 0.55, answeredAt: 0.3) == .wheel && OrgSwitch.cover(at: 0.61, answeredAt: 0.3) == .none)
+  check("org switch: a long load keeps the wheel until the answer",
+        OrgSwitch.cover(at: 3, answeredAt: nil) == .wheel && OrgSwitch.cover(at: 2.9, answeredAt: 3) == .wheel
+        && OrgSwitch.cover(at: 3.01, answeredAt: 3) == .none)
+  check("org switch: the hold counts from when the wheel came up",
+        OrgSwitch.holdLeft(shownFor: 0.1) == 0.4 - 0.1 && OrgSwitch.holdLeft(shownFor: 2) == 0)
+  check("org switch: switching again drops the older answer",
+        !OrgSwitch.accepts(answerFor: "a", chosen: "b") && OrgSwitch.accepts(answerFor: "b", chosen: "b")
+        && OrgSwitch.accepts(answerFor: "a", chosen: nil))
+}
+
+do {
+  // The on-phone stuck log: newest last, capped, round-trips, no surprises.
+  let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+  var log: [Hiccups.Entry] = []
+  for i in 0..<25 { log = Hiccups.adding(.init(at: t0.addingTimeInterval(Double(i)), what: "Requests load", detail: "#\(i)"), to: log) }
+  check("hiccups: keeps only the latest 20", log.count == Hiccups.limit && log.first?.detail == "#5" && log.last?.detail == "#24")
+  check("hiccups: survive a save and reload", Hiccups.decode(Hiccups.encode(log)) == log && Hiccups.decode(nil).isEmpty && Hiccups.decode(Data("junk".utf8)).isEmpty)
+  check("hiccups: one plain line each for Copy",
+        Hiccups.text([.init(at: t0, what: "Tab swipe", detail: "held over 2 s")], timeZone: TimeZone(identifier: "UTC")!) == "2027-01-15 08:00:00 · Tab swipe · held over 2 s")
+  check("hiccups: durations read plainly", Hiccups.seconds(10) == "10 s" && Hiccups.seconds(65.4) == "1 min 5 s")
+}
+
+check("timeouts: page loads give up at 15 s, writes and Google reads keep 60 s",
+      APIClient.timeout(method: "GET", path: "/api/admin/availability-request") == 15
+      && APIClient.timeout(method: "POST", path: "/api/admin/availability-request") == 60
+      && APIClient.timeout(method: "PATCH", path: "/api/me") == 60
+      && APIClient.timeout(method: "GET", path: "/api/google-calendar/import/preview?requestId=x") == 60
+      && (try? APIClient(baseURL: URL(string: "https://example.com")!, token: { nil }).makeRequest("GET", "/api/me"))?.timeoutInterval == 15)
+
+do {
+  // The tab swipe's touch block lapses by the clock, whatever events go missing.
+  let t = Date(timeIntervalSince1970: 1_800_000_000)
+  var lock = TouchLock()
+  check("touch lock: off until a swipe moves", !lock.isLocked(at: t))
+  var drag = TouchLock()
+  for i in 0..<50 { drag.moved(at: t.addingTimeInterval(Double(i) * 0.016), pulled: true) }   // a 0.8 s drag at 60 fps
+  let last = t.addingTimeInterval(49 * 0.016)
+  check("touch lock: on through a drag, and while a finger rests mid-swipe",
+        drag.isLocked(at: last.addingTimeInterval(1.0)))
+  check("touch lock: returns by itself even if the swipe's end is never seen",
+        !drag.isLocked(at: last.addingTimeInterval(TouchLock.stillHold)) && !drag.isLocked(at: last.addingTimeInterval(3600)))
+  drag.moved(at: last.addingTimeInterval(0.3), pulled: false)   // let go
+  check("touch lock: held just past letting go, then off",
+        drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold - 0.01)) && !drag.isLocked(at: last.addingTimeInterval(0.3 + TouchLock.hold)))
+  lock.moved(at: t, pulled: false)
+  check("touch lock: a stray change with nothing pulled lasts only the short hold", !lock.isLocked(at: t.addingTimeInterval(TouchLock.hold)))
+}
+
+section("tab swipe")
+check("tab swipe: a level start is a swipe, a steep one a scroll, at once",
+      TabSwipe.isSideways(CGSize(width: -12, height: 3)) == true && TabSwipe.isSideways(CGSize(width: 3, height: 12)) == false)
+check("tab swipe: a slanted start waits, then goes to whichever is ahead",
+      TabSwipe.isSideways(CGSize(width: -10, height: 8)) == nil
+      && TabSwipe.isSideways(CGSize(width: -28, height: 20)) == true
+      && TabSwipe.isSideways(CGSize(width: 20, height: 28)) == false)
+check("tab swipe: a quick flick is decided when the finger lifts",
+      TabSwipe.isSideways(CGSize(width: -12, height: 9), ended: true) == true
+      && TabSwipe.isSideways(CGSize(width: 9, height: 12), ended: true) == false)
+check("tab swipe: a pull or a flick switches, a nudge doesn't",
+      TabSwipe.step(translation: CGSize(width: -95, height: 0), predicted: CGSize(width: -95, height: 0)) == 1
+      && TabSwipe.step(translation: CGSize(width: 40, height: 0), predicted: CGSize(width: 200, height: 0)) == -1
+      && TabSwipe.step(translation: CGSize(width: -40, height: 0), predicted: CGSize(width: -60, height: 0)) == nil)
+check("tab swipe: a row keeps only the direction its actions open",
+      RowSwipe.trailing.owns(dx: -20) && !RowSwipe.trailing.owns(dx: 20)
+      && RowSwipe.leading.owns(dx: 20) && !RowSwipe.leading.owns(dx: -20)
+      && RowSwipe.both.owns(dx: 20) && RowSwipe.both.owns(dx: -20))
+
+check("spinner: a quarter turn a beat, resting at the end of each",
+      SpinnerMotion.degrees(at: 0) == 0
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.9) == 90
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 3) == 270
+      && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.3) > 0 && SpinnerMotion.degrees(at: SpinnerMotion.beat * 0.3) < 90)
+check("spinner: with Reduce Motion the highlight goes round clockwise from the amber quarter",
+      (0..<5).map { SpinnerMotion.litQuarter(at: Double($0) * SpinnerMotion.beat + 0.01) } == [1, 3, 2, 0, 1])
+
+section("guided tour")
+check("tour: members get five steps, admins seven, same order",
+      Tour.steps(isAdmin: false).count == 5 && Tour.steps(isAdmin: true).count == 7
+      && Array(Tour.steps(isAdmin: true).prefix(5)) == Tour.steps(isAdmin: false)
+      && Tour.steps(isAdmin: false).map(\.spot) == [.day, .confirm, .cover, .addMenu, .submit]
+      && Tour.steps(isAdmin: true).suffix(2).map(\.spot) == [.approve, .qrCode])
+check("tour: first step has Next alone, later ones Previous too, the last says Done",
+      Tour.primaryTitle(at: 0, of: 5) == "Next" && !Tour.showsPrevious(at: 0)
+      && Tour.showsPrevious(at: 1) && Tour.primaryTitle(at: 3, of: 5) == "Next"
+      && Tour.primaryTitle(at: 4, of: 5) == "Done" && Tour.primaryTitle(at: 4, of: 7) == "Next"
+      && Tour.primaryTitle(at: 6, of: 7) == "Done")
+check("tour: opens by itself for someone new with an org, nothing else up",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: false) == .open)
+check("tour: once only — never again once shown, even with everything else clear",
+      Tour.firstRun(seen: true, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: false) == .done
+      && Tour.firstRun(seen: true, signedInBeforeTour: true, hasOrg: true, openedFromLink: true, somethingShowing: true) == .done)
+check("tour: someone signed in before the update is marked seen, not shown",
+      Tour.firstRun(seen: false, signedInBeforeTour: true, hasOrg: true, openedFromLink: false, somethingShowing: false) == .markSeen
+      && Tour.firstRun(seen: false, signedInBeforeTour: true, hasOrg: false, openedFromLink: true, somethingShowing: true) == .markSeen)
+check("tour: waits for an org (after the join screen)",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: false, openedFromLink: false, somethingShowing: false) == .notNow)
+check("tour: never over a notification/link launch or anything already showing",
+      Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: true, somethingShowing: false) == .notNow
+      && Tour.firstRun(seen: false, signedInBeforeTour: false, hasOrg: true, openedFromLink: false, somethingShowing: true) == .notNow)
+check("tour: shown is remembered per account",
+      Tour.seenKey(userID: "a") != Tour.seenKey(userID: "b") && Tour.seenKey(userID: "a").hasPrefix("tour.seen."))
+check("tour: a swipe past either end stays put",
+      Tour.clamp(-1, count: 5) == 0 && Tour.clamp(5, count: 5) == 4 && Tour.clamp(2, count: 5) == 2)
+check("tour: never says \"set\", one short sentence each",
+      Tour.steps(isAdmin: true).allSatisfy { step in
+        let words = (step.kicker + " " + step.sentence).lowercased()
+          .split(whereSeparator: { !$0.isLetter && $0 != "'" })
+        return !words.contains("set") && !words.contains("sets")
+          && step.sentence.count <= 52 && !step.sentence.contains(".")
+      })
+
+checkSameAnswers()
+
 // ── Result ──────────────────────────────────────────────────────────────
 print("\n\(ran - failures)/\(ran) checks passed")
+
 if failures > 0 {
   print("\(failures) FAILED")
   exit(1)

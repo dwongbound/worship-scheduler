@@ -31,6 +31,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import AiIcon from "@/components/common/AiIcon";
 import Button from "@/components/common/Button";
 import InfoTooltip from "@/components/common/InfoTooltip";
 import Input from "@/components/common/Input";
@@ -38,9 +39,9 @@ import Modal from "@/components/common/Modal";
 import PersonPicker from "@/components/common/PersonPicker";
 import Select from "@/components/common/Select";
 import Toggle from "@/components/common/Toggle";
-import { DAY_ABBRS } from "@/lib/constants";
-import { minutesToShortTimeLabel, shortDateTimeCompact } from "@/lib/dates";
+import { useAiReady } from "@/components/useAiReady";
 import {
+  AI_RULE_MAX_CHARS,
   LIMIT_MAX,
   RULE_KINDS,
   describeRule,
@@ -54,24 +55,7 @@ import {
   type RuleTier,
   type SchedulingRule,
 } from "@/lib/schedulingRules";
-
-export interface RuleOptions {
-  people: {
-    id: string;
-    name: string;
-    teams: { teamId: string; roles: string[] }[];
-  }[];
-  roles: { key: string; label: string }[];
-  templates: {
-    id: string;
-    label: string;
-    dayOfWeek: number;
-    startMinute: number;
-    teamName: string | null;
-  }[];
-  sets: { id: string; label: string | null; startsAt: string; teamName: string | null }[];
-  teams: { id: string; name: string; roles: { key: string; label: string }[] }[];
-}
+import { ruleNamesFrom, setLabel, templateLabel, type RuleOptions } from "@/lib/ruleNames";
 
 // The builder's form: every blank of every kind, so switching kinds mid-way
 // keeps what was already picked where it still applies.
@@ -93,6 +77,8 @@ interface Draft {
   // preference, so the chips below record the sequence they were clicked in.
   roles: string[];
   otherRole: string;
+  // The AI kind's own words.
+  text: string;
   // Which sets this rule governs: "" = the whole org, else a team id.
   teamId: string;
 }
@@ -115,6 +101,7 @@ const EMPTY_DRAFT: Draft = {
   // hosted role may sit alongside) and the second half of a pair.
   roles: [],
   otherRole: "",
+  text: "",
   teamId: "",
 };
 
@@ -149,6 +136,8 @@ function draftFromRule(rule: SchedulingRule): Draft {
       return { ...d, role: p.role, roles: [...p.hostRoles] };
     case "MAY_DOUBLE":
       return { ...d, role: p.roles[0], otherRole: p.roles[1] };
+    case "AI":
+      return { ...d, text: p.text };
   }
 }
 
@@ -180,6 +169,8 @@ function paramsFromDraft(d: Draft): RuleParams | string {
       return parseRuleParams({ kind: d.kind, role: d.role, hostRoles: d.roles });
     case "MAY_DOUBLE":
       return parseRuleParams({ kind: d.kind, roles: [d.role, d.otherRole] });
+    case "AI":
+      return parseRuleParams({ kind: d.kind, text: d.text });
   }
 }
 
@@ -208,6 +199,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
   // = adding a new one).
   const [builder, setBuilder] = useState<{ editingId: string | null; draft: Draft } | null>(null);
   const [builderError, setBuilderError] = useState("");
+  const aiReady = useAiReady(orgId);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,20 +223,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     };
   }, [orgId]);
 
-  const names = useMemo<RuleNames>(() => {
-    const people = new Map(options?.people.map((p) => [p.id, p.name]));
-    const roles = new Map(options?.roles.map((r) => [r.key, r.label]));
-    const templates = new Map(options?.templates.map((t) => [t.id, templateLabel(t)]));
-    const sets = new Map(options?.sets.map((s) => [s.id, setLabel(s)]));
-    const teams = new Map(options?.teams.map((t) => [t.id, t.name]));
-    return {
-      team: (id) => teams.get(id) ?? "a team",
-      user: (id) => people.get(id) ?? "someone",
-      role: (key) => roles.get(key) ?? key,
-      template: (id) => templates.get(id) ?? "a recurring set",
-      set: (id) => sets.get(id) ?? "a set",
-    };
-  }, [options]);
+  const names = useMemo(() => ruleNamesFrom(options), [options]);
 
   /** Save the whole list. Returns the server's error, or null on success. */
   async function persist(next: SchedulingRule[]): Promise<string | null> {
@@ -377,7 +356,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     return (
       <div>
         <Heading />
-        <p className="text-sm text-gray-400">{error || "Loading…"}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{error || "Loading…"}</p>
       </div>
     );
   }
@@ -459,6 +438,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
           names={names}
           busy={busy}
           error={builderError}
+          aiReady={aiReady}
           prospective={withDraft}
           onChange={(draft) => setBuilder({ ...builder, draft })}
           onClose={() => setBuilder(null)}
@@ -476,7 +456,7 @@ function Heading() {
         <p className="text-sm font-medium">Scheduling rules</p>
         <InfoTooltip text="Auto schedule normally rotates people fairly. Rules let you steer it: who to pick first, who to keep together or apart, who plays both of two sets, and how often someone serves. They apply to every team in this org. Picking people by hand is never blocked." />
       </div>
-      <p className="text-sm text-gray-500">How Auto schedule picks people.</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400">How Auto schedule picks people.</p>
     </div>
   );
 }
@@ -505,13 +485,22 @@ function RuleSection({
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
       </header>
       {count === 0 ? (
-        <p className="px-3 py-3 text-sm text-gray-400">{empty}</p>
+        <p className="px-3 py-3 text-sm text-gray-500 dark:text-gray-400">{empty}</p>
       ) : (
         <div className="max-h-64 overflow-y-auto overscroll-contain" data-no-pull>
           {children}
         </div>
       )}
     </section>
+  );
+}
+
+// In front of a rule only the AI pass reads (lib/aiSchedule.ts).
+function AiMark() {
+  return (
+    <span role="img" aria-label="AI rule" title="AI rule" className="mr-1.5 inline-block align-[-2px]">
+      <AiIcon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+    </span>
   );
 }
 
@@ -560,6 +549,7 @@ function RuleRowBody({
           rule.enabled ? "" : "line-through opacity-50"
         }`}
       >
+        {rule.params.kind === "AI" && <AiMark />}
         <Sentence params={rule.params} names={names} />
         {rule.teamId && (
           // Only a SCOPED rule is badged: org-wide is the default, and badging
@@ -586,12 +576,11 @@ function RuleRowBody({
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="dangerGhost"
             size="sm"
             onClick={onDelete}
             disabled={busy}
             aria-label={`Delete: ${sentence}`}
-            className="!text-red-600 dark:!text-red-400"
           >
             Delete
           </Button>
@@ -706,13 +695,13 @@ function SortablePreferenceRow({
         {...attributes}
         {...listeners}
         aria-label={`Drag preference ${rank} to reorder`}
-        className="flex shrink-0 cursor-grab touch-none items-center text-gray-400
+        className="flex shrink-0 cursor-grab touch-none items-center text-gray-500 dark:text-gray-400
           hover:text-gray-600 focus:outline-none focus-visible:text-indigo-600
           active:cursor-grabbing dark:hover:text-gray-200"
       >
         <GripIcon />
       </span>
-      <span className="w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-400">
+      <span className="w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-500 dark:text-gray-400">
         {rank}
       </span>
       <div className="flex shrink-0 flex-col">
@@ -753,12 +742,6 @@ function GripIcon() {
 
 // ── The builder ───────────────────────────────────────────────────────────
 
-export const templateLabel = (t: RuleOptions["templates"][number]) =>
-  `${t.label} (${DAY_ABBRS[t.dayOfWeek]} ${minutesToShortTimeLabel(t.startMinute)})`;
-
-export const setLabel = (s: RuleOptions["sets"][number]) =>
-  `${s.label || s.teamName || "Set"} ${shortDateTimeCompact(s.startsAt)}`;
-
 // Three steps on one screen: 1 what kind, 2 the sentence (its blanks are the
 // dropdowns), 3 required or preference. Below them, in words, what the rule
 // will make Auto schedule do — and, if it would clash with a required rule
@@ -770,6 +753,7 @@ function RuleBuilder({
   names,
   busy,
   error,
+  aiReady,
   prospective,
   onChange,
   onClose,
@@ -781,6 +765,7 @@ function RuleBuilder({
   names: RuleNames;
   busy: boolean;
   error: string;
+  aiReady: boolean | null;
   prospective: (
     params: RuleParams,
     tier: RuleTier,
@@ -879,6 +864,9 @@ function RuleBuilder({
   // "Who can lead" by its wording rather than only by name.
   const [kindQuery, setKindQuery] = useState("");
   const matchingKinds = RULE_KINDS.filter((k) => {
+    // Without AI the kind isn't offered at all. An AI rule made while it was
+    // connected can still be opened, so its own form keeps it listed.
+    if (k.kind === "AI" && !aiReady && draft.kind !== "AI") return false;
     const q = kindQuery.trim().toLowerCase();
     return !q || `${k.title} ${k.description}`.toLowerCase().includes(q);
   });
@@ -1050,7 +1038,7 @@ function RuleBuilder({
             weekly ? "share a player each week" : "share a player"
           )}
           {weekly && options.templates.length < 2 && (
-            <p className="w-full text-xs text-amber-600 dark:text-amber-400">
+            <p className="w-full text-xs text-amber-700 dark:text-amber-400">
               This needs two recurring sets. Add them on the Create tab first.
             </p>
           )}
@@ -1118,6 +1106,24 @@ function RuleBuilder({
           {otherRole()}
           <T>can be played by the same person</T>
         </>
+      );
+      break;
+    case "AI":
+      sentence = (
+        <div className="w-full">
+          <textarea
+            aria-label="Your own words"
+            value={draft.text}
+            onChange={(e) => set({ text: e.target.value })}
+            maxLength={AI_RULE_MAX_CHARS}
+            rows={4}
+            placeholder="Keep the electric guitarists spread out, and pair newer singers with an experienced worship leader."
+            className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 sm:text-sm dark:border-gray-600 dark:bg-gray-900"
+          />
+          <p className="mt-1 text-right text-xs text-gray-500 dark:text-gray-400">
+            {draft.text.length}/{AI_RULE_MAX_CHARS}
+          </p>
+        </div>
       );
       break;
     case "LIMIT":
@@ -1210,7 +1216,7 @@ function RuleBuilder({
               right out of view. */}
           <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
             {matchingKinds.length === 0 && (
-              <p className="px-1 py-2 text-xs text-gray-400">No rule kinds match.</p>
+              <p className="px-1 py-2 text-xs text-gray-500 dark:text-gray-400">No rule kinds match.</p>
             )}
             {matchingKinds.map((k) => (
               <button
@@ -1225,7 +1231,10 @@ function RuleBuilder({
                 }`}
               >
                 <span className="flex items-center justify-between gap-1.5">
-                  <span className="text-sm font-medium">{k.title}</span>
+                  <span className="text-sm font-medium">
+                    {k.kind === "AI" && <AiMark />}
+                    {k.title}
+                  </span>
                   <InfoTooltip text={k.description} />
                 </span>
               </button>
@@ -1255,7 +1264,9 @@ function RuleBuilder({
         </Select>
       </div>
 
-      <p className="mb-2 text-sm font-medium">Fill in the blanks</p>
+      <p className="mb-2 text-sm font-medium">
+        {draft.kind === "AI" ? "Tell AI what you'd like" : "Fill in the blanks"}
+      </p>
       {/* `items-baseline` keeps the glue words sitting on the controls' text
           rather than floating mid-box, and the blanks share one width (see
           Blank) so two people read as a balanced pair instead of a ragged
@@ -1273,7 +1284,9 @@ function RuleBuilder({
             onClick={() => set({ tier: "REQUIRED" })}
             title="Required"
             hint={
-              info.tiers.includes("REQUIRED")
+              draft.kind === "AI"
+                ? "AI must follow it, and leaves the slot open if it can't. Nothing else checks it, so read What AI considered."
+                : info.tiers.includes("REQUIRED")
                 ? "Never broken. If it can't be met, the slot is left open for you to fill by hand."
                 : "Not for this kind: a required last resort would just mean never. Mark them inactive instead."
             }
@@ -1300,9 +1313,14 @@ function RuleBuilder({
             What this does
           </p>
           <p className="text-gray-700 dark:text-gray-300">{explainRule(params, tier, names)}</p>
+          {draft.kind === "AI" && aiReady === false && (
+            <p className="mt-1 text-gray-500 dark:text-gray-400">
+              AI isn&rsquo;t connected yet, so this is saved but not used.
+            </p>
+          )}
         </div>
       ) : (
-        <p className="text-sm text-gray-400">{params}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{params}</p>
       )}
 
       {clash && (

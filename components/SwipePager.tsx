@@ -315,11 +315,15 @@ export default function SwipePager({ children }: { children: React.ReactNode }) 
   // the viewport: a horizontally-scrolled page slides the `fixed` nav bars out
   // of view with it (iOS anchors fixed boxes to the document's left edge), and
   // it's exactly the sideways drift this gesture is meant to rule out.
+  // Phones and tablets only: that is where the page can be dragged, and on a
+  // computer the calendar's open side panel reaches past this box on purpose,
+  // as the signed-out pages' header does at any size.
   // Paired with the default `overflow-y: visible`, so no scroll container is
   // created and `position: sticky` inside pages keeps working.
+  const clipClass = isChromelessPath(pathname) ? undefined : "overflow-x-clip lg:overflow-x-visible";
   return (
     <>
-      <div ref={elRef} className="overflow-x-clip">
+      <div ref={elRef} className={clipClass}>
         {children}
       </div>
       {cue}

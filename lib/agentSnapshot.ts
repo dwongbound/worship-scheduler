@@ -6,7 +6,7 @@
 // What the person SEES is the rule for what's here: their orgs' sets through
 // the calendar's own visibility filter (`visibleSetsFilter`, with no
 // super-admin widening — a key never sees more than membership shows), the
-// covers My Sets would offer them (lib/openCovers.ts) and their availability
+// covers My Schedule would offer them (lib/openCovers.ts) and their availability
 // requests (lib/notifications.ts). Never another person's email or
 // availability.
 import { prisma } from "./prisma";

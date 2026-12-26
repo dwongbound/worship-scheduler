@@ -1,58 +1,60 @@
 import SwiftUI
+import TapWorshipKit
 
-// The web's LoadingScreen, in the app: the mark, "TapWorship" breathing, and
-// an equalizer underneath. Shown once while the app opens, then fades away.
+// The web's LoadingScreen, in the app, and one calm screen for everyone:
+// the org's own icon if it picked one (breathing gently), otherwise the Rotaly
+// wheel turning (its coloured quarter in the org's accent); then the org's
+// app name, with no line under it (Dylan 2026-12-22). Both are the org's own
+// (Org settings → Customize), as this phone last saw them
+// (`Brand.rememberedSplash`), since the splash shows before anything loads.
+// Shown once while the app opens, then fades away, for an org with its own
+// name or icon; everyone else gets RotalyLaunchView instead.
 
 struct SplashView: View {
+  /// Everything fades up over the launch screen's plain color, rather than
+  /// appearing in one frame.
+  @State private var shown = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var on = false
-  /// The mark and name fade up over the launch screen's plain color, rather
-  /// than appearing in one frame.
-  @State private var shown = false
+  private let look = Brand.rememberedSplash
 
   var body: some View {
     ZStack {
       Color.twPage.ignoresSafeArea()
-      VStack(spacing: 18) {
-        Image("SignInMark")
-          .resizable()
-          .scaledToFit()
-          .frame(width: 88, height: 88)
-          .accessibilityHidden(true)
-        Text("TapWorship")
-          .font(TW.title.weight(.bold))
-          .opacity(on || reduceMotion ? 1 : 0.55)
-        Equalizer(animating: !reduceMotion)
+      VStack(spacing: 14) {
+        // The one moving thing, still for Reduce Motion: the org's own icon
+        // when it set one (per-org branding stays the org's), else the wheel.
+        Group {
+          if let icon = look.splashIcon {
+            Image("IconPreview-\(icon)")
+              .resizable()
+              .scaledToFit()
+              .frame(width: 80, height: 80)
+              .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+              .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+              .scaleEffect(on ? 1.02 : 0.98)
+              .opacity(on || reduceMotion ? 1 : 0.8)
+          } else {
+            RotalySpinner(look: .brand)
+              .frame(width: RotalyLoader.side, height: RotalyLoader.side)
+          }
+        }
+        .padding(.bottom, 6)
+        .accessibilityHidden(true)
+        Text(look.appName)
+          .font(.system(size: 26, weight: .semibold))
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
       }
+      .padding(.horizontal, 32)
       .opacity(shown ? 1 : 0)
-      .scaleEffect(shown || reduceMotion ? 1 : 0.96)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("TapWorship is loading")
+    .accessibilityLabel("\(look.appName) is loading")
     .onAppear {
       withAnimation(.easeOut(duration: 0.35)) { shown = true }
-      guard !reduceMotion else { return }
-      withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { on = true }
-    }
-  }
-}
-
-/// Five teal bars bouncing out of step, like the web splash's equalizer.
-struct Equalizer: View {
-  let animating: Bool
-
-  var body: some View {
-    TimelineView(.animation(paused: !animating)) { context in
-      let t = context.date.timeIntervalSinceReferenceDate
-      HStack(alignment: .bottom, spacing: 5) {
-        ForEach(0..<5, id: \.self) { i in
-          let phase = sin(t * 5 + Double(i) * 1.1)
-          Capsule()
-            .fill(Color.accentColor)
-            .frame(width: 6, height: animating ? 10 + 18 * (phase + 1) / 2 : 18)
-        }
-      }
-      .frame(height: 28, alignment: .bottom)
+      guard look.splashIcon != nil, !reduceMotion else { return }
+      withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { on = true }
     }
   }
 }
@@ -69,7 +71,7 @@ struct BrandedEmpty<Actions: View>: View {
     VStack(spacing: 14) {
       Image(systemName: systemImage)
         .font(.system(size: 34, weight: .semibold))
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.twAccent)
         .frame(width: 84, height: 84)
         .background(Circle().fill(Color.twAccentSoft))
         .accessibilityHidden(true)

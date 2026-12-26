@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Banner from "@/components/common/Banner";
+import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
@@ -15,12 +16,14 @@ import InfoTooltip from "@/components/common/InfoTooltip";
 import Modal from "@/components/common/Modal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
+import OrgAppLook from "@/components/OrgAppLook";
 import OrgGoogleCalendar from "@/components/OrgGoogleCalendar";
 import OrgNotifications from "@/components/OrgNotifications";
 import OrgRetention from "@/components/OrgRetention";
 import OrgRules from "@/components/OrgRules";
 import OrgTeamsManager from "@/components/OrgTeamsManager";
 import SlackSyncModal from "@/components/SlackSyncModal";
+import { useOrgSettingsScreen } from "@/components/assistant/screens/admin";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import Select from "@/components/common/Select";
 import {
@@ -77,12 +80,14 @@ const GCAL_NOTICES: Record<string, { tone: "indigo" | "amber"; text: string }> =
 // The settings card's sub-nav. Each tab owns one group of related settings;
 // everything used to be one long stack in this order. `adminOnly` tabs don't
 // exist for a plain member, who can only read the integration status lines.
+// Order is Dylan's (2026-12-20): General first, Customize last.
 const ORG_TABS = [
-  { key: "integrations", label: "Integrations", adminOnly: false },
+  { key: "general", label: "General", adminOnly: true },
   { key: "teams", label: "Teams", adminOnly: true },
   { key: "scheduling", label: "Scheduling", adminOnly: true },
+  { key: "integrations", label: "Integrations", adminOnly: false },
   { key: "notifications", label: "Notifications", adminOnly: true },
-  { key: "general", label: "General", adminOnly: true },
+  { key: "customize", label: "Customize", adminOnly: true },
 ] as const;
 
 type OrgTabKey = (typeof ORG_TABS)[number]["key"];
@@ -96,9 +101,10 @@ export default function OrgSettingsPage() {
   const { me, refreshMe } = useMe();
   const memberships = me?.memberships ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Which group of settings the card is showing. Integrations is the default
-  // because that's where the Spotify/Google connect round-trips land back.
-  const [tab, setTab] = useState<OrgTabKey>("integrations");
+  // Which group of settings the card is showing: the first tab, General,
+  // except that a Spotify/Google connect round-trip lands back on Integrations
+  // (below), and a plain member only has Integrations.
+  const [tab, setTab] = useState<OrgTabKey>("general");
   // Add-an-org modal (same join-by-key flow as the navbar switcher).
   // Outcome of a Spotify or Google Calendar connect round-trip, read once from
   // ?spotify= / ?gcal= on mount.
@@ -134,6 +140,7 @@ export default function OrgSettingsPage() {
     const gcal = params.get("gcal");
     const status = spotify ?? gcal;
     if (!status) return;
+    setTab("integrations");
     setConnectNotice(
       spotify
         ? SPOTIFY_NOTICES[status] ?? SPOTIFY_NOTICES.error
@@ -272,6 +279,15 @@ export default function OrgSettingsPage() {
     }
   }
 
+  // What the assistant may see and do here.
+  useOrgSettingsScreen({
+    org: orgs?.find((o) => o.id === selectedId),
+    tabs: ORG_TABS,
+    tab,
+    setTab,
+    typed: joinKey !== null && keyDraft !== joinKey,
+  });
+
   usePageLoading(orgs === null);
   if (!orgs) return null;
 
@@ -293,7 +309,7 @@ export default function OrgSettingsPage() {
 
       {orgs.length === 0 ? (
         <Card>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             You&apos;re not in any organizations yet.
           </p>
           <Button className="mt-3" onClick={() => setAddOpen(true)}>
@@ -343,9 +359,9 @@ export default function OrgSettingsPage() {
               <Card>
                 <div className="mb-3 flex items-center gap-2">
                   <h2 className="text-lg font-semibold">{selected.name}</h2>
-                  <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                  <Badge tone={selected.isAdmin ? "amber" : "gray"}>
                     {selected.isAdmin ? "Admin" : "Member"}
-                  </span>
+                  </Badge>
                 </div>
                 {/* Sub-nav. A plain member only ever has the Integrations tab,
                     so the strip itself would be a single dead pill — hide it.
@@ -363,7 +379,7 @@ export default function OrgSettingsPage() {
                         <button
                           key={t.key}
                           onClick={() => setTab(t.key)}
-                          className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none ${
+                          className={`touch-area shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                             tab === t.key
                               ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300"
                               : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
@@ -392,7 +408,7 @@ export default function OrgSettingsPage() {
                             resolves before this page renders — so anything that isn't
                             a live connection is genuinely "not connected", never a
                             pending check. */}
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
                           {slack?.orgSlackConnected
                             ? `Connected to ${slack.slackTeamName ?? "Slack"} ✓`
                             : "Not connected — the bot can't message this org yet."}
@@ -442,7 +458,7 @@ export default function OrgSettingsPage() {
                             )}
                           </div>
                         ) : (
-                          <p className="pt-1 text-xs text-gray-400">
+                          <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
                             Only an admin of this org can change its Slack connection.
                           </p>
                         )}
@@ -455,7 +471,7 @@ export default function OrgSettingsPage() {
                           <p className="text-sm font-medium">Spotify account</p>
                           <InfoTooltip text="One shared account that owns this org's set playlists. Once connected, a set's songs become a collaborative Spotify playlist when its Slack group chat is created — anyone with the link can add or fix songs. Connect the account the whole team should share, not your personal one." />
                         </div>
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
                           {/* Name the account when we know it. The old fallback
                               said "Connected as Spotify", which reads like the
                               account is *named* Spotify — say nothing rather than
@@ -493,7 +509,7 @@ export default function OrgSettingsPage() {
                             )}
                           </div>
                         ) : (
-                          <p className="pt-1 text-xs text-gray-400">
+                          <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
                             Only an admin of this org can change its Spotify connection.
                           </p>
                         )}
@@ -539,10 +555,10 @@ export default function OrgSettingsPage() {
                             <InfoTooltip text="How far ahead the morning Slack digest looks. It decides which unconfirmed spots people are nudged about, and (for admins) which upcoming sets are flagged as still having people who haven't confirmed. A shorter window means fewer, more urgent reminders; a longer one surfaces problems earlier but repeats them for longer." />
                           </div>
                           {digestDays === null ? (
-                            <p className="text-sm text-gray-400">Loading…</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
                           ) : (
                             <>
-                              <p className="text-sm text-gray-500">
+                              <p className="text-sm text-gray-500 dark:text-gray-400">
                                 The digest counts sets{" "}
                                 <span className="font-medium text-gray-700 dark:text-gray-300">
                                   {windowPhrase(digestDays)}
@@ -603,19 +619,33 @@ export default function OrgSettingsPage() {
                     </>
                   )}
 
+                  {/* The org's look: icon, color and loading screen
+                      (components/OrgAppLook.tsx). Keyed on the org so its
+                      optimistic state resets. */}
+                  {tab === "customize" && selected.isAdmin && slack && (
+                    <OrgAppLook
+                      key={selected.id}
+                      orgId={selected.id}
+                      appIcon={slack.appIcon}
+                      brandColor={slack.brandColor}
+                      appName={slack.appName}
+                      onSaved={refreshMe}
+                    />
+                  )}
+
                   {tab === "general" && (
                     <>
                       {/* Join key — admins can copy it, set a custom one, or rotate
                           to a fresh random key (invalidating the old one). */}
                       {selected.isAdmin && (
-                        <div className="mt-6 space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <div className="space-y-2">
                           <p className="text-sm font-medium">Join key</p>
-                          <p className="text-sm text-gray-500">
+                          <p className="text-sm text-gray-500 dark:text-gray-400">
                             People join this org by entering this key. Rotating it
                             stops the old key from working.
                           </p>
                           {joinKey === null ? (
-                            <p className="text-sm text-gray-400">Loading…</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
                           ) : (
                             <>
                               <div className="flex flex-wrap items-center gap-2 pt-1">

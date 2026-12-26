@@ -11,7 +11,12 @@
 //                             (routes addressed by resource id)
 import type { NextRequest } from "next/server";
 import { prisma } from "./prisma";
-import { getSessionUser, isSuperAdmin } from "./auth";
+import {
+  getSessionUser,
+  isSuperAdmin,
+  loadForSessionUser,
+  readSessionToken,
+} from "./auth";
 import { MIGRATION_PLACEHOLDER, parseOrgKeys } from "./orgKeys";
 
 // Sync env orgs into the db once per server process. The migration's
@@ -97,16 +102,6 @@ export async function getMyOrgIds(userId: string): Promise<string[]> {
   return rows.map((r) => r.orgId);
 }
 
-/** The user's memberships with org names, oldest org first. */
-export async function getMyMemberships(userId: string) {
-  const rows = await prisma.orgMembership.findMany({
-    where: { userId },
-    select: { orgId: true, isAdmin: true, org: { select: { name: true, createdAt: true } } },
-    orderBy: { org: { createdAt: "asc" } },
-  });
-  return rows.map((r) => ({ orgId: r.orgId, orgName: r.org.name, isAdmin: r.isAdmin }));
-}
-
 /**
  * Resolve a member GET's org scope: the optional ?orgId= narrows the view,
  * but is always clamped to orgs the user actually belongs to.
@@ -115,9 +110,17 @@ export async function resolveOrgScope(
   userId: string,
   requestedOrgId: string | null
 ): Promise<string[]> {
+  const user = await readSessionToken();
+  return orgScope(userId, isSuperAdmin(user?.email), requestedOrgId);
+}
+
+async function orgScope(
+  userId: string,
+  superAdmin: boolean,
+  requestedOrgId: string | null
+): Promise<string[]> {
   // Super-admins can view any org, so their scope isn't clamped to memberships.
-  const user = await getSessionUser();
-  if (isSuperAdmin(user?.email)) {
+  if (superAdmin) {
     if (requestedOrgId && requestedOrgId !== "all") return [requestedOrgId];
     const all = await prisma.org.findMany({ select: { id: true } });
     return all.map((o) => o.id);
@@ -127,6 +130,17 @@ export async function resolveOrgScope(
     return mine.includes(requestedOrgId) ? [requestedOrgId] : [];
   }
   return mine;
+}
+
+/**
+ * The signed-in user and the orgs they're looking at, for the member GETs:
+ * getSessionUser and resolveOrgScope asked together. Null = signed out.
+ */
+export async function getScopedUser(requestedOrgId: string | null) {
+  const found = await loadForSessionUser((user) =>
+    orgScope(user.id, isSuperAdmin(user.email), requestedOrgId)
+  );
+  return found && { user: found.user, scope: found.data };
 }
 
 /**
@@ -143,15 +157,23 @@ export async function requireOrgAdmin(
   return result ? { user: result.user, orgId } : null;
 }
 
+/** The caller, once the db says their account is still there. */
+async function existingUser(): Promise<{ user: { id: string } } | null> {
+  const user = await getSessionUser();
+  return user && { user: { id: user.id } };
+}
+
 /** Admin gate when the org is derived from the resource being touched. */
 export async function requireOrgAdminFor(
   orgId: string
 ): Promise<{ user: { id: string } } | null> {
-  const user = await getSessionUser();
+  const user = await readSessionToken();
   if (!user) return null;
   // Platform super-admins have admin rights in EVERY org (even ones they
   // haven't joined) — they're the app owners.
-  if (isSuperAdmin(user.email)) return { user: { id: user.id } };
+  if (isSuperAdmin(user.email)) return existingUser();
+  // One read answers both questions: a membership is deleted with its account,
+  // so finding one also proves the account is still there.
   const membership = await prisma.orgMembership.findUnique({
     where: { userId_orgId: { userId: user.id, orgId } },
     select: { isAdmin: true },
@@ -167,9 +189,10 @@ export async function requireOrgAdminFor(
 export async function requireOrgMemberFor(
   orgId: string
 ): Promise<{ user: { id: string } } | null> {
-  const user = await getSessionUser();
+  const user = await readSessionToken();
   if (!user) return null;
-  if (isSuperAdmin(user.email)) return { user: { id: user.id } };
+  if (isSuperAdmin(user.email)) return existingUser();
+  // As above: the membership's existence is also the account's.
   const membership = await prisma.orgMembership.findUnique({
     where: { userId_orgId: { userId: user.id, orgId } },
     select: { userId: true },

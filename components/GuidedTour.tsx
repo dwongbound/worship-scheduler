@@ -33,7 +33,7 @@ type Step = {
 // order should end it knowing how a set gets from "proposed" to "yours".
 const COMMON_STEPS: Step[] = [
   {
-    title: "Welcome to TapWorship",
+    title: "Welcome to Rotaly",
     body: "Plan worship teams, track who's free, and hand sets off when you can't make one. Here's how a set gets from an admin's plan onto your calendar.",
   },
   {
@@ -68,20 +68,20 @@ const COMMON_STEPS: Step[] = [
     href: "/calendar",
   },
   {
-    title: "My Sets",
+    title: "My Schedule",
     body: "Everything you're on, grouped by what it's waiting on: sets needing your confirmation, covers and swaps in flight, and confirmed ones you can export to your own calendar. Confirm all clears the pending pile in one go.",
     target: "/set-manager",
     href: "/set-manager",
   },
   {
     title: "When you can't make one",
-    body: "From My Sets, hand a set off: ask for a cover and anyone on that team who plays the role can take it, or propose a straight swap with a specific person's set. Either way an admin approves the handover before it's final — so you're not off the hook until they do.",
+    body: "From My Schedule, hand a set off: ask for a cover and anyone on that team who plays the role can take it, or propose a straight swap with a specific person's set. Either way an admin approves the handover before it's final — so you're not off the hook until they do.",
     target: "/set-manager",
     href: "/set-manager",
   },
   {
     title: "Switching orgs",
-    body: "If you serve in more than one ministry — say your college group and TapWorship — each is its own org. Use this switcher to move between them; your calendar, sets, and requests all follow the org you pick.",
+    body: "If you serve in more than one ministry — say your college group and your Sunday team — each is its own org. Use this switcher to move between them; your calendar, sets, and requests all follow the org you pick.",
     target: "orgs",
   },
 ];
@@ -276,7 +276,7 @@ export default function GuidedTour({ isAdmin }: { isAdmin: boolean }) {
         onClick={openTour}
         aria-label="Guided tour"
         title="Guided tour"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+        className="touch-area flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
       >
         <QuestionIcon />
       </button>

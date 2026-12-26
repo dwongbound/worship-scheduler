@@ -132,7 +132,7 @@ export default function ExportModal({
         </div>
         <p className="text-sm text-gray-600 dark:text-gray-400">
           {none ? (
-            <span className="text-amber-600 dark:text-amber-400">
+            <span className="text-amber-700 dark:text-amber-400">
               No upcoming sets in this range.
             </span>
           ) : (

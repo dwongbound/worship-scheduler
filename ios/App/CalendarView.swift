@@ -14,18 +14,24 @@ struct CalendarView: View {
   @State private var loaded: [String: [ApiSet]] = [:]
   @State private var phase: Phase = .loading
   @State private var creatingSet = false
+  /// The pushed set pages, so a tapped notification can open one.
+  @State private var path: [SetLink] = []
+  /// A set opened from a notification, until its month has loaded.
+  @State private var opened: [String: ApiSet] = [:]
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
   private var calendar: Calendar { .current }
   private var monthKey: String { SetCalendar.ymd(month, calendar: calendar) }
-  private var sets: [ApiSet] { loaded[monthKey] ?? [] }
-  private var byDay: [String: [ApiSet]] { SetCalendar.byDay(sets, calendar: calendar) }
+  /// This month's sets, narrowed to the org picked in the chip row (All = every org).
+  private var sets: [ApiSet] {
+    (loaded[monthKey] ?? []).filter { OrgFilter.shows(orgId: $0.org?.id, selected: model.viewOrgID) }
+  }
   private var allSets: [ApiSet] { loaded.values.flatMap { $0 } }
   private var myID: String? { model.session?.user.id }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       Group {
         if phase == .loading && loaded[monthKey] == nil {
           // Nothing of this month is known yet: the whole page as a
@@ -56,21 +62,28 @@ struct CalendarView: View {
       .animation(.easeInOut(duration: 0.35), value: phase == .loading && loaded[monthKey] == nil)
       .toolbar {
         // Top right, across from the title, like Apple's Calendar.
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Today") { goToToday() }
-        }
+        // All / one org (OrgMenu.swift), the only thing up here: with "Today"
+        // beside it iOS folded both into a "•••" (Dylan 2026-12-21). Today
+        // lives in the month's own header now.
+        OrgMenuToolbarItem()
       }
       .pageHeader("Calendar") {
         if model.isAdminAnywhere && !model.readOnly {
           HeaderIconButton(label: "New set", systemImage: "plus") { creatingSet = true }
         }
       }
-      .sheet(isPresented: $creatingSet) {
+      .sheet(isPresented: $creatingSet) { Group {
         NewSetSheet(day: SetCalendar.date(ymd: selected, calendar: calendar) ?? Date(), created: load)
-      }
+      }.backdropFocus() }
       .navigationDestination(for: SetLink.self) { link in
-        SetDetailView(set: allSets.first { $0.id == link.id }, reload: load)
+        SetDetailView(set: allSets.first { $0.id == link.id } ?? opened[link.id], reload: load)
           .pausesTabSwipe()
+      }
+      // Its own Task: clearing the id straight away mustn't cancel the fetch.
+      .onChange(of: model.openSetID, initial: true) { _, id in
+        guard let id else { return }
+        model.openSetID = nil
+        Task { await openFromNotification(id) }
       }
       .refreshable { await load() }
       .task(id: monthKey) { await load() }
@@ -85,26 +98,34 @@ struct CalendarView: View {
   }
 
   private var loadedList: some View {
-      List { Group {
+      // Grouped once for the whole page, not once per day of the grid.
+      let byDay = SetCalendar.byDay(sets, calendar: calendar)
+      return List { Group {
         Section {
-          MonthGrid(month: $month, calendar: calendar) { date in
-            dayCell(date)
+          MonthGrid(month: $month, calendar: calendar, onToday: onToday) { date in
+            let ymd = SetCalendar.ymd(date, calendar: calendar)
+            dayCell(date, ymd: ymd, sets: byDay[ymd] ?? [])
           }
+          // Drawn on the GPU (2026-12-25): changing month or day animates
+          // every number in the grid, and drawn the default way each frame of
+          // that crossfade re-rasterised the whole grid's text on the main
+          // thread (CGDrawingLayer, about a third of a month change).
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          // The month title, Today and seven columns share a phone's width.
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         } footer: {
           CalendarLegend()
         }
-        daySection
+        daySection(byDay[selected] ?? [])
       }
 .listRowBackground(Color.twCard)
 }
       .listStyle(.insetGrouped)
-      .twList()
+      .twList(clearsAdd: true)
   }
 
-  private func dayCell(_ date: Date) -> some View {
-    let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let daySets = byDay[ymd] ?? []
+  private func dayCell(_ date: Date, ymd: String, sets daySets: [ApiSet]) -> some View {
     let mine = daySets.contains { !SetCalendar.seats(of: myID, on: $0).isEmpty }
     return Button {
       withAnimation(.snappy(duration: 0.25)) { selected = ymd }
@@ -123,7 +144,7 @@ struct CalendarView: View {
       .frame(maxWidth: .infinity, minHeight: 44)
       .background {
         if mine && selected != ymd {
-          RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12))
+          RoundedRectangle(cornerRadius: 8).fill(Color.twAccent.opacity(0.12))
         }
       }
       .contentShape(Rectangle())
@@ -140,8 +161,7 @@ struct CalendarView: View {
     return mine ? "\(day), \(count), you're on one" : "\(day), \(count)"
   }
 
-  @ViewBuilder private var daySection: some View {
-    let daySets = byDay[selected] ?? []
+  private func daySection(_ daySets: [ApiSet]) -> some View {
     Section {
       switch phase {
       case .failed(let message) where loaded[monthKey] == nil:
@@ -167,9 +187,19 @@ struct CalendarView: View {
       }
     } header: {
       if let date = SetCalendar.date(ymd: selected, calendar: calendar) {
-        Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
+        // A plain string: Text(date, format:) builds an attributed string
+        // on every tap, and this header changes with every tap.
+        Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
       }
     }
+  }
+
+  /// "Today" in the month header, only while today isn't what's on screen.
+  private var onToday: (() -> Void)? {
+    let now = Date()
+    let onIt = monthKey == SetCalendar.ymd(SetCalendar.monthStart(now, calendar: calendar), calendar: calendar)
+      && selected == SetCalendar.ymd(now, calendar: calendar)
+    return onIt ? nil : { goToToday() }
   }
 
   private func goToToday() {
@@ -180,6 +210,21 @@ struct CalendarView: View {
     }
   }
 
+  /// A tapped notification about a set: its month and day behind it, its
+  /// page on top.
+  private func openFromNotification(_ id: String) async {
+    do {
+      let set = try await model.api.set(id: id)
+      opened[id] = set
+      month = SetCalendar.monthStart(set.startsAt, calendar: calendar)
+      selected = SetCalendar.ymd(set.startsAt, calendar: calendar)
+      path = [SetLink(id: id)]
+    } catch {
+      // Gone, or not mine to see any more: stay on the calendar.
+      _ = model.handle(error)
+    }
+  }
+
   private func load() async {
     let key = monthKey
     let start = SetCalendar.monthStart(month, calendar: calendar)
@@ -187,9 +232,14 @@ struct CalendarView: View {
     if loaded[key] == nil { phase = .loading }
     do {
       let fresh = try await model.api.sets(from: start, to: end, calendar: calendar)
-      withAnimation(.easeInOut(duration: 0.35)) {
-        loaded[key] = fresh
-        phase = .loaded
+      // A month already fetched (the one either side, usually) comes back
+      // the same: writing it again redrew the whole page a second time
+      // after every month change, for nothing.
+      if loaded[key] != fresh || phase != .loaded {
+        withAnimation(.easeInOut(duration: 0.35)) {
+          loaded[key] = fresh
+          phase = .loaded
+        }
       }
       // The months either side, quietly, so flipping to them is instant.
       for step in [-1, 1] {
@@ -226,12 +276,37 @@ enum SetStatusStyle {
   }
 }
 
+/// A set's status as a small coloured pill, the same shape as a seat's
+/// StatusPill, so status reads one way on every screen. Short words.
+struct SetStatusPill: View {
+  let status: SetCalendar.Status
+
+  private var text: String {
+    switch status {
+    case .understaffed: "Needs people"
+    case .confirmed: "Confirmed"
+    case .unconfirmed: "Waiting"
+    case .cover: "Needs cover"
+    }
+  }
+
+  var body: some View {
+    let tint = SetStatusStyle.color(status)
+    Text(text)
+      .font(TW.caption.weight(.semibold))
+      .padding(.horizontal, 8)
+      .padding(.vertical, 3)
+      .foregroundStyle(tint)
+      .background(tint.opacity(0.15), in: Capsule())
+      .accessibilityLabel(status.label)
+  }
+}
+
 struct CalendarLegend: View {
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { items }
-      VStack(alignment: .leading, spacing: 4) { items }
-    }
+    // Wraps like text when the four don't fit one line, instead of
+    // stacking into a four-line list under the month.
+    FlowLayout(spacing: 12) { items }
     .font(TW.footnote)
     .accessibilityElement(children: .combine)
   }
@@ -239,7 +314,12 @@ struct CalendarLegend: View {
   @ViewBuilder private var items: some View {
     legend(.green, "Confirmed")
     legend(.orange, "Waiting")
-    legend(.red, "Needs people or cover")
+    legend(.red, "Needs people")
+    // The tinted days: ones I'm playing on.
+    HStack(spacing: 4) {
+      RoundedRectangle(cornerRadius: 3).fill(Color.twAccent.opacity(0.25)).frame(width: 10, height: 10)
+      Text("You're on")
+    }
   }
 
   private func legend(_ color: Color, _ text: String) -> some View {
@@ -251,6 +331,7 @@ struct CalendarLegend: View {
 }
 
 struct CalendarSetRow: View {
+  @Environment(AppModel.self) private var model
   let set: ApiSet
   let mySeats: [ApiAssignment]
 
@@ -270,32 +351,41 @@ struct CalendarSetRow: View {
   var body: some View {
     let status = SetCalendar.status(set)
     HStack(alignment: .top, spacing: 12) {
-      // The time, where My Sets has the date: the day is already chosen.
+      // The time, where My Schedule has the date: the day is already chosen.
+      // On a 24-hour phone there is no AM/PM: leave that line out, or its
+      // empty row pushes the time off-centre in the tile (Dylan 2026-12-11).
+      let amPM = set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter)
       VStack(spacing: 0) {
         Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
           .font(TW.headline)
           .monospacedDigit()
-        Text(set.startsAt.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated))).filter(\.isLetter))
-          .font(TW.caption2.weight(.bold))
-          .foregroundStyle(Color.accentColor)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        if !amPM.isEmpty {
+          Text(amPM)
+            .font(TW.caption2.weight(.bold))
+            .foregroundStyle(Color.twAccent)
+        }
       }
+      .padding(.horizontal, 4)
       .frame(width: 52, height: 52)
       .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          Circle().fill(SetStatusStyle.color(status)).frame(width: 8, height: 8)
-          Text(set.label ?? "Worship Set")
-            .font(TW.headline)
-        }
-        Text("\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened)) · \(status.label)")
-          .font(TW.subheadline)
-          .foregroundStyle(.secondary)
+        // The tile already says when it starts: the row is the name, then
+        // its status as a coloured pill beside the team (it used to repeat
+        // the time in a second line that wrapped; Dylan 2026-12-11).
+        Text(set.label ?? "Worship Set")
+          .font(TW.headline)
         FlowLayout(spacing: 6) {
+          SetStatusPill(status: status)
           if let team = set.team?.name { TeamPill(text: team) }
-          ForEach(mySeats, id: \.id) { seat in
-            RoleChip(text: "You · \(RoleLabels.label(for: seat.role, in: set.team?.roles))")
+          // Under All, which org (My Schedule names it in its subtitle).
+          if let org = model.orgNameUnderAll(set.org?.id) { TeamPill(text: org) }
+          // All my roles in one chip ("You · Keys, Vox"), not a chip each.
+          if !mySeats.isEmpty {
+            RoleChip(text: "You · " + mySeats.map { RoleLabels.label(for: $0.role, in: set.team?.roles) }.joined(separator: ", "))
           }
         }
       }
@@ -329,16 +419,12 @@ struct SetDetailView: View {
       let isAdmin = model.isAdmin(of: set.org?.id) && !model.readOnly
       List { Group {
         Section {
-          LabeledContent("Date", value: set.startsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-          LabeledContent("Time", value: "\(set.startsAt.formatted(date: .omitted, time: .shortened)) – \(set.endsAt.formatted(date: .omitted, time: .shortened))")
-          if let team = set.team?.name { LabeledContent("Team", value: team) }
-          if let org = set.org?.name { LabeledContent("Org", value: org) }
-          HStack(spacing: 6) {
-            Circle().fill(SetStatusStyle.color(SetCalendar.status(set))).frame(width: 8, height: 8)
-            Text(SetCalendar.status(set).label)
+          SetHeaderRow(start: set.startsAt, end: set.endsAt, details: [set.team?.name, set.org?.name]) {
+            SetStatusPill(status: SetCalendar.status(set)).padding(.top, 2)
           }
-          .accessibilityElement(children: .combine)
         }
+
+        MyPendingSeatsSection(set: set, saved: reload)
 
         Section {
           let rows = SetCalendar.roster(set)
@@ -366,6 +452,8 @@ struct SetDetailView: View {
             SectionHeader(title: "Songs", action: canEditSongs ? ("Edit", { editingSetlist = true }) : nil)
           }
         }
+
+        SetTeamSection(set: set, isAdmin: isAdmin)
 
         let practices = (set.practices ?? []).sorted { $0.startsAt < $1.startsAt }
         if !practices.isEmpty || isAdmin {
@@ -401,6 +489,10 @@ struct SetDetailView: View {
         )
 
         if isAdmin {
+          SetOptionsSection(set: set, saved: reload)
+        }
+
+        if isAdmin {
           Section {
             Button("Delete set", role: .destructive) { confirmDelete = true }
               .disabled(working)
@@ -433,9 +525,9 @@ struct SetDetailView: View {
           AddToCalendarButton { CalendarEventDraft(set: set) }
         }
       }
-      .sheet(isPresented: $editingSetlist) { SetlistEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $editingRoster) { RosterEditorSheet(set: set, saved: reload) }
-      .sheet(isPresented: $addingPractice) { AddPracticeSheet(set: set, saved: reload) }
+      .sheet(isPresented: $editingSetlist) { Group { SetlistEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $editingRoster) { Group { RosterEditorSheet(set: set, saved: reload) }.backdropFocus() }
+      .sheet(isPresented: $addingPractice) { Group { AddPracticeSheet(set: set, saved: reload) }.backdropFocus() }
       .confirmationDialog(
         "Cancel this practice?",
         isPresented: Binding(get: { deletingPractice != nil }, set: { if !$0 { deletingPractice = nil } }),

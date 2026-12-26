@@ -256,7 +256,7 @@ export async function requestAvailability(page: Page) {
   expect(adminOrg, "admin has no admin org").toBeTruthy();
   const res = await page.request.post("/api/admin/availability-request", {
     headers: { "x-org-id": adminOrg!.id },
-    data: { startDate: "2026-07-01", endDate: "2026-12-31" },
+    data: { startDate: "2026-07-01", endDate: "2027-12-31" },
   });
   expect(res.ok()).toBeTruthy();
 }

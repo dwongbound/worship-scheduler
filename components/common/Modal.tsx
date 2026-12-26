@@ -5,7 +5,7 @@
 // fixed footer that never scrolls with (or gets overlapped by) the body. This
 // matters for the tall "full" workspace, where a sticky-inside-a-scrollbox
 // footer would leave a gap the body content peeks through.
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 interface ModalProps {
@@ -81,6 +81,8 @@ function lockBodyScroll(): () => void {
   if (lockCount === 0) {
     overflowBeforeLock = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Dims the strip reserved for the scrollbar too (see globals.css).
+    document.documentElement.classList.add("modal-open");
   }
   lockCount++;
   let released = false;
@@ -91,8 +93,57 @@ function lockBodyScroll(): () => void {
     if (lockCount <= 0) {
       lockCount = 0;
       document.body.style.overflow = overflowBeforeLock;
+      document.documentElement.classList.remove("modal-open");
     }
   };
+}
+
+// The dim and blur behind a panel. Shared with the way out below, so what
+// lifts off the page is exactly what was laid over it.
+const BACKDROP_CLASS = "absolute inset-0 bg-black/40 dark:bg-black/60";
+
+// How long the dim takes to lift once a dialog has gone.
+const BACKDROP_OUT_MS = 120;
+
+// Lets the dim lift off the page instead of vanishing. The dialog itself is
+// already gone (its caller may have dropped the data it was drawn from), so
+// this is only a stand-in for the backdrop: it holds no content, takes no
+// clicks, and removes itself. It has no blur: re-blurring the page on every
+// frame of a fade is what makes a slow computer stutter.
+function liftBackdrop() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const dim = document.createElement("div");
+  dim.className = `${BACKDROP_CLASS} pointer-events-none !fixed z-50`;
+  dim.setAttribute("aria-hidden", "true");
+  document.body.appendChild(dim);
+  dim
+    .animate([{ opacity: 1 }, { opacity: 0 }], { duration: BACKDROP_OUT_MS, easing: "ease-out" })
+    .finished.finally(() => dim.remove());
+}
+
+// What Tab can land on inside a dialog.
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Keeps Tab going round inside the panel. Focus that is already outside it (a
+// dropdown's own list, which lives in <body>) is left alone.
+function keepTabInside(e: React.KeyboardEvent, panel: HTMLElement | null) {
+  if (e.key !== "Tab" || !panel?.contains(e.target as Node)) return;
+  const stops = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.offsetParent !== null
+  );
+  if (stops.length === 0) return;
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === panel)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 // Gap between the panel and the viewport edge. "full" wants nearly all of the
@@ -138,6 +189,45 @@ export default function Modal({
   useEffect(() => {
     if (!open) return;
     return lockBodyScroll();
+  }, [open]);
+
+  // The dim lifts when the dialog goes, however it goes: closed by its flag or
+  // unmounted by its caller.
+  useIsoLayoutEffect(() => {
+    if (!open) return;
+    return liftBackdrop;
+  }, [open]);
+
+  // Whatever had the focus just before this dialog opened. Read while
+  // rendering, because an autoFocus field takes it before any effect runs.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open !== wasOpen.current && typeof document !== "undefined") {
+    wasOpen.current = open;
+    if (open) openerRef.current = document.activeElement as HTMLElement | null;
+  }
+
+  // Focus moves into the dialog as it opens and back to whatever opened it on
+  // the way out, so a keyboard or a screen reader is never left behind it. A
+  // field that focused itself (autoFocus) keeps the focus.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const opener = openerRef.current;
+    // The assistant opens dialogs while someone is typing to it: they carry on.
+    const chatting = document.activeElement?.closest("[data-assistant]");
+    if (panel && !chatting && !panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
+    return () => {
+      // Only a control: refocusing a text field would bring a phone's keyboard
+      // back up.
+      if (opener?.isConnected && opener.matches("button, a, [role=button]")) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, [open]);
 
   // Has the body been scrolled to its end? Only tracked for a footer that asked
@@ -186,16 +276,20 @@ export default function Modal({
       {/* backdrop. touch-none: a swipe on the dimmed area would otherwise
           scroll the page underneath on iOS, which ignores the body lock. */}
       <div
-        className="absolute inset-0 touch-none bg-black/50"
+        className={`${BACKDROP_CLASS} touch-none backdrop-blur-[3px] motion-safe:animate-fade-in`}
         onClick={onClose}
         aria-hidden
       />
       {/* panel: fixed header, scrollable body, optional fixed footer */}
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
-        className={`relative flex w-full flex-col overflow-hidden rounded-xl
-          bg-white shadow-xl dark:bg-gray-800 ${SIZE_CLASSES[size]}`}
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={(e) => keepTabInside(e, panelRef.current)}
+        className={`relative flex w-full flex-col overflow-hidden rounded-2xl
+          bg-white shadow-2xl outline-none motion-safe:animate-fade-in dark:bg-gray-800 ${SIZE_CLASSES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
           {/* Title with the optional subtitle inline (wraps under it when the
@@ -205,7 +299,7 @@ export default function Modal({
                 wraps to its own line under the title instead of squeezing it;
                 on ≥sm they share a line. */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
-              <h2 className="text-lg font-semibold">{title}</h2>
+              <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
               {titleAccessory}
             </div>
             {subtitle && (

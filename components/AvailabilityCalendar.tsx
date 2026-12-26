@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toYmd } from "@/components/common/DateSelect";
 import InfoTooltip from "@/components/common/InfoTooltip";
+import StepControls from "@/components/common/StepControls";
 import { allDayBlockedDays, recurringSkips } from "@/lib/availability";
 import type { ApiUnavailability } from "@/lib/types";
 
@@ -87,6 +88,7 @@ export default function AvailabilityCalendar({
   onEditDays,
   initialMonth,
   highlightRange,
+  focusDay,
   compact = false,
   busy = false,
 }: {
@@ -105,6 +107,8 @@ export default function AvailabilityCalendar({
   // outside are dimmed, and the view jumps to the range's first month. This is
   // what makes answering a request the SAME calendar rather than a second one.
   highlightRange?: { start: string; end: string } | null;
+  // A day to turn to, each time a new one is asked for.
+  focusDay?: Date | null;
   // Shorter day cells, for the read-only calendar inside a narrow modal.
   compact?: boolean;
   busy?: boolean;
@@ -122,6 +126,9 @@ export default function AvailabilityCalendar({
     const [y, m] = highlightRange.start.split("-").map(Number);
     if (y && m) setViewMonth(new Date(y, m - 1, 1));
   }, [highlightRange?.start]);
+  useEffect(() => {
+    if (focusDay) setViewMonth(new Date(focusDay.getFullYear(), focusDay.getMonth(), 1));
+  }, [focusDay]);
 
   // Click/drag-to-block is driven entirely by refs + direct DOM styling — never
   // React state — so dragging across days does NOT re-render the calendar. The
@@ -331,28 +338,7 @@ export default function AvailabilityCalendar({
             />
           )}
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={goToday}
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            Today
-          </button>
-          <button
-            onClick={() => goToMonth(-1)}
-            aria-label="Previous month"
-            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            <Chevron dir="left" />
-          </button>
-          <button
-            onClick={() => goToMonth(1)}
-            aria-label="Next month"
-            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            <Chevron dir="right" />
-          </button>
-        </div>
+        <StepControls unit="month" onStep={goToMonth} onToday={goToday} />
       </div>
 
       {/* Weekday labels */}
@@ -605,20 +591,6 @@ function RepeatIcon() {
       <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
       <path d="M7 22l-4-4 4-4" />
       <path d="M21 13v1a4 4 0 0 1-4 4H3" />
-    </svg>
-  );
-}
-
-function Chevron({ dir }: { dir: "left" | "right" }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
-      <path
-        d={dir === "left" ? "M12.5 15l-5-5 5-5" : "M7.5 5l5 5-5 5"}
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }

@@ -43,7 +43,7 @@ export default function SetHistoryEntry({
   return (
     <li className="py-2.5 first:pt-0 last:pb-0">
       {/* Row 1: date/time, then who did it in parentheses. */}
-      <div className="text-xs text-gray-400 dark:text-gray-500">
+      <div className="text-xs text-gray-500 dark:text-gray-400">
         {formatDay(event.createdAt)} · {formatTime(event.createdAt)} ({actor})
       </div>
       {/* Row 2: what changed. String tokens are muted connective text; object

@@ -5,9 +5,8 @@
 //      time windows over the same date (or date range).
 import { NextRequest, NextResponse } from "next/server";
 import { recurringCovers } from "@/lib/availability";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, loadForSessionUser } from "@/lib/auth";
 import { targetsUser } from "@/lib/availabilityTargets";
-import { getMyOrgIds } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import { toYmd } from "@/lib/dates";
 import { isGoogleCalendarAppConfigured } from "@/lib/googleCalendar";
@@ -85,35 +84,36 @@ function toRecurringRow(block: RecurringInput) {
 }
 
 export async function GET() {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   // All my blocks + my orgs' requests (for the TimeRange dropdown, labeled
   // with the org they came from) + which requests I've marked complete.
   // Busy blocks themselves are global to the person — they apply everywhere.
-  const [entries, requests, responses] = await Promise.all([
-    prisma.unavailability.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.availabilityRequest.findMany({
-      where: {
-        orgId: { in: await getMyOrgIds(user.id) },
-        // Only requests aimed at a team I'm on (lib/availabilityTargets).
-        ...targetsUser(user.id),
-      },
-      include: { org: { select: { id: true, name: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.availabilityResponse.findMany({
-      where: { userId: user.id },
-      // `note` rides along so re-opening the submit modal shows what you wrote
-      // last time rather than an empty box.
-      select: { requestId: true, completedAt: true, edited: true, note: true },
-    }),
-  ]);
+  const found = await loadForSessionUser((user) =>
+    Promise.all([
+      prisma.unavailability.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.availabilityRequest.findMany({
+        where: {
+          org: { memberships: { some: { userId: user.id } } },
+          // Only requests aimed at a team I'm on (lib/availabilityTargets).
+          ...targetsUser(user.id),
+        },
+        include: { org: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.availabilityResponse.findMany({
+        where: { userId: user.id },
+        // `note` rides along so re-opening the submit modal shows what you wrote
+        // last time rather than an empty box.
+        select: { requestId: true, completedAt: true, edited: true, note: true },
+      }),
+    ])
+  );
+  if (!found) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const [entries, requests, responses] = found.data;
 
   // `googleImport`: whether this deployment can offer "Import from Google
   // Calendar" (the OAuth client is set) — lib/googleAvailability.ts.

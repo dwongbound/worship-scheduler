@@ -1,7 +1,7 @@
 import SwiftUI
 import TapWorshipKit
 
-/// The sets I'm on, soonest first — the phone's version of the web's My Sets.
+/// The sets I'm on, soonest first — the phone's version of the web's My Schedule.
 /// Sets that still need my answer get their own section on top, which is the
 /// web's "Unconfirmed first" sort made the default: on a phone, that's the
 /// reason to open the app. Above those sit the things other people are
@@ -26,14 +26,23 @@ struct MySetsView: View {
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var needsAnswer: [MySets.SetGroup] { groups.filter(\.needsAttention) }
-  private var upcoming: [MySets.SetGroup] { groups.filter { !$0.needsAttention } }
+  /// Narrowed to the org picked in the chip row (All = every org).
+  private var shown: [MySets.SetGroup] {
+    groups.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var shownCovers: [ApiOpenCover] {
+    covers.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var needsAnswer: [MySets.SetGroup] { shown.filter(\.needsAttention) }
+  private var upcoming: [MySets.SetGroup] { shown.filter { !$0.needsAttention } }
 
   var body: some View {
     NavigationStack {
       content
         .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("My Sets") { EmptyView() }
+        .pageHeader("My Schedule") { EmptyView() }
+        // All / one org (OrgMenu.swift); nothing when I'm in one org.
+        .toolbar { OrgMenuToolbarItem() }
         .navigationDestination(for: MySets.SetGroup.self) { group in
           SetSeatsView(
             groupID: group.id, groups: groups, act: act,
@@ -45,14 +54,14 @@ struct MySetsView: View {
         }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $coverFor) { seat in
+        .sheet(item: $coverFor) { seat in Group {
           RequestCoverSheet(seat: seat) { reason in
             await act(seat, .requestSwap, reason: reason)
           }
-        }
-        .sheet(item: $swapFor) { seat in
+        }.backdropFocus() }
+        .sheet(item: $swapFor) { seat in Group {
           SwapPickerSheet(seat: seat) { await load() }
-        }
+        }.backdropFocus() }
         .confirmationDialog(
           "Take this set?",
           isPresented: Binding(get: { takeCover != nil }, set: { if !$0 { takeCover = nil } }),
@@ -62,7 +71,7 @@ struct MySetsView: View {
           Button("Take it") { Task { await take(cover) } }
           Button("Close", role: .cancel) {}
         } message: { cover in
-          Text("You'll play \(RoleLabels.label(for: cover.role)) for \(cover.user.name) on \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day())). An admin approves it before it's final.")
+          Text("You'll play \(RoleLabels.label(for: cover.role)) for \(cover.user.name) on \(cover.set.startsAt.formatted(.dateTime.weekday(.wide).month().day())). An admin approves it.")
         }
         .alert(
           "Not me",
@@ -73,7 +82,7 @@ struct MySetsView: View {
           Button("Send") { Task { await decline(cover) } }
           Button("Close", role: .cancel) {}
         } message: { cover in
-          Text("\(cover.user.name) is told you can't take it. It stays open for everyone else.")
+          Text("\(cover.user.name) is told. It stays open for others.")
         }
         .sensoryFeedback(.success, trigger: done)
         .alert("Couldn't save that", isPresented: Binding(
@@ -100,7 +109,7 @@ struct MySetsView: View {
     default:
       if groups.isEmpty && covers.isEmpty && proposals.isEmpty {
         BrandedEmpty(title: "No upcoming sets", systemImage: "calendar", message: model.session?.user.hasNoOrg == true
-               ? "You're not in an org yet. Join one with its key on tapworship.com."
+               ? "You're not in an org yet. Join one with its key in Account."
                : "When you're scheduled on a set, it shows up here.")
       } else {
         list.loadedContent()
@@ -121,12 +130,12 @@ struct MySetsView: View {
         } header: {
           Text("Swap requests")
         } footer: {
-          Text("Accepting trades your set for theirs once an admin approves it.")
+          Text("An admin approves after you accept.")
         }
       }
-      if !covers.isEmpty {
+      if !shownCovers.isEmpty {
         Section {
-          ForEach(covers) { cover in
+          ForEach(shownCovers) { cover in
             OpenCoverRow(
               cover: cover,
               busy: busyID == cover.id,
@@ -154,7 +163,7 @@ struct MySetsView: View {
                     .tint(.green)
                 }
               }
-              .ownsSideSwipe(!model.readOnly)
+              .ownsSideSwipe(.leading, enabled: !model.readOnly)
           }
           // The web's "Confirm all": one tap for every pending seat, offered
           // once there's more than one to answer.
@@ -290,8 +299,7 @@ struct SetRow: View {
           .foregroundStyle(.secondary)
         FlowLayout(spacing: 6) {
           ForEach(group.seats) { seat in
-            RoleChip(text: RoleLabels.label(for: seat.role))
-            StatusPill(status: seat.status)
+            SeatChip(role: RoleLabels.label(for: seat.role), status: seat.status)
           }
         }
       }
@@ -306,7 +314,9 @@ struct SetRow: View {
 struct StatusPill: View {
   let status: AssignmentStatus
 
-  private var tint: Color {
+  private var tint: Color { Self.tint(status) }
+
+  static func tint(_ status: AssignmentStatus) -> Color {
     switch status {
     case .pending, .pendingApproval: .orange
     case .confirmed: .green
@@ -315,8 +325,23 @@ struct StatusPill: View {
     }
   }
 
+  /// The pill's word: short, since it sits beside a name. VoiceOver and
+  /// longer copy still use MySets.statusLabel.
+  static func shortLabel(_ status: AssignmentStatus) -> String {
+    status == .pending ? "Pending" : MySets.statusLabel(status)
+  }
+
+  static func icon(_ status: AssignmentStatus) -> String {
+    switch status {
+    case .pending, .pendingApproval: "clock"
+    case .confirmed: "checkmark"
+    case .swapRequested: "person.badge.plus"
+    case .pendingSwap: "arrow.left.arrow.right"
+    }
+  }
+
   var body: some View {
-    Text(MySets.statusLabel(status))
+    Text(Self.shortLabel(status))
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
@@ -325,7 +350,10 @@ struct StatusPill: View {
   }
 }
 
-/// A set's detail: each of my seats on it, with the buttons the web offers.
+/// A set's detail, opened from My Schedule: my seats on it first, with Confirm,
+/// Request cover and Swap as real buttons, then the whole set as the Calendar
+/// shows it (who else is on, the songs, the practices) so nobody has to go
+/// and find it there (Dylan 2026-12-11).
 struct SetSeatsView: View {
   @Environment(AppModel.self) private var model
   let groupID: String
@@ -337,6 +365,9 @@ struct SetSeatsView: View {
 
   @State private var busy: String?
   @State private var confirmCancel: ApiMyAssignment?
+  /// The whole set (roster, songs, practices). My Schedule only carries my own
+  /// seats, so this is fetched when the page opens.
+  @State private var full: ApiSet?
 
   /// Read from the live list, so the page reflects a reload after acting.
   private var group: MySets.SetGroup? { groups.first { $0.id == groupID } }
@@ -345,9 +376,7 @@ struct SetSeatsView: View {
     if let group {
       List { Group {
         Section {
-          LabeledContent("Date", value: group.set.startsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-          LabeledContent("Time", value: "\(group.set.startsAt.formatted(date: .omitted, time: .shortened)) – \(group.set.endsAt.formatted(date: .omitted, time: .shortened))")
-          if let org = group.set.org?.name { LabeledContent("Org", value: org) }
+          SetHeaderRow(start: group.set.startsAt, end: group.set.endsAt, details: [group.set.org?.name])
         }
         ForEach(group.seats) { seat in
           Section {
@@ -356,27 +385,49 @@ struct SetSeatsView: View {
               Spacer()
               StatusPill(status: seat.status)
             }
-            ForEach(model.readOnly ? [] : MySets.actions(for: seat.status), id: \.self) { action in
-              Button(role: action == .cancelSwap ? .destructive : nil) {
-                switch action {
-                case .confirm: run(seat, .confirm)
-                case .requestSwap: requestCover(seat)
-                case .cancelSwap: confirmCancel = seat
+            let actions = model.readOnly ? [] : MySets.actions(for: seat.status)
+            let canSwap = !model.readOnly && MySets.canProposeSwap(seat.status)
+            if actions.contains(.confirm) || actions.contains(.requestSwap) || canSwap {
+              // Real buttons, side by side, so what you can do about this
+              // seat is the first thing you see. Each has its own style, so
+              // a tap lands on one button and not on the whole row.
+              // Confirm is the answer this seat is waiting for, so it gets
+              // the full width; Cover and Swap share the row under it.
+              VStack(spacing: 8) {
+                if actions.contains(.confirm) {
+                  Button { run(seat, .confirm) } label: {
+                    seatButtonLabel("Confirm", systemImage: "checkmark", spinning: busy == seat.id)
+                  }
+                  .buttonStyle(FilledButtonStyle())
                 }
-              } label: {
-                HStack {
-                  Text(action.title)
-                  Spacer()
-                  if busy == seat.id { ProgressView() }
+                HStack(spacing: 8) {
+                if actions.contains(.requestSwap) {
+                  Button { requestCover(seat) } label: {
+                    seatButtonLabel("Cover", systemImage: "person.badge.plus")
+                  }
+                  .buttonStyle(.bordered)
+                  .accessibilityLabel("Request cover")
+                }
+                if canSwap {
+                  Button { proposeSwap(seat) } label: {
+                    seatButtonLabel("Swap", systemImage: "arrow.left.arrow.right")
+                  }
+                  .buttonStyle(.bordered)
+                  .accessibilityLabel("Swap with someone")
+                }
                 }
               }
               .disabled(busy != nil)
             }
-            if !model.readOnly && MySets.canProposeSwap(seat.status) {
-              Button {
-                proposeSwap(seat)
+            if actions.contains(.cancelSwap) {
+              Button(role: .destructive) {
+                confirmCancel = seat
               } label: {
-                Text("Swap with someone")
+                HStack {
+                  Text(AssignmentAction.cancelSwap.title)
+                  Spacer()
+                  if busy == seat.id { ProgressView() }
+                }
               }
               .disabled(busy != nil)
             }
@@ -403,7 +454,35 @@ struct SetSeatsView: View {
             }
           }
         }
-        // Notes after my seats: the worship leader (or an admin) can post here,
+        if let full {
+          Section("Roster") {
+            let rows = SetCalendar.roster(full)
+            if rows.isEmpty {
+              Text("No roles on this set yet").foregroundStyle(.secondary)
+            }
+            ForEach(rows) { row in
+              RosterRowView(row: row, set: full)
+            }
+          }
+          let songs = (full.songs ?? []).sorted { $0.order < $1.order }
+          if !songs.isEmpty {
+            Section("Songs") {
+              ForEach(songs) { song in
+                LabeledContent(song.title, value: song.key ?? "")
+              }
+            }
+          }
+          SetTeamSection(set: full, isAdmin: model.isAdmin(of: full.org?.id))
+          let practices = (full.practices ?? []).sorted { $0.startsAt < $1.startsAt }
+          if !practices.isEmpty {
+            Section("Practices") {
+              ForEach(practices) { practice in
+                PracticeRow(setId: full.id, practice: practice)
+              }
+            }
+          }
+        }
+        // Notes last: the worship leader (or an admin) can post here,
         // everyone else reads the log.
         SetNotesSection(
           setId: group.set.id,
@@ -422,6 +501,10 @@ struct SetSeatsView: View {
           AddToCalendarButton { CalendarEventDraft(group: group) }
         }
       }
+      // Again whenever my seats change (a confirm, a cover), so the roster's
+      // statuses keep up with the buttons above it.
+      .task(id: group.seats.map { "\($0.id) \($0.status)" }) { await loadFull(group) }
+      .animation(.easeInOut(duration: 0.3), value: full?.id)
       .confirmationDialog(
         "Cancel your cover request?",
         isPresented: Binding(
@@ -439,6 +522,28 @@ struct SetSeatsView: View {
     } else {
       BrandedEmpty(title: "This set is no longer on your list", systemImage: "calendar.badge.minus")
     }
+  }
+
+  /// A seat button's face: icon and one word, filling its share of the row.
+  private func seatButtonLabel(_ title: String, systemImage: String, spinning: Bool = false) -> some View {
+    HStack(spacing: 6) {
+      if spinning {
+        ProgressView()
+      } else {
+        Image(systemName: systemImage)
+      }
+      Text(title).lineLimit(1)
+    }
+    .font(TW.subheadline.weight(.semibold))
+    .frame(maxWidth: .infinity, minHeight: 28)
+  }
+
+  /// The whole set, from the same call the Calendar uses, asked for just
+  /// this set's day. If it fails the page still works with my seats alone.
+  private func loadFull(_ group: MySets.SetGroup) async {
+    let day = group.set.startsAt
+    guard let sets = try? await model.api.sets(from: day, to: day, calendar: .current) else { return }
+    if let match = sets.first(where: { $0.id == group.set.id }) { full = match }
   }
 
   private func run(_ seat: ApiMyAssignment, _ action: AssignmentAction) {
@@ -478,23 +583,12 @@ struct RequestCoverSheet: View {
 }.twList()
       .navigationTitle("Request cover")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Send") {
-              sending = true
-              Task {
-                let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                await submit(trimmed.isEmpty ? nil : trimmed)
-                dismiss()
-              }
-            }
-          }
+      .sheetChrome(close: { dismiss() }, action: "Send", busy: sending) {
+        sending = true
+        Task {
+          let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+          await submit(trimmed.isEmpty ? nil : trimmed)
+          dismiss()
         }
       }
       .interactiveDismissDisabled(sending)
@@ -504,29 +598,29 @@ struct RequestCoverSheet: View {
   }
 }
 
-#Preview("My Sets") {
+#Preview("My Schedule") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
 }
 
-#Preview("My Sets · dark, largest text") {
+#Preview("My Schedule · dark, largest text") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility5)
 }
 
-#Preview("My Sets · covers and swaps") {
+#Preview("My Schedule · covers and swaps") {
   MySetsView()
     .environment(AppModel.fullPreview())
 }
 
-#Preview("My Sets · empty") {
+#Preview("My Schedule · empty") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, assignments: []))
 }
 
-#Preview("My Sets · offline") {
+#Preview("My Schedule · offline") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, failWith: URLError(.notConnectedToInternet)))
 }

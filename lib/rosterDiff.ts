@@ -40,7 +40,7 @@
 // for a clash that was never there. The same save is five statements now.
 import type { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
-import { clearStaleMD, promoteMDIfEmpty } from "./setMd";
+import { settleMDAfterSave } from "./setMd";
 import { describeRosterChanges, type RosterChange } from "./rosterChanges";
 import { notifyRosterChanges, notifySetChange, type SeatChange } from "./slack";
 import { syncSetsAfterResponse } from "./googleCalendar";
@@ -299,18 +299,32 @@ export async function prepareRosterDiff(
   // The WHOLE roster, not only the touched seats: the collapse below has to
   // know about seats this diff never mentions, which is exactly where the
   // duplicates came from (a guest seat Preview Mode never showed).
-  const roster = await prisma.assignment.findMany({
-    where: { setId },
-    select: {
-      id: true,
-      role: true,
-      userId: true,
-      // A rebuilt seat is inserted again, so a borrowed one has to come back
-      // borrowed from the same guest team.
-      guestTeamId: true,
-      user: { select: { name: true } },
-    },
-  });
+  const incomingUserIds = [
+    ...new Set([...reassigned.map((r) => r.userId), ...added.map((a) => a.userId)]),
+  ];
+  const [roster, members, guestRows, ownCatalog] = await Promise.all([
+    prisma.assignment.findMany({
+      where: { setId },
+      select: {
+        id: true,
+        role: true,
+        userId: true,
+        // A rebuilt seat is inserted again, so a borrowed one has to come back
+        // borrowed from the same guest team.
+        guestTeamId: true,
+        user: { select: { name: true } },
+      },
+    }),
+    prisma.orgMembership.findMany({
+      where: { orgId: set.orgId, userId: { in: incomingUserIds } },
+      select: { userId: true, user: { select: { name: true } } },
+    }),
+    prisma.setGuestTeam.findMany({
+      where: { setId },
+      select: { id: true, teamId: true },
+    }),
+    getTeamCatalog(set.teamId),
+  ]);
   const rosterById = new Map(roster.map((a) => [a.id, a]));
   const existingById = new Map(
     [...new Set(touchedIds)].flatMap((id) => {
@@ -327,14 +341,7 @@ export async function prepareRosterDiff(
     };
   }
 
-  // Everyone being seated must belong to the set's org. One query for the lot.
-  const incomingUserIds = [
-    ...new Set([...reassigned.map((r) => r.userId), ...added.map((a) => a.userId)]),
-  ];
-  const members = await prisma.orgMembership.findMany({
-    where: { orgId: set.orgId, userId: { in: incomingUserIds } },
-    select: { userId: true, user: { select: { name: true } } },
-  });
+  // Everyone being seated must belong to the set's org.
   const nameByUserId = new Map(members.map((m) => [m.userId, m.user.name]));
   if (nameByUserId.size !== incomingUserIds.length) return INVALID_ROSTER;
 
@@ -342,13 +349,8 @@ export async function prepareRosterDiff(
   // otherwise another set's guest row could smuggle in an unrelated team's
   // roles. Roles are per-team, so each addition is checked against the catalog
   // of whichever team the seat belongs to: the guest's, or the set's own.
-  const guestRows = await prisma.setGuestTeam.findMany({
-    where: { setId },
-    select: { id: true, teamId: true },
-  });
   const guestTeamById = new Map(guestRows.map((g) => [g.id, g.teamId]));
 
-  const ownCatalog = await getTeamCatalog(set.teamId);
   const guestCatalogs = await getTeamCatalogs(
     added
       .map((a) => (a.guestTeamId ? guestTeamById.get(a.guestTeamId) : null))
@@ -602,10 +604,7 @@ export async function rosterAftermath(
   // The MD fixups run ONCE over the finished roster rather than per seat: the
   // old per-request flow re-evaluated them after every single change, which
   // could promote someone only to clear them again on the next call.
-  await clearStaleMD(p.setId);
-  for (const userId of new Set(p.seatedUserIds)) {
-    await promoteMDIfEmpty(p.setId, userId);
-  }
+  await settleMDAfterSave(p.setId, p.seatedUserIds);
 
   // One group-chat notice for the whole save, in place of the message-per-change
   // the old flow produced.

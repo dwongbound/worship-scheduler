@@ -10,7 +10,14 @@ public enum SetCalendar {
   /// spelling ?from= / ?to= take and the key days are grouped under.
   public static func ymd(_ date: Date, calendar: Calendar) -> String {
     let c = calendar.dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    return "\(padded(c.year ?? 0, to: 4))-\(padded(c.month ?? 0))-\(padded(c.day ?? 0))"
+  }
+
+  /// 7 → "07". By hand: `String(format:)` was most of the cost of `ymd`,
+  /// which every day on a grid and every set asks for.
+  static func padded(_ n: Int, to width: Int = 2) -> String {
+    let digits = String(n)
+    return String(repeating: "0", count: max(0, width - digits.count)) + digits
   }
 
   /// The day a "YYYY-MM-DD" names, at its midnight in `calendar`'s zone.

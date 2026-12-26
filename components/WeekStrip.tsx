@@ -145,7 +145,7 @@ export default function WeekStrip({
             <button
               type="button"
               onClick={() => setWeekStart(startOfWeek(today))}
-              className="text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+              className="text-xs text-indigo-700 hover:underline dark:text-indigo-400"
             >
               Back to this week
             </button>

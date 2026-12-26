@@ -82,6 +82,7 @@ import {
 import { eligibleMDIds } from "./md";
 import { APP_TZ } from "./appTz";
 import { zonedParts } from "./dates";
+import type { ApiUnavailability } from "./types";
 import {
   periodKey,
   resolveRoleBehavior,
@@ -174,6 +175,29 @@ export interface UnavailabilityRule {
   exceptDates?: string[] | null;
 }
 
+/**
+ * Everyone's blocks as the API sends them (GET /api/admin/users), as the rules
+ * `isUserAvailable` reads. One spelling for the browser: the schedule review
+ * and the set editor each listed the fields by hand and left out `exceptDates`,
+ * so a day someone had freed still read as blocked there.
+ */
+export function availabilityRules(
+  users: { id: string; unavailability: ApiUnavailability[] }[]
+): UnavailabilityRule[] {
+  return users.flatMap((u) =>
+    u.unavailability.map((r) => ({
+      userId: u.id,
+      type: r.type,
+      dayOfWeek: r.dayOfWeek,
+      startMinute: r.startMinute,
+      endMinute: r.endMinute,
+      startDate: r.startDate ? new Date(r.startDate) : null,
+      endDate: r.endDate ? new Date(r.endDate) : null,
+      exceptDates: r.exceptDates,
+    }))
+  );
+}
+
 export interface ProposedAssignment {
   setId: string;
   userId: string;
@@ -211,6 +235,30 @@ const MIN_GAP_DAYS = 8;
 // nothing scheduled for a year tie on spacing and load decides between them.
 const GAP_CAP = 400 * 24 * 60 * 60 * 1000;
 
+// One rules list split by person, so asking about someone reads their own dozen
+// rules rather than everybody's thousands. Kept per LIST (every caller asks
+// about many people and sets against the same one) and forgotten with it; a
+// list that has grown or shrunk since is split again.
+const RULES_BY_USER = new WeakMap<
+  UnavailabilityRule[],
+  { size: number; byUser: Map<string, UnavailabilityRule[]> }
+>();
+
+/** The rules in this list that are about this person. */
+function rulesOf(userId: string, rules: UnavailabilityRule[]): UnavailabilityRule[] {
+  let split = RULES_BY_USER.get(rules);
+  if (!split || split.size !== rules.length) {
+    split = { size: rules.length, byUser: new Map() };
+    for (const rule of rules) {
+      const theirs = split.byUser.get(rule.userId);
+      if (theirs) theirs.push(rule);
+      else split.byUser.set(rule.userId, [rule]);
+    }
+    RULES_BY_USER.set(rules, split);
+  }
+  return split.byUser.get(userId) ?? [];
+}
+
 /**
  * True if no unavailability rule blocks this user from this set.
  * Recurring rules block when the day matches and the time windows overlap;
@@ -239,9 +287,7 @@ export function isUserAvailable(
   const pad2 = (n: number) => String(n).padStart(2, "0");
   const setYmd = `${when.year}-${pad2(when.month)}-${pad2(when.day)}`;
 
-  for (const rule of rules) {
-    if (rule.userId !== userId) continue;
-
+  for (const rule of rulesOf(userId, rules)) {
     if (rule.type === "RECURRING" || rule.type === "SPECIFIC") {
       // RECURRING applies on every matching weekday, inside its optional
       // [startDate, endDate] span. SPECIFIC applies on its startDate, or across
@@ -440,18 +486,19 @@ export function buildSchedule(
   // caller fed in purely for the limits.
   const extraTimes = new Map<string, { time: number; teamId: string | null }[]>();
   for (const a of options.periodBookings ?? []) {
-    extraTimes.set(a.userId, [
-      ...(extraTimes.get(a.userId) ?? []),
-      { time: a.startsAt.getTime(), teamId: a.teamId ?? null },
-    ]);
+    const times = extraTimes.get(a.userId) ?? [];
+    times.push({ time: a.startsAt.getTime(), teamId: a.teamId ?? null });
+    extraTimes.set(a.userId, times);
   }
-  const periodCache = new Map<string, number>();
+  const periodCache: Record<RulePeriod, Map<number, number>> = {
+    WEEK: new Map(),
+    MONTH: new Map(),
+  };
   const pkey = (t: number, period: RulePeriod) => {
-    const k = `${period}|${t}`;
-    let v = periodCache.get(k);
+    let v = periodCache[period].get(t);
     if (v === undefined) {
       v = periodKey(t, period, tz);
-      periodCache.set(k, v);
+      periodCache[period].set(t, v);
     }
     return v;
   };
@@ -791,6 +838,8 @@ export function buildSchedule(
           case "LEADS_FROM":
           case "ROLE_HOST":
           case "MAY_DOUBLE":
+          // Plain words: only the AI pass reads those (lib/aiSchedule.ts).
+          case "AI":
             return 0;
         }
       });

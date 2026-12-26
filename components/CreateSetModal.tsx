@@ -24,7 +24,7 @@ export default function CreateSetModal({
   onClose: () => void;
   onCreated: () => void | Promise<void>;
 }) {
-  const { orgs, isAdminOf } = useOrgs();
+  const { orgs, isAdminOf, viewOrgId } = useOrgs();
   const [form, setForm] = useState<SetFormState>(emptySetForm);
   // The footer's submit button sits outside the <form>, so the two need a
   // shared id to find each other.
@@ -40,7 +40,10 @@ export default function CreateSetModal({
   // fetch lands and wipe whatever the admin already typed.
   useEffect(() => {
     if (!date) return;
-    setForm({ ...emptySetForm(), teamId: teams[0]?.id ?? "" });
+    // The first team of the org on screen (see shownTeams below).
+    const first = (ts: ApiTeam[]) =>
+      (viewOrgId !== "all" && isAdminOf(viewOrgId) ? ts.find((t) => t.orgId === viewOrgId) : ts[0])?.id ?? "";
+    setForm({ ...emptySetForm(), teamId: first(teams) });
     if (teams.length === 0) {
       fetchJsonArray<ApiTeam>("/api/teams").then((all) => {
         const mine = all.filter((t) => isAdminOf(t.orgId));
@@ -52,13 +55,20 @@ export default function CreateSetModal({
             }))
           : mine;
         setTeams(ts);
-        setForm((f) => (f.teamId ? f : { ...f, teamId: ts[0]?.id ?? "" }));
+        setForm((f) => (f.teamId ? f : { ...f, teamId: first(ts) }));
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 
   if (!date) return null;
+
+  // With one org picked in the chip row (and mine to admin), only its teams:
+  // the set lands in the org on screen. Under "All" every org I admin is
+  // offered, each team named with its org, so picking the team picks the org.
+  const shownTeams = viewOrgId !== "all" && isAdminOf(viewOrgId)
+    ? teams.filter((t) => t.orgId === viewOrgId)
+    : teams;
 
   // Combine the clicked day with the chosen time into a local Date, then
   // return it as the ISO instant the server stores directly.
@@ -158,7 +168,7 @@ export default function CreateSetModal({
         <SetFormFields
           state={form}
           onChange={setForm}
-          teams={teams}
+          teams={shownTeams}
           disabled={busy}
           allowPrivate
           showLabel={false}

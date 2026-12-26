@@ -1,12 +1,13 @@
 import SwiftUI
 import TapWorshipKit
 
-/// Who's signed in, and the way out. Everything else about an account still
-/// lives on the web's /profile for now — linked rather than half-copied.
+/// Who's signed in (opening Profile), joining another org, the app's look,
+/// and the way out.
 struct AccountView: View {
   @Environment(AppModel.self) private var model
   @State private var confirmSignOut = false
   @State private var deleting = false
+  @State private var touring = false
   @State private var joining = false
   @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
   @State private var joinedName: String?
@@ -14,27 +15,36 @@ struct AccountView: View {
   var body: some View {
     NavigationStack {
       List { Group {
-        if let user = model.session?.user {
-          Section {
-            LabeledContent("Name", value: user.name ?? "—")
-            if let email = user.email { LabeledContent("Email", value: email) }
-          }
-        }
+        // Who I am, as one row that opens my profile: the name and email
+        // used to sit in a card of their own above a separate Profile row.
         Section {
           NavigationLink {
             ProfileView()
               .pausesTabSwipe()
           } label: {
-            Label("Profile", systemImage: "person.text.rectangle")
+            HStack(spacing: 12) {
+              let name = model.session?.user.name ?? "Profile"
+              Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
+                .font(TW.headline)
+                .foregroundStyle(Color.twAccent)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.twAccentSoft))
+                .accessibilityHidden(true)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(TW.headline)
+                if let email = model.session?.user.email {
+                  Text(email).font(TW.subheadline).foregroundStyle(.secondary)
+                }
+              }
+            }
+            .padding(.vertical, 4)
           }
-        } footer: {
-          EmptyView()
         }
         if model.readOnly {
           Section {
             LabeledContent("Mode", value: "Read-only preview")
           } footer: {
-            Text("This build can look at everything on tapworship.com but can't change anything. Make changes on the website for now.")
+            Text("Make changes on tapworship.com for now.")
           }
         }
         if !model.readOnly {
@@ -60,16 +70,23 @@ struct AccountView: View {
           }
         }
         Section {
-          Picker("Appearance", selection: $theme) {
-            ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+          NavigationLink {
+            PushSettingsView().pausesTabSwipe()
+          } label: {
+            Label("Notifications", systemImage: "bell")
           }
-          .pickerStyle(.segmented)
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets())
-        } header: {
-          Text("Appearance")
-        } footer: {
-          EmptyView()
+          NavigationLink {
+            ProfileView(preferences: true).pausesTabSwipe()
+          } label: {
+            Label("Preferences", systemImage: "slider.horizontal.3")
+          }
+          // The optional tour (GuidedTourView): only ever opened from here.
+          Button {
+            withoutSystemSlide { touring = true }
+          } label: {
+            Label("Take a tour", systemImage: "sparkles")
+              .foregroundStyle(Color.primary)
+          }
         }
 
         // Plain List rows: a List row is already at least 44pt, so an extra
@@ -77,7 +94,7 @@ struct AccountView: View {
         Section {
           Button("Sign out", role: .destructive) { confirmSignOut = true }
             // On the button, so the dialog points at it rather than the list.
-            .confirmationDialog("Sign out of TapWorship?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            .confirmationDialog("Sign out of \(model.appName)?", isPresented: $confirmSignOut, titleVisibility: .visible) {
               Button("Sign out", role: .destructive) { model.signOut() }
             }
         }
@@ -93,13 +110,14 @@ struct AccountView: View {
 }
       .listStyle(.insetGrouped)
       .twList()
-      .pageHeader("Account") { EmptyView() }
-      .sheet(isPresented: $deleting) {
+      .pageHeader("Settings") { EmptyView() }
+      .guidedTour(isPresented: $touring, isAdmin: model.isAdminAnywhere)
+      .sheet(isPresented: $deleting) { Group {
         DeleteAccountView()
-      }
-      .sheet(isPresented: $joining) {
+      }.backdropFocus() }
+      .sheet(isPresented: $joining) { Group {
         JoinAnotherOrgSheet { joinedName = $0 }
-      }
+      }.backdropFocus() }
     }
   }
 }
@@ -115,6 +133,8 @@ struct JoinAnotherOrgSheet: View {
   @State private var working = false
   @State private var errorMessage: String?
   @State private var errorTick = 0
+  @State private var mode = JoinMode.enter
+  @State private var scanned = 0
   @FocusState private var focused: Bool
 
   private var trimmed: String { key.trimmingCharacters(in: .whitespaces) }
@@ -122,6 +142,22 @@ struct JoinAnotherOrgSheet: View {
   var body: some View {
     NavigationStack {
       Form { Group {
+        Section {
+          PillSegments(JoinMode.allCases, selection: $mode) { $0.rawValue }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+        }
+        if mode == .scan {
+          Section {
+            JoinKeyScanner { found in
+              key = found
+              scanned += 1
+              mode = .enter
+              Task { await join() }
+            }
+            .listRowInsets(EdgeInsets())
+          }
+        } else {
         Section {
           TextField("Organization key", text: $key)
             .textInputAutocapitalization(.never)
@@ -137,27 +173,18 @@ struct JoinAnotherOrgSheet: View {
             Text("Ask that team's admin for their organization's key.")
           }
         }
+        }
       }
 .listRowBackground(Color.twCard)
 }.twList()
       .navigationTitle("Join another org")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(working)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if working {
-            ProgressView()
-          } else {
-            Button("Join") { Task { await join() } }.disabled(trimmed.isEmpty)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() }, action: "Join", busy: working, actionDisabled: trimmed.isEmpty) { Task { await join() } }
       .sensoryFeedback(.error, trigger: errorTick)
+      .sensoryFeedback(.success, trigger: scanned)
       .onAppear { focused = true }
     }
-    .presentationDetents([.medium])
+    .presentationDetents(mode == .scan ? [.large] : [.medium, .large])
   }
 
   private func join() async {
@@ -211,7 +238,7 @@ struct DeleteAccountView: View {
               Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
             }
-            Text("There's no way to get your account back, and no one, admins included, can restore it.")
+            Text("No one can restore it, admins included.")
               .font(TW.subheadline)
           }
           .padding(.vertical, 4)
@@ -258,12 +285,7 @@ struct DeleteAccountView: View {
 }.twList()
       .navigationTitle("Delete account")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(working)
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() })
       .animation(.default, value: errorMessage)
       .sensoryFeedback(.error, trigger: errorTick)
       .interactiveDismissDisabled(working)

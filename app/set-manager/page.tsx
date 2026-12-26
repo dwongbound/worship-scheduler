@@ -1,5 +1,5 @@
 "use client";
-// "My Sets" tab — everything I'm on, split by what each set is waiting on:
+// "My Schedule" tab — everything I'm on, split by what each set is waiting on:
 //   1. Covers / Swaps — cover requests I could take, targeted swaps proposed
 //      to me, and my own slots mid-handoff (cover offered, swap in progress,
 //      or taken and awaiting an admin's approval). Everything in flight.
@@ -25,6 +25,8 @@ import Badge from "@/components/common/Badge";
 import Banner from "@/components/common/Banner";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
+import CardActions from "@/components/common/CardActions";
+import LoadFailed from "@/components/common/LoadFailed";
 import LoadingDots from "@/components/common/LoadingDots";
 import ExportIcsButton from "@/components/ExportIcsButton";
 import DeclineSwapModal, {
@@ -36,9 +38,11 @@ import SwapModal from "@/components/SwapModal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import StatusBadge from "@/components/StatusBadge";
+import { useMyScheduleScreen } from "@/components/assistant/screens/mySchedule";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import Select from "@/components/common/Select";
 import { SET_MANAGER_HORIZONS } from "@/lib/constants";
 import { formatDay, formatTime, toYmd } from "@/lib/dates";
@@ -74,11 +78,36 @@ export default function SetManagerPage() {
   );
 }
 
+/** Everything the page draws, as the server last answered it. */
+interface MySchedule {
+  mine: ApiMyAssignment[];
+  openSwaps: ApiSwapRequest[];
+  allSets: ApiSet[];
+  incoming: ApiIncomingSwap[];
+}
+
 function SetManagerView() {
-  const [mine, setMine] = useState<ApiMyAssignment[] | null>(null);
-  const [openSwaps, setOpenSwaps] = useState<ApiSwapRequest[] | null>(null);
+  const { data: session } = useSession();
+  // Navbar org switcher: "all" or one org — filters both sections.
+  const { orgs, viewOrgId, isAdminOf } = useOrgs();
+  const searchParams = useSearchParams();
+  // Coming back to this tab starts from what it last showed, while the lists
+  // are asked for again. Not when a link names a set: whether it's on the page
+  // has to be judged on the real answer.
+  const cacheKey = pageKey("/set-manager", session?.user?.id, viewOrgId);
+  const [lastShown] = useState(() =>
+    searchParams.has(SET_PARAM) ? undefined : keptPage<MySchedule>(cacheKey)
+  );
+  const [mine, setMine] = useState<ApiMyAssignment[] | null>(
+    lastShown?.mine ?? null
+  );
+  const [openSwaps, setOpenSwaps] = useState<ApiSwapRequest[] | null>(
+    lastShown?.openSwaps ?? null
+  );
   // Targeted trades awaiting MY accept/reject (shown under Covers / Swaps).
-  const [incoming, setIncoming] = useState<ApiIncomingSwap[] | null>(null);
+  const [incoming, setIncoming] = useState<ApiIncomingSwap[] | null>(
+    lastShown?.incoming ?? null
+  );
   // The assignment I'm offering in the swap picker (null = picker closed).
   // The assignment whose "Request cover" reason modal is open, or null.
   const [coverForId, setCoverForId] = useState<string | null>(null);
@@ -88,7 +117,9 @@ function SetManagerView() {
   // Full sets (with rosters) for the "Details" modal — the /api/assignments and
   // /api/swaps payloads omit assignments, so we fetch the sets alongside them
   // and look one up by id when a Details button is clicked.
-  const [allSets, setAllSets] = useState<ApiSet[] | null>(null);
+  const [allSets, setAllSets] = useState<ApiSet[] | null>(
+    lastShown?.allSets ?? null
+  );
   // The set whose roster modal is open (its id), or null. Opened by a row's
   // "Details" button and nothing else — unlike the calendar, a link into THIS
   // tab points at a row, not at a modal (see below). adminUsersByOrg feeds the
@@ -99,7 +130,6 @@ function SetManagerView() {
   // on the calendar is the button ON that row (take a cover, accept a swap,
   // confirm a spot). `linkError` explains a link we can't honour; the refs
   // below keep the lookup and the scroll to once each.
-  const searchParams = useSearchParams();
   const linkedSetId = searchParams.get(SET_PARAM);
   const [linkError, setLinkError] = useState("");
   const [highlightSetId, setHighlightSetId] = useState<string | null>(null);
@@ -142,11 +172,10 @@ function SetManagerView() {
     kind: DeclineKind;
     proposer: string;
   } | null>(null);
-  // Navbar org switcher: "all" or one org — filters both sections. Rows show
-  // an org chip while several orgs are mixed together.
-  const { orgs, viewOrgId, isAdminOf } = useOrgs();
-  const { data: session } = useSession();
+  // The last load didn't arrive, so an empty section can't be trusted.
+  const [loadFailed, setLoadFailed] = useState(false);
   const myId = session?.user?.id;
+  // Rows show an org chip while several orgs are mixed together.
   const showOrgChips = viewOrgId === "all" && (orgs?.length ?? 0) > 1;
 
   const reload = useCallback(async () => {
@@ -155,31 +184,53 @@ function SetManagerView() {
     // resolves; fetching before then would fire once unscoped and again after
     // it settles. `orgs` in the deps re-runs this the moment it does.
     if (!orgs) return;
-    // Both endpoints return arrays; fall back to [] on any error so a hiccup
-    // shows an empty list instead of crashing on `.map`.
+    // Every endpoint returns an array, or [] when it fails. A failure keeps
+    // whatever is already on screen and says so, rather than showing "None."
+    let failed = false;
+    const onFail = () => {
+      failed = true;
+    };
     const orgParam = viewOrgId === "all" ? "" : `?orgId=${viewOrgId}`;
     const [mineData, swapsData, setsData, incomingData] = await Promise.all([
-      fetchJsonArray<ApiMyAssignment>(`/api/assignments${orgParam}`),
-      fetchJsonArray<ApiSwapRequest>(`/api/swaps${orgParam}`),
+      fetchJsonArray<ApiMyAssignment>(`/api/assignments${orgParam}`, undefined, onFail),
+      fetchJsonArray<ApiSwapRequest>(`/api/swaps${orgParam}`, undefined, onFail),
       // Only /api/sets takes a window; the other three are already scoped to
       // upcoming rows and are small, so they're fetched whole and trimmed to
       // the horizon client-side below.
       fetchJsonArray<ApiSet>(
         `/api/sets${orgParam ? `${orgParam}&` : "?"}from=${toYmd(
           new Date()
-        )}&to=${toYmd(horizonEnd)}`
+        )}&to=${toYmd(horizonEnd)}`,
+        undefined,
+        onFail
       ),
       fetchJsonArray<ApiIncomingSwap>(
-        `/api/swaps/proposals/incoming${orgParam}`
+        `/api/swaps/proposals/incoming${orgParam}`,
+        undefined,
+        onFail
       ),
     ]);
-    setMine(mineData);
-    setOpenSwaps(swapsData);
-    setAllSets(setsData);
-    setIncoming(incomingData);
+    setLoadFailed(failed);
+    if (failed) {
+      setMine((shown) => shown ?? []);
+      setOpenSwaps((shown) => shown ?? []);
+      setAllSets((shown) => shown ?? []);
+      setIncoming((shown) => shown ?? []);
+      return;
+    }
+    keepPage<MySchedule>(cacheKey, {
+      mine: mineData,
+      openSwaps: swapsData,
+      allSets: setsData,
+      incoming: incomingData,
+    });
+    setMine((shown) => unlessSame(shown, mineData));
+    setOpenSwaps((shown) => unlessSame(shown, swapsData));
+    setAllSets((shown) => unlessSame(shown, setsData));
+    setIncoming((shown) => unlessSame(shown, incomingData));
     // Nudge the navbar to refresh its red dot.
     window.dispatchEvent(new Event(SWAPS_CHANGED_EVENT));
-  }, [orgs, viewOrgId, horizonEnd]);
+  }, [orgs, viewOrgId, horizonEnd, cacheKey]);
 
   // Accept or reject a targeted swap proposed to me. `note` is the optional
   // reason typed into the decline modal; it only ever rides along with a
@@ -282,6 +333,16 @@ function SetManagerView() {
   // so this is also what tells the deep-link effect below that an absent row is
   // genuinely absent rather than merely not painted yet.
   const listsReady = Boolean(mine && openSwaps && allSets && incoming);
+  // What the assistant may see and do here.
+  useMyScheduleScreen({
+    ready: listsReady,
+    sets: allSets,
+    mineCount: mine?.length ?? 0,
+    months: horizonMonths,
+    setMonths: setHorizonMonths,
+    openSet: setDetailSetId,
+    refresh: reload,
+  });
 
   // Is this set on the page right now? Asked of the DOM rather than of the
   // three lists separately, because "is there a row for it" is exactly what the
@@ -470,6 +531,12 @@ function SetManagerView() {
     };
   };
 
+  // Nothing arrived and nothing was here before: just say so, without three
+  // sections each claiming to be empty.
+  if (loadFailed && mine.length + openSwaps.length + incoming.length === 0) {
+    return <LoadFailed onRetry={reload} />;
+  }
+
   return (
     <div className="space-y-8">
       {/* A ?set= link that couldn't be opened says so — otherwise following a
@@ -479,6 +546,7 @@ function SetManagerView() {
           {linkError}
         </Banner>
       )}
+      {loadFailed && <LoadFailed onRetry={reload} />}
 
       {/* How far ahead the whole page looks. It sits above the sections rather
           than inside one because it governs all three — and it sizes the
@@ -548,9 +616,9 @@ function SetManagerView() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <CardActions>
                     {busyId === s.id ? (
-                      <LoadingDots className="text-indigo-600 dark:text-indigo-400" />
+                      <LoadingDots className="text-indigo-700 dark:text-indigo-400" />
                     ) : (
                       <>
                         <Button
@@ -574,7 +642,7 @@ function SetManagerView() {
                         </Button>
                       </>
                     )}
-                  </div>
+                  </CardActions>
                 </Card>
               </li>
             ))}
@@ -607,7 +675,7 @@ function SetManagerView() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <CardActions>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -616,7 +684,7 @@ function SetManagerView() {
                       Details
                     </Button>
                     {busyId === swap.id ? (
-                      <LoadingDots className="text-indigo-600 dark:text-indigo-400" />
+                      <LoadingDots className="text-indigo-700 dark:text-indigo-400" />
                     ) : (
                       <>
                         {/* "Not me" — the request stays open to everyone
@@ -641,7 +709,7 @@ function SetManagerView() {
                         </Button>
                       </>
                     )}
-                  </div>
+                  </CardActions>
                 </Card>
               </li>
             ))}
@@ -801,7 +869,7 @@ function SetManagerView() {
 // already carries a 0 — a sentence explaining what isn't there was three lines
 // of reassurance the count had already given.
 function EmptySection() {
-  return <p className="text-sm text-gray-500">None.</p>;
+  return <p className="text-sm text-gray-500 dark:text-gray-400">None.</p>;
 }
 
 // A section label plus whatever controls belong to that section. Deliberately
@@ -910,13 +978,8 @@ function AssignmentRow({
         </p>
       </div>
       {/* The actions keep their own jobs: a click here must not also open the
-          details modal behind them. On a phone they span the card in equal
-          widths at a 44px touch height, so none is a small target tucked in
-          a corner; from `sm` up they sit at their own size. Stretched, not
-          centred, on phones: when "Request cover" wraps to two lines its
-          neighbours grow to the same height instead of floating mid-row. */}
-      <div
-        className="flex w-full items-stretch gap-2 sm:w-auto sm:items-center [&>button]:min-h-11 [&>button]:flex-1 [&>button]:text-sm sm:[&>button]:min-h-0 sm:[&>button]:flex-none sm:[&>button]:text-xs"
+          details modal behind them. */}
+      <CardActions
         onClick={(e) => e.stopPropagation()}
       >
         {a.status === "PENDING_APPROVAL" ? (
@@ -998,7 +1061,7 @@ function AssignmentRow({
             size="sm"
           />
         )}
-      </div>
+      </CardActions>
     </Card>
   );
 }

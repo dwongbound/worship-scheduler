@@ -23,6 +23,22 @@ function zonedFormatter(timeZone: string): Intl.DateTimeFormat {
   return fmt;
 }
 
+export interface ZonedParts {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly ymd: number;
+  readonly weekday: number; // 0 = Sunday, matching Date#getDay
+  readonly minuteOfDay: number;
+}
+
+// Answers already worked out, per timezone, by instant. Formatting a date is
+// the slowest thing the scheduler does, and it asks about the same few hundred
+// days over and over. The answer for an instant never changes, so the only
+// limit needed is on memory: past ZONED_CACHE_MAX the zone starts afresh.
+const ZONED_CACHE_MAX = 20_000;
+const ZONED_CACHE = new Map<string, Map<number, ZonedParts>>();
+
 /**
  * What an instant reads as ON THE WALL CLOCK of a given timezone — the app's
  * by default.
@@ -38,21 +54,20 @@ function zonedFormatter(timeZone: string): Intl.DateTimeFormat {
 export function zonedParts(
   value: Date,
   timeZone: string = APP_TZ
-): {
-  year: number;
-  month: number;
-  day: number;
-  ymd: number;
-  weekday: number; // 0 = Sunday, matching Date#getDay
-  minuteOfDay: number;
-} {
+): ZonedParts {
+  let cache = ZONED_CACHE.get(timeZone);
+  if (!cache) ZONED_CACHE.set(timeZone, (cache = new Map()));
+  const at = value.getTime();
+  const known = cache.get(at);
+  if (known) return known;
+
   const parts = zonedFormatter(timeZone).formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((p) => p.type === type)?.value ?? 0);
   const year = part("year");
   const month = part("month");
   const day = part("day");
-  return {
+  const zoned: ZonedParts = {
     year,
     month,
     day,
@@ -62,6 +77,9 @@ export function zonedParts(
     weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(),
     minuteOfDay: part("hour") * 60 + part("minute"),
   };
+  if (cache.size >= ZONED_CACHE_MAX) cache.clear();
+  cache.set(at, zoned);
+  return zoned;
 }
 
 /**
@@ -147,13 +165,59 @@ export function parseLocalDate(value: unknown): Date | null {
   return isNaN(date.getTime()) ? null : date;
 }
 
+// How the labels below spell a date or a time.
+const SHORT_DATE: Intl.DateTimeFormatOptions = {
+  month: "numeric",
+  day: "numeric",
+  year: "2-digit",
+};
+const PADDED_DATE: Intl.DateTimeFormatOptions = {
+  month: "2-digit",
+  day: "2-digit",
+  year: "numeric",
+};
+const LONG_DAY: Intl.DateTimeFormatOptions = {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+};
+const TIME: Intl.DateTimeFormatOptions = {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true, // always AM/PM, never 24-hour, regardless of locale
+};
+
+const LABEL_FORMATTERS = new Map<
+  Intl.DateTimeFormatOptions,
+  Intl.DateTimeFormat
+>();
+
+/**
+ * A date in one of the styles above. The formatter is kept: a page writes these
+ * by the hundred, and `toLocaleDateString` builds a new one every call, which is
+ * nearly all of its cost. It's made on first use rather than up here because
+ * the server only settles its timezone at startup (instrumentation.ts).
+ */
+function label(
+  value: Date | string,
+  style: Intl.DateTimeFormatOptions,
+  locale?: string
+): string {
+  const date = new Date(value);
+  // A formatter throws on a date that isn't one; a label shouldn't.
+  if (isNaN(date.getTime())) return "Invalid Date";
+  let formatter = LABEL_FORMATTERS.get(style);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, style);
+    LABEL_FORMATTERS.set(style, formatter);
+  }
+  return formatter.format(date);
+}
+
 /** A short "7/8/26" style label for a date (or ISO string). */
 export function shortDateLabel(value: Date | string): string {
-  return new Date(value).toLocaleDateString("en-US", {
-    month: "numeric",
-    day: "numeric",
-    year: "2-digit",
-  });
+  return label(value, SHORT_DATE, "en-US");
 }
 
 /** True when two dates fall on the same calendar day (local, time ignored). */
@@ -183,12 +247,7 @@ export function shortRangeLabel(
 // ── Display formatting (client-safe) ────────────────────────────────────
 
 export function formatDay(value: Date | string): string {
-  return new Date(value).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return label(value, LONG_DAY);
 }
 
 /**
@@ -205,21 +264,12 @@ export function dateRangeLabel(
 }
 
 export function formatTime(value: Date | string): string {
-  return new Date(value).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true, // always AM/PM, never 24-hour, regardless of locale
-  });
+  return label(value, TIME);
 }
 
 /** 1140 → "7:00 PM". Always AM/PM (12-hour), regardless of the viewer locale. */
 export function minutesToTimeLabel(minutes: number): string {
-  const d = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
-  return d.toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  return formatTime(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
 }
 
 /**
@@ -227,13 +277,7 @@ export function minutesToTimeLabel(minutes: number): string {
  * "Saturday, September 5, 2026" spelling crowds out the message next to it.
  */
 export function shortDateTimeLabel(value: Date | string): string {
-  const d = new Date(value);
-  const date = d.toLocaleDateString("en-US", {
-    month: "2-digit",
-    day: "2-digit",
-    year: "numeric",
-  });
-  return `${date} ${formatTime(d)}`;
+  return `${label(value, PADDED_DATE, "en-US")} ${formatTime(value)}`;
 }
 
 /**

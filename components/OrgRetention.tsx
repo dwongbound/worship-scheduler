@@ -8,6 +8,7 @@
 // and counted what would go — "142 sets, 1,204 roster entries" rather than
 // "some older data may be removed", which is the kind of warning people click
 // through. Nothing is written until that dialog is confirmed.
+import { WarnIcon } from "@/components/common/Glyphs";
 import { useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import InfoTooltip from "@/components/common/InfoTooltip";
@@ -121,9 +122,12 @@ export default function OrgRetention({ orgId }: { orgId: string }) {
     <div>
       <div className="mb-1 flex items-center gap-2">
         {/* Same weight as the Notifications heading above it — these are peer
-            sections. The ⚠️ is the one thing setting it apart: it's the only
-            setting on this page that deletes anything. */}
-        <p className="text-sm font-medium">Data retention ⚠️</p>
+            sections. The amber triangle is the one thing setting it apart: it's
+            the only setting on this page that deletes anything. */}
+        <p className="flex items-center gap-1.5 text-sm font-medium">
+          Data retention
+          <WarnIcon className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+        </p>
         <InfoTooltip
           side="bottom"
           text="How far back this workspace keeps its own history. Past sets (with their rosters, songs and activity log) and finished availability requests are deleted once they're older than this — permanently, on a weekly sweep. Serve counts are worked out from rosters, so a shorter window also shortens the history the stats can see. People, teams, roles and recurring set types are never deleted."
@@ -131,7 +135,7 @@ export default function OrgRetention({ orgId }: { orgId: string }) {
       </div>
 
       {months === null ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
       ) : (
         <>
           {/* The width goes on a WRAPPER, not through className: that prop

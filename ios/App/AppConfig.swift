@@ -65,11 +65,11 @@ enum AppConfig {
   /// says so, so a dev build is never mistaken for the real thing.
   static var isDevServer: Bool { baseURL != productionURL }
 
-  /// Flip to true when the app is ready to change things on tapworship.com.
-  /// Until then a build pointed at production is a read-only preview: the
-  /// API client refuses every write (TapWorshipKit `ReadOnly`) and the
-  /// screens hide the buttons that would make one. Dev servers are unaffected.
-  static let allowProductionWrites = false
+  /// On (Dylan 2026-12-16: "i want it to not just be read only"): the app
+  /// changes real data on tapworship.com. Off, a build pointed at production
+  /// is a read-only preview: the API client refuses every write (TapWorshipKit
+  /// `ReadOnly`) and the screens hide the buttons that would make one.
+  static let allowProductionWrites = true
 
   static var readOnly: Bool {
     #if DEBUG

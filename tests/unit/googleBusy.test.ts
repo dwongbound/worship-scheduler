@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   busyWindowEntries,
+  clipToHours,
+  parseImportHours,
   busyWindows,
   eventBlocks,
   eventWindows,
@@ -155,5 +157,44 @@ describe("importNotice", () => {
   it("ignores no param or junk", () => {
     expect(importNotice(null)).toBeNull();
     expect(importNotice("lol")).toBeNull();
+  });
+});
+
+describe("import hours (the app's 'select hours')", () => {
+  it("parses a sensible window from strings or numbers", () => {
+    expect(parseImportHours("1020", "1320")).toEqual({ fromMinute: 1020, toMinute: 1320 });
+    expect(parseImportHours(360, 600)).toEqual({ fromMinute: 360, toMinute: 600 });
+  });
+
+  it("anything else is all day (null)", () => {
+    expect(parseImportHours(null, null)).toBeNull();
+    expect(parseImportHours("600", "600")).toBeNull();
+    expect(parseImportHours("700", "600")).toBeNull();
+    expect(parseImportHours("-1", "600")).toBeNull();
+    expect(parseImportHours("0", "1441")).toBeNull();
+    expect(parseImportHours("9.5", "600")).toBeNull();
+    expect(parseImportHours("0", "1440")).toBeNull();
+  });
+
+  it("cuts windows to the hours: partial kept, outside dropped, all day becomes the hours", () => {
+    const hours = { fromMinute: 1020, toMinute: 1320 }; // 5 PM – 10 PM
+    expect(
+      clipToHours(
+        [
+          { ymd: "2027-01-04", startMinute: 540, endMinute: 1080 }, // 9 AM – 6 PM
+          { ymd: "2027-01-05", startMinute: 480, endMinute: 720 }, // morning only
+          { ymd: "2027-01-06", startMinute: 0, endMinute: 1440 }, // all day
+        ],
+        hours
+      )
+    ).toEqual([
+      { ymd: "2027-01-04", startMinute: 1020, endMinute: 1080 },
+      { ymd: "2027-01-06", startMinute: 1020, endMinute: 1320 },
+    ]);
+  });
+
+  it("no hours leaves windows as they are", () => {
+    const w = [{ ymd: "2027-01-04", startMinute: 540, endMinute: 1080 }];
+    expect(clipToHours(w, null)).toBe(w);
   });
 });

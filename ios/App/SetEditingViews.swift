@@ -57,17 +57,7 @@ struct SetlistEditorSheet: View {
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Setlist")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { changed ? (confirmDiscard = true) : dismiss() }
-            .disabled(saving)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if saving { ProgressView() } else {
-            Button("Save") { Task { await save() } }.disabled(!changed)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: saving, close: { changed ? (confirmDiscard = true) : dismiss() }, action: "Save", busy: saving, actionDisabled: !changed) { Task { await save() } }
       .confirmationDialog("Discard your setlist changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
         Button("Discard changes", role: .destructive) { dismiss() }
       }
@@ -130,27 +120,17 @@ struct RosterEditorSheet: View {
             Button("Try again") { Task { await load() } }
           }
         } else {
-          ProgressView()
+          RotalyLoader(label: "Loading the team")
         }
       }
       .navigationTitle("Edit roster")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { diff.isEmpty ? dismiss() : (confirmDiscard = true) }
-            .disabled(saving)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if saving { ProgressView() } else {
-            Button("Save") { Task { await save() } }.disabled(diff.isEmpty)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: saving, close: { diff.isEmpty ? dismiss() : (confirmDiscard = true) }, action: "Save", busy: saving, actionDisabled: diff.isEmpty) { Task { await save() } }
       .confirmationDialog("Discard your roster changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
         Button("Discard changes", role: .destructive) { dismiss() }
       }
       .interactiveDismissDisabled(!diff.isEmpty || saving)
-      .sheet(item: $picking) { pick in
+      .sheet(item: $picking) { pick in Group {
         CandidatePicker(
           role: pick.role,
           candidates: RosterEditing.candidates(
@@ -162,7 +142,7 @@ struct RosterEditorSheet: View {
         ) { candidate in
           choose(candidate, for: pick)
         }
-      }
+      }.backdropFocus() }
       .task {
         if seats.isEmpty { seats = RosterEditing.seats(of: set) }
         if users == nil { await load() }
@@ -322,11 +302,7 @@ struct CandidatePicker: View {
       .searchable(text: $query, prompt: "Search")
       .navigationTitle(role.label)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-      }
+      .sheetChrome(close: { dismiss() })
     }
     .presentationDetents([.medium, .large])
   }
@@ -368,7 +344,7 @@ struct AddPracticeSheet: View {
           } else if let problem = PracticeRules.problem(start: start, end: end) {
             Text(problem)
           } else {
-            Text("Everyone on the set gets a calendar invite, and it follows any roster change.")
+            Text("Everyone on the set gets an invite.")
           }
         }
       }
@@ -376,17 +352,7 @@ struct AddPracticeSheet: View {
 }.twList()
       .navigationTitle("Add practice")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(saving)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if saving { ProgressView() } else {
-            Button("Add") { Task { await save() } }
-              .disabled(PracticeRules.problem(start: start, end: end) != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: saving, close: { dismiss() }, action: "Add", busy: saving, actionDisabled: PracticeRules.problem(start: start, end: end) != nil) { Task { await save() } }
       .onChange(of: start) { old, new in
         // Keep the length when the start moves, like Calendar does.
         end = new.addingTimeInterval(end.timeIntervalSince(old))
@@ -462,7 +428,7 @@ struct NewSetSheet: View {
           } else if let problem = newSet?.problem {
             Text(problem)
           } else {
-            Text("The team's usual roles, with nobody on it yet. Add people from the set's page.")
+            Text("Starts empty. Add people from the set's page.")
           }
         }
       }
@@ -470,17 +436,7 @@ struct NewSetSheet: View {
 }.twList()
       .navigationTitle("New set")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(saving)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if saving { ProgressView() } else {
-            Button("Create") { Task { await save() } }
-              .disabled(newSet == nil || newSet?.problem != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: saving, close: { dismiss() }, action: "Create", busy: saving, actionDisabled: newSet == nil || newSet?.problem != nil) { Task { await save() } }
       .onChange(of: start) { old, new in
         end = new.addingTimeInterval(end.timeIntervalSince(old))
       }

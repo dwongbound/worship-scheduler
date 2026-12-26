@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 import { isBottomNavWidth } from "@/lib/layout";
+import RotalySpinner from "@/components/common/RotalySpinner";
 
 const START_SLOP = 10; // px of movement before we decide the gesture's axis
 const THRESHOLD = 70; // px of pull that commits to a refresh
@@ -201,29 +202,19 @@ export default function PullToRefresh({ children }: { children: ReactNode }) {
             style={{ opacity: Math.min(1, pull / THRESHOLD) }}
           >
             <span className="rounded-full bg-white p-2 shadow-md ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                strokeWidth={2}
-                strokeLinecap="round"
+              <RotalySpinner
                 className={`h-5 w-5 ${
                   armed || refreshing
-                    ? "text-indigo-600 dark:text-indigo-400"
+                    ? "text-indigo-700 dark:text-indigo-400"
                     : "text-gray-400"
-                } ${refreshing ? "animate-spin" : ""}`}
+                }`}
+                spinning={refreshing}
                 style={
-                  // Before it's armed the icon turns with the pull, so the
+                  // Before it's armed the wheel turns with the pull, so the
                   // gesture reads as "keep going".
                   refreshing ? undefined : { transform: `rotate(${pull * 3}deg)` }
                 }
-              >
-                {/* An open circle with an arrowhead — the usual refresh mark. */}
-                <path
-                  d="M20 12a8 8 0 1 1-2.34-5.66"
-                  stroke="currentColor"
-                />
-                <path d="M20 4v4h-4" stroke="currentColor" strokeLinejoin="round" />
-              </svg>
+              />
             </span>
           </div>
         )}

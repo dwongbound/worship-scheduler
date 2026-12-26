@@ -97,7 +97,7 @@ export default function TemplatePracticesEditor({
               <button
                 type="button"
                 aria-label="Remove practice"
-                className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-400
+                className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400
                   hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
                 onClick={() =>
                   onChange(practices.filter((r) => r.localId !== row.localId))
@@ -184,7 +184,7 @@ export default function TemplatePracticesEditor({
         disabled={practices.length >= MAX_PRACTICES_PER_SET}
         onClick={() => onChange([...practices, newPracticeDraft()])}
         className="w-full rounded-lg border border-dashed border-gray-300 py-2 text-sm font-medium
-          text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700
+          text-gray-500 dark:text-gray-400 transition-colors hover:border-gray-400 hover:text-gray-700
           disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600
           dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200"
       >

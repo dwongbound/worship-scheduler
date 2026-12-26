@@ -412,7 +412,8 @@ export async function notifySwapRequested(assignmentId: string): Promise<void> {
     where: {
       orgId: assignment.set.orgId,
       userId: { not: assignment.userId },
-      slackUserId: { not: null },
+      // No Slack needed: the sender skips the chat for anyone unlinked and
+      // still reaches their iPhone (lib/push).
       user: playsRole,
     },
     select: {
@@ -495,7 +496,7 @@ export async function notifySwapTaken(
     where: { userId_orgId: { userId: previousOwnerId, orgId: assignment.set.orgId } },
     select: DM_FIELDS,
   });
-  if (!owner?.slackUserId) return;
+  if (!owner) return;
 
   // "Pending approval" is the honest state: the take moved the seat, but an
   // admin can still reject it and hand the slot straight back to this person.
@@ -537,14 +538,14 @@ export async function notifyCoverDeclined(
     },
     select: DM_FIELDS,
   });
-  if (!owner?.slackUserId) return;
+  if (!owner) return;
 
   const fmt = dm.messaging.fmt;
   // The note hangs off the end as a quote, exactly the way the cover REQUEST
   // notice carries the owner's own note — so the pair reads as two halves of
   // one conversation. No note just ends the sentence.
   const reason = note ? `: "${note}"` : "";
-  // Their row is on the My Sets tab, where the slot is still theirs to re-ask
+  // Their row is on the My Schedule tab, where the slot is still theirs to re-ask
   // about or hand back.
   const url = appUrl(setLinkPath(assignment.setId, "set-manager"));
   const text =
@@ -602,7 +603,7 @@ async function loadProposalSlack(proposalId: string, type: NotificationType) {
   });
   // The membership row (not just the Slack id) so DMs can use the cached channel.
   const memberFor = (userId: string) =>
-    memberships.find((m) => m.userId === userId && m.slackUserId) ?? null;
+    memberships.find((m) => m.userId === userId) ?? null;
   return { p, messaging: dm.messaging, memberFor };
 }
 
@@ -711,7 +712,6 @@ export async function notifyAvailabilityRequest(request: {
   const members = await prisma.orgMembership.findMany({
     where: {
       orgId: request.orgId,
-      slackUserId: { not: null },
       // Exactly who the app puts on the hook for this request — an ACTIVE
       // membership on a targeted team, no roles needed (lib/availabilityTargets).
       // Shared with targetsUser so the DM can't nag someone the Availabilities
@@ -768,7 +768,7 @@ export async function notifyAdminsPendingApproval(
   if (!dm) return;
 
   const admins = await prisma.orgMembership.findMany({
-    where: { orgId, isAdmin: true, slackUserId: { not: null } },
+    where: { orgId, isAdmin: true },
     select: DM_FIELDS,
   });
   if (admins.length === 0) return;
@@ -849,7 +849,7 @@ export async function notifyAssignmentsAdded(
 
     // One query for every recipient's DM details, rather than one per person.
     const members = await prisma.orgMembership.findMany({
-      where: { orgId, userId: { in: [...byUser.keys()] }, slackUserId: { not: null } },
+      where: { orgId, userId: { in: [...byUser.keys()] } },
       select: { ...DM_FIELDS, userId: true },
     });
 
@@ -859,7 +859,7 @@ export async function notifyAssignmentsAdded(
         const list = byUser.get(m.userId) ?? [];
         const fmt = dm.messaging.fmt;
         // No per-set links: a list of them is a wall of URLs on any provider
-        // without inline links, and My Sets already shows every one of them
+        // without inline links, and My Schedule already shows every one of them
         // with its Confirm button — so the message ends with that one link.
         const lines = list.map(
           (seat) =>
@@ -878,7 +878,7 @@ export async function notifyAssignmentsAdded(
   }
 }
 
-/** The My Sets tab — where a batched DM points instead of linking each set. */
+/** The My Schedule tab — where a batched DM points instead of linking each set. */
 const MY_SETS_PATH = "/set-manager";
 
 /**
@@ -888,7 +888,7 @@ const MY_SETS_PATH = "/set-manager";
  */
 function mySetsFooter(url: string, hasAdded: boolean, fmt: MessageFormat): string {
   if (!url) return "";
-  return `\n${hasAdded ? "Confirm in" : "See"} ${fmt.link(url, "My Sets")}.`;
+  return `\n${hasAdded ? "Confirm in" : "See"} ${fmt.link(url, "My Schedule")}.`;
 }
 
 /**
@@ -907,7 +907,7 @@ export type SeatChange = {
  * The text of one person's roster DM. A lone change reads exactly like the
  * per-seat DM always did; several become ONE message — the sets they picked up,
  * then the ones they came off, each oldest first, closed by ONE link to the
- * My Sets tab (no per-set links — see notifyAssignmentsAdded).
+ * My Schedule tab (no per-set links — see notifyAssignmentsAdded).
  * Pure, so the wording is testable without a transport.
  *
  * Deliberately says nothing about who else was involved. An admin swapping one
@@ -984,7 +984,7 @@ export async function notifyRosterChanges(
     if (!dm) return;
 
     const members = await prisma.orgMembership.findMany({
-      where: { orgId, userId: { in: [...byUser.keys()] }, slackUserId: { not: null } },
+      where: { orgId, userId: { in: [...byUser.keys()] } },
       select: { ...DM_FIELDS, userId: true },
     });
     const mySetsUrl = appUrl(MY_SETS_PATH);
@@ -1071,17 +1071,26 @@ export async function messageSetTeamOnSlack(
   }
 
   // Per-org member ids (workspace-scoped) for everyone who should be in the
-  // channel: the set's assigned people, PLUS the extra people on this set's
-  // RECURRING SET (its weekly time's chat list, e.g. a ministry lead who wants
-  // to be in every Sunday 10 AM chat). Looked up now, not copied onto sets, so
-  // a change to the list reaches every set of that type, existing ones too.
+  // channel: the set's assigned people, PLUS the org's "include in all group
+  // chats" people, PLUS the extra people on this set's RECURRING SET (its
+  // weekly time's chat list, e.g. a ministry lead who wants to be in every
+  // Sunday 10 AM chat). The three stack. Looked up now, not copied onto sets,
+  // so a change to either list reaches existing sets too.
   // People without a linked Slack are silently excluded; duplicates de-duped.
   const extraIds = await templateChatMemberIds(set);
+  const orgWide = await prisma.orgMembership.findMany({
+    where: { orgId: set.orgId, alwaysInGroupChats: true },
+    select: { userId: true },
+  });
   const linked = await prisma.orgMembership.findMany({
     where: {
       orgId: set.orgId,
       slackUserId: { not: null },
-      userId: { in: groupChatUserIds(set.assignments.map((a) => a.userId), extraIds) },
+      userId: { in: groupChatUserIds(
+          set.assignments.map((a) => a.userId),
+          orgWide.map((m) => m.userId),
+          extraIds
+        ) },
     },
     select: { slackUserId: true },
   });

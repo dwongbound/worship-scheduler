@@ -40,6 +40,9 @@ targets:
       properties:
         com.apple.developer.applesignin:
           - Default
+        # Push notifications (App/Push.swift). "development" here; exporting
+        # for TestFlight / the App Store signs it as "production".
+        aps-environment: development
     # Debug only: where the API lives while developing (`./use-env dev`).
     configFiles:
       Debug: Config/Debug.xcconfig
@@ -61,7 +64,7 @@ targets:
         DEVELOPMENT_TEAM: 7K9BY5Z7B7
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: 12
         # iPhone and iPad. The web app already treats a tablet as a phone
         # (lib/layout.ts BOTTOM_NAV_MAX_WIDTH covers both), so shipping both
         # costs nothing in design decisions.
@@ -71,13 +74,18 @@ targets:
         # as a wall of errors on the first build.
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The built-in icons an org can pick (lib/orgBranding.ts APP_ICONS,
+        # App/AppIcons.swift). iOS can only switch to icons compiled in here.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-ink AppIcon-paper AppIcon-teal AppIcon-amber"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         # The web's brand teal (Assets: AccentColor), for every tint in the app.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: TapWorship
+        INFOPLIST_KEY_CFBundleDisplayName: Rotaly
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         # iPad multitasking needs every orientation, or App Store upload fails.
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         # Only standard HTTPS: exempt from export paperwork, so TestFlight
         # doesn't ask on every build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: "Scan an org's QR code to join it."

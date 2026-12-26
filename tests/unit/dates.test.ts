@@ -226,6 +226,14 @@ describe("zonedParts", () => {
     });
   });
 
+  it("remembers an answer per zone, never across zones", () => {
+    const la = zonedParts(instant, "America/Los_Angeles");
+    const sg = zonedParts(instant, "Asia/Singapore");
+    expect(zonedParts(new Date(instant), "America/Los_Angeles")).toEqual(la);
+    expect(zonedParts(new Date(instant), "Asia/Singapore")).toEqual(sg);
+    expect(la.ymd).not.toBe(sg.ymd);
+  });
+
   it("gives a different day and hour for the same instant elsewhere", () => {
     // The whole point: one instant, two clocks. UTC+8 calls this Saturday 10am.
     expect(zonedParts(instant, "Asia/Singapore")).toMatchObject({

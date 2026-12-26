@@ -9,22 +9,27 @@
 // it is describing, which stays true wherever the real one has scrolled to.
 //
 // The words live in lib/scheduleTour.ts; this file is layout only.
+import { LockIcon } from "@/components/common/Glyphs";
 import { useEffect, useState } from "react";
 import Modal from "./common/Modal";
+import AiIcon from "./common/AiIcon";
 import Button from "./common/Button";
 import { tourSteps, type TourArt } from "@/lib/scheduleTour";
 
 export default function ScheduleHelpModal({
   open,
   preview,
+  ai,
   onClose,
 }: {
   open: boolean;
   // Preview Mode edits real sets, so its first and last steps differ.
   preview: boolean;
+  // AI is connected here, so the tour explains it.
+  ai: boolean;
   onClose: () => void;
 }) {
-  const steps = tourSteps({ preview });
+  const steps = tourSteps({ preview, ai });
   const [idx, setIdx] = useState(0);
   // Every opening starts at the beginning. Someone who closed the tour halfway
   // through and came back wants the tour, not the middle of it.
@@ -155,7 +160,7 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
                 <MiniCard rows={1} w="w-5" />
               </div>
             </div>
-            <span className="text-[10px] text-gray-500">By set type</span>
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">By set type</span>
           </div>
           <div className="flex flex-col items-center gap-1">
             <div className="space-y-1">
@@ -172,7 +177,7 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
                 <MiniCard rows={1} w="w-5" />
               </div>
             </div>
-            <span className="text-[10px] text-gray-500">Week</span>
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">Week</span>
           </div>
           <div className="flex flex-col items-center gap-1">
             <div className="space-y-1">
@@ -186,7 +191,7 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
                 <MiniCard rows={1} w="w-5" />
               </div>
             </div>
-            <span className="text-[10px] text-gray-500">Linear</span>
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">Linear</span>
           </div>
         </>
       )}
@@ -235,7 +240,7 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
           row that sits above every card and acts on all of them at once. */}
       {art === "actions" && (
         <div className="flex max-w-[15rem] flex-wrap items-center justify-center gap-1.5">
-          {["Auto schedule", "Clear all people", "🔒 Lock all", "Scheduling rules"].map(
+          {["Auto schedule", "Clear all people", "Lock all", "Scheduling rules"].map(
             (label) => (
               <span
                 key={label}
@@ -245,6 +250,24 @@ function StepArt({ art, preview }: { art: TourArt; preview: boolean }) {
               </span>
             )
           )}
+        </div>
+      )}
+
+      {art === "ai" && (
+        <div className="w-52 rounded-md border border-indigo-200 bg-indigo-50 p-2 text-[10px] text-gray-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-gray-200">
+          <p className="flex items-center gap-1 font-medium">
+            <AiIcon className="h-3 w-3 text-indigo-700 dark:text-indigo-400" />
+            What AI considered
+          </p>
+          {[
+            ["bg-emerald-500", "Guitarists are spread out"],
+            ["bg-amber-500", "Dave plays twice in May"],
+          ].map(([dot, text]) => (
+            <p key={text} className="mt-1 flex items-center gap-1.5">
+              <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+              {text}
+            </p>
+          ))}
         </div>
       )}
 
@@ -410,7 +433,7 @@ function SlotRow({
       <span className="flex-1 truncate rounded border border-gray-300 bg-white px-1 py-0.5 text-[9px] text-gray-600 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-300">
         {label}
       </span>
-      {locked && <span className="text-[9px]">🔒</span>}
+      {locked && <LockIcon className="h-2.5 w-2.5 text-indigo-700 dark:text-indigo-400" />}
     </div>
   );
 }

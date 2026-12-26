@@ -1,7 +1,7 @@
 import SwiftUI
 import TapWorshipKit
 
-/// When I can't serve: the web's /schedule, called Unavailabilities here.
+/// When I can't serve: the web's /schedule, called Availabilities here.
 /// Tap a day to open its drawer (what's blocked, and block or free it);
 /// weekly blocks and part-day blocks live in their own lists underneath; an
 /// open request from an admin sits on top until it's submitted.
@@ -22,11 +22,13 @@ struct AvailabilityView: View {
   /// would undo what the grid just showed, so it waits for the last one.
   @State private var inFlight = 0
   @State private var taps = 0
-  @State private var adding = false
+  /// Which kind of block the add sheet opens on; nil = closed.
+  @State private var adding: AddBlockSheet.Kind?
   @State private var importingFrom: ApiAvailabilityRequest?
-  @State private var addMenuOpen = false
   @State private var submitting: ApiAvailabilityRequest?
   @State private var busyRequest: String?
+  /// The request the one-row selector shows; nil = the default pick.
+  @State private var pickedRequest: String?
   /// The day whose drawer is open.
   @State private var openDay: OpenDay?
 
@@ -36,24 +38,28 @@ struct AvailabilityView: View {
 
   private var calendar: Calendar { AppConfig.appCalendar }
   /// An import writes its blocks against a request, so it needs one open.
-  /// The newest active one; none = no Google option in the menu.
-  private var importRequest: ApiAvailabilityRequest? {
-    Availability.activeRequests(data.requests).first
-  }
+  /// The form the import starts on: the one on screen. None = no Google
+  /// option in the menu.
+  private var importRequest: ApiAvailabilityRequest? { currentRequest }
   private var today: String { SetCalendar.ymd(Date(), calendar: calendar) }
 
   var body: some View {
     NavigationStack {
       content
         .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("Unavailabilities") {
+        .pageHeader("Availabilities") {
+          // The form bar, sticky above the tab bar and riding it as it
+          // slims (Dylan 2026-12-21/22). Its + is a separate thing above it.
+          if phase == .loaded { requestBar }
+        } actions: {
+          // The + only adds blocks.
           if !model.readOnly {
             AddMenuButton(
-              open: $addMenuOpen,
               options: [
-                .init(title: "Add manually", systemImage: "square.and.pencil") { adding = true },
+                .init(title: "Block a day", systemImage: "calendar") { adding = .dates },
+                .init(title: "Every week", systemImage: "repeat") { adding = .weekly },
               ] + (importRequest.map { request in
-                [.init(title: "Import from Google Calendar", systemImage: "calendar.badge.plus") { importingFrom = request }]
+                [.init(title: "Import from Google", systemImage: "calendar.badge.plus") { importingFrom = request }]
               } ?? [])
             )
             .disabled(phase != .loaded)
@@ -61,13 +67,15 @@ struct AvailabilityView: View {
         }
         .refreshable { await load() }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $importingFrom) { request in
-          GoogleImportView(request: request) { await load() }
-        }
-        .sheet(isPresented: $adding) {
-          AddBlockSheet { await write($0) }
-        }
-        .sheet(item: $openDay) { day in
+        .sheet(item: $importingFrom) { request in Group {
+          GoogleImportView(
+            requests: Availability.activeRequests(data.requests), initial: request
+          ) { await load() }
+        }.backdropFocus() }
+        .sheet(item: $adding) { kind in Group {
+          AddBlockSheet(kind: kind) { await write($0) }
+        }.backdropFocus() }
+        .sheet(item: $openDay) { day in Group {
           DayDrawer(
             date: day.date,
             blocks: Availability.dayDetails(data.entries, on: day.ymd, calendar: calendar),
@@ -79,8 +87,8 @@ struct AvailabilityView: View {
               await write { try await model.api.addTimed(date: day.ymd, startMinute: start, endMinute: end) }
             }
           )
-        }
-        .sheet(item: $submitting) { request in
+        }.backdropFocus() }
+        .sheet(item: $submitting) { request in Group {
           SubmitAvailabilitySheet(
             request: request,
             blocked: Availability.blockedDays(data.entries, from: request.startDate, to: request.endDate, calendar: calendar),
@@ -88,7 +96,7 @@ struct AvailabilityView: View {
           ) { note in
             await toggle(request, note: note)
           }
-        }
+        }.backdropFocus() }
         .alert("Couldn't save that", isPresented: Binding(
           get: { actionError != nil },
           set: { if !$0 { actionError = nil } }
@@ -124,31 +132,40 @@ struct AvailabilityView: View {
 
   private var list: some View {
     List { Group {
-      requestsSection
-
       Section {
         if mode == .week {
-          AvailabilityWeekGrid(entries: data.entries, weekStart: $weekStart, calendar: calendar) { day in
+          AvailabilityWeekGrid(entries: data.entries, weekStart: $weekStart, calendar: calendar,
+                               accessory: AnyView(AvailabilityModeSwitch(mode: $mode))) { day in
             guard !model.justSwiped else { return }
             taps += 1
             openDay = OpenDay(ymd: SetCalendar.ymd(day, calendar: calendar), date: day)
           }
+          // Drawn on the GPU (2026-12-25), like Calendar's month: changing
+          // week fades seven old columns out and seven new ones in, and the
+          // default renderer re-rasterised their text and blocks on the main
+          // thread every frame of that fade.
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 12))
+          // Seven day columns and an hour ruler in a phone's width: past
+          // the default size every label truncated to "…".
+          .dynamicTypeSize(...DynamicTypeSize.large)
         } else {
-          MonthGrid(month: $month, calendar: calendar) { date in
-            dayCell(date)
+          let today = self.today
+          let clock = Availability.phoneUses24Hour
+          VStack(spacing: 10) {
+            MonthGrid(month: $month, calendar: calendar,
+                      accessory: AnyView(AvailabilityModeSwitch(mode: $mode)), spacing: 5) { date in
+              dayCell(date, today: today, twentyFourHour: clock)
+            }
+            AvailabilityLegend()
           }
-          .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+          // Drawn on the GPU (2026-12-25), like Calendar's month: a month
+          // change crossfades all 42 numbers and tiles, which otherwise
+          // re-rasterises the grid's text on the main thread every frame.
+          .drawingGroup()
+          .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8))
+          .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
-      } header: {
-        Picker("View", selection: $mode.animation(.smooth(duration: 0.25))) {
-          ForEach(AvailabilityMode.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .textCase(nil)
-        .padding(.bottom, 4)
-      } footer: {
-        if mode == .month { AvailabilityLegend() }
       }
 
       weeklySection
@@ -157,70 +174,165 @@ struct AvailabilityView: View {
 .listRowBackground(Color.twCard)
 }
     .listStyle(.insetGrouped)
-    .twList()
+    .twList(clearsAdd: true)
+    // No hide-on-scroll title bar here: on a phone it fought the bounce at
+    // the end of the list (Dylan 2026-12-21), and the header now carries the
+    // request menu.
   }
 
   // MARK: Requests
 
-  @ViewBuilder private var requestsSection: some View {
+  /// One row for every open request (Dylan 2026-12-16): a menu naming the
+  /// one picked, with its status, and its Submit or Edit on the same row.
+  /// The dates and org live in the menu.
+  /// The request on screen: the one picked in the top-right menu, else the
+  /// first still waiting on me, else the first.
+  private var currentRequest: ApiAvailabilityRequest? {
     let requests = Availability.activeRequests(data.requests)
-    if !requests.isEmpty {
-      Section {
-        ForEach(requests) { request in
-          let done = Availability.isSubmitted(request, responses: data.responses)
-          // One compact row: what was asked, and a small button on the right.
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-              HStack(spacing: 6) {
-                Text(request.name ?? "Availability request")
-                  .font(TW.headline)
-                if done {
-                  Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .accessibilityLabel("Submitted")
-                    .transition(.scale.combined(with: .opacity))
+    return requests.first(where: { $0.id == pickedRequest })
+      ?? requests.first(where: { !isDone($0) }) ?? requests.first
+  }
+
+  private func isDone(_ r: ApiAvailabilityRequest) -> Bool {
+    Availability.isSubmitted(r, responses: data.responses)
+  }
+
+  /// The bar pinned above the tab bar: the request on screen as a menu
+  /// (grouped by org when there are several), where it stands beside it, and
+  /// Submit or Edit at the right. Nothing when no request is open.
+  @ViewBuilder private var requestBar: some View {
+    let requests = Availability.activeRequests(data.requests)
+    if let request = currentRequest {
+      let done = isDone(request)
+      HStack(spacing: 10) {
+        Group {
+          if requests.count > 1 {
+            Menu {
+              ForEach(Availability.requestsByOrg(requests), id: \.org) { group in
+                Section(group.org) {
+                  ForEach(group.requests) { r in
+                    Button { pickedRequest = r.id } label: {
+                      Label {
+                        Text(r.name ?? "Availability request")
+                        Text(requestDetail(r))
+                      } icon: {
+                        Image(systemName: r.id == request.id ? "checkmark" : (isDone(r) ? "checkmark.circle.fill" : "circle.fill"))
+                      }
+                    }
+                  }
                 }
               }
-              Text([
-                "\(dayText(request.startDate)) – \(dayText(request.endDate))",
-                request.org?.name,
-              ].compactMap { $0 }.joined(separator: " · "))
-                .font(TW.subheadline)
-                .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            if !model.readOnly {
-              if done {
-                Button {
-                  Task { await toggle(request, note: nil) }
-                } label: {
-                  compactBusyLabel("Edit", busy: busyRequest == request.id)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .buttonBorderShape(.capsule)
-              } else {
-                Button {
-                  submitting = request
-                } label: {
-                  Text("Submit")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .buttonBorderShape(.capsule)
-              }
-            }
+            } label: { requestLabel(request, done: done, pickable: true) }
+          } else {
+            requestLabel(request, done: done, pickable: false)
           }
-          .disabled(busyRequest != nil)
-          .animation(.smooth, value: done)
         }
-      } header: {
-        Text("Asked for")
-      } footer: {
-        if model.readOnly { Text("Read-only preview: submit on tapworship.com.") }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: pickedRequest)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(request.name ?? "Availability request"), \(done ? "submitted" : "not submitted yet")")
+        .accessibilityHint(requests.count > 1 ? "Picks another request" : "")
+
+        Spacer(minLength: 0)
+        if !model.readOnly {
+          if done {
+            Button {
+              Task { await toggle(request, note: nil) }
+            } label: {
+              compactBusyLabel("Edit", busy: busyRequest == request.id).frame(minWidth: 44)
+            }
+            .buttonStyle(.bordered)
+          } else {
+            Button { submitting = request } label: {
+              Text("Submit").frame(minWidth: 56)
+            }
+            .buttonStyle(FilledButtonStyle())
+          }
+        }
+      }
+      .buttonBorderShape(.capsule)
+      // The floating row asks for large glass buttons; these are the bar's own.
+      .controlSize(.regular)
+      .font(TW.subheadline.weight(.semibold))
+      .disabled(busyRequest != nil)
+      .padding(.leading, 16)
+      .padding(.trailing, 8)
+      .frame(maxHeight: .infinity)
+      // The tab bar's own glass (TabBarMetrics: the slot sizes it).
+      .modifier(GlassCapsule())
+      // A bar pinned over the page: at the accessibility text sizes it grew
+      // to a third of the screen. Capped like the tab bar under it; the
+      // menu and the page itself still grow all the way.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .animation(.smooth, value: done)
+    }
+  }
+
+  /// The bar's left half: the request's months with its org's icon, and
+  /// where it stands beside them (Dylan 2026-12-24: "besides the selected
+  /// request not below"). Slim, or too narrow for the words, it's a dot.
+  private func requestLabel(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool) -> some View {
+    Group {
+      if model.tabBarCompact {
+        requestLine(request, done: done, pickable: pickable, words: false)
+      } else {
+        ViewThatFits(in: .horizontal) {
+          requestLine(request, done: done, pickable: pickable, words: true)
+          requestLine(request, done: done, pickable: pickable, words: false)
+        }
       }
     }
+    .layoutPriority(1)
+    .frame(minHeight: 44)
+    .contentShape(Rectangle())
+  }
+
+  /// That label's one line, its status in words or as a dot (VoiceOver reads
+  /// the words either way).
+  private func requestLine(_ request: ApiAvailabilityRequest, done: Bool, pickable: Bool, words: Bool) -> some View {
+    HStack(spacing: 6) {
+      OrgIcon(key: model.myOrgs.first { $0.orgId == request.orgId }?.appIcon).scaleEffect(0.8)
+      // Short ("Jan – Feb 2027"): the request's own name is often long and
+      // was cut off here. The full name is in the picker's menu.
+      Text(Availability.shortRange(request, calendar: calendar))
+        .font(TW.subheadline.weight(.semibold))
+        .foregroundStyle(Color.primary)
+        .lineLimit(1)
+      if pickable {
+        Image(systemName: "chevron.up.chevron.down")
+          .font(TW.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+      if words {
+        Text(done ? "✓ Submitted" : "● Not submitted")
+          .font(TW.caption.weight(.medium))
+          .foregroundStyle(done ? Color.green : Color.orange)
+          .lineLimit(1)
+          .padding(.leading, 2)
+          .transition(.opacity)
+      } else {
+        Circle().fill(done ? Color.green : Color.orange)
+          .frame(width: 7, height: 7)
+          .transition(.opacity)
+      }
+    }
+  }
+
+  private func statusMark(_ done: Bool) -> some View {
+    Group {
+      if done {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+      } else {
+        Circle().fill(Color.orange).frame(width: 9, height: 9).frame(width: 17)
+      }
+    }
+    .font(TW.subheadline)
+    .transition(.scale.combined(with: .opacity))
+  }
+
+  private func requestDetail(_ request: ApiAvailabilityRequest) -> String {
+    ["\(dayText(request.startDate)) – \(dayText(request.endDate))", request.org?.name]
+      .compactMap { $0 }.joined(separator: " · ")
   }
 
   /// A small button's word with a spinner laid over it, same width either way.
@@ -233,10 +345,14 @@ struct AvailabilityView: View {
 
   // MARK: Grid
 
-  private func dayCell(_ date: Date) -> some View {
+  /// `today` and the clock are the grid's, looked up once for all its days.
+  private func dayCell(_ date: Date, today: String, twentyFourHour: Bool) -> some View {
     let ymd = SetCalendar.ymd(date, calendar: calendar)
-    let level = Availability.level(data.entries, on: ymd, calendar: calendar)
-    let repeating = Availability.isRepeating(data.entries, on: ymd, calendar: calendar)
+    // The day's own blocks, found once; everything the cell shows is about these.
+    let blocks = Availability.blocks(on: ymd, in: data.entries, calendar: calendar)
+    let level = Availability.level(of: blocks)
+    let heat = MonthHeat.of(blocks)
+    let repeating = blocks.contains { $0.type == .recurring }
     let past = ymd < today
     return Button {
       // A swipe between tabs ending over the grid isn't a tap on a day.
@@ -244,35 +360,15 @@ struct AvailabilityView: View {
       taps += 1
       openDay = OpenDay(ymd: ymd, date: date)
     } label: {
-      VStack(spacing: 2) {
-        Text("\(calendar.component(.day, from: date))")
-          .font(TW.body.weight(ymd == today ? .bold : .regular))
-          .monospacedDigit()
-          .foregroundStyle(level == .full ? Color.white : Color.primary)
-          .frame(width: 32, height: 32)
-          .background {
-            switch level {
-            case .full: Circle().fill(Color.red)
-            case .partial: Circle().strokeBorder(Color.orange, lineWidth: 2)
-            case nil: if ymd == today { Circle().strokeBorder(Color.accentColor, lineWidth: 1) }
-            }
-          }
-        Image(systemName: "repeat")
-          .font(.system(size: 8, weight: .bold))
-          .foregroundStyle(.secondary)
-          .opacity(repeating ? 1 : 0)
-          .frame(height: 8)
-          .accessibilityHidden(true)
-      }
-      .frame(maxWidth: .infinity, minHeight: 44)
-      .contentShape(Rectangle())
-      .opacity(past ? 0.4 : 1)
+      HeatTile(
+        day: calendar.component(.day, from: date), heat: heat,
+        repeating: repeating, isToday: ymd == today, past: past)
     }
     .buttonStyle(.plain)
     .disabled(past)
     .contextMenu {
       if !past && !model.readOnly {
-        if level != .full || Availability.tapBlocks(data.entries, on: ymd, calendar: calendar) {
+        if level != .full || Availability.tapBlocks(over: blocks) {
           Button { setDay(ymd, blocked: true) } label: { Label("Block all day", systemImage: "nosign") }
         }
         if level != nil {
@@ -280,20 +376,29 @@ struct AvailabilityView: View {
         }
       }
     }
-    .accessibilityLabel(dayLabel(date, level: level, repeating: repeating))
+    .accessibilityLabel(dayLabel(date, blocks: blocks, level: level, repeating: repeating, twentyFourHour: twentyFourHour))
     .accessibilityHint(past ? "" : "Shows this day's details")
   }
 
-  private func dayLabel(_ date: Date, level: Availability.Level?, repeating: Bool) -> String {
+  /// "Wednesday, December 23, busy 6 AM to 10 PM, weekly": the state in
+  /// words, since the tile says it in colour.
+  private func dayLabel(
+    _ date: Date, blocks: [ApiUnavailability], level: Availability.Level?, repeating: Bool, twentyFourHour: Bool
+  ) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     let state: String
     switch level {
-    case .full: state = "blocked all day"
-    case .partial: state = "partly blocked"
+    case .full: state = "busy all day"
+    case .partial:
+      let ranges = WeekView.busyRanges(WeekView.dayBlocks(blocks))
+      state = "busy " + ranges.map {
+        "\(Availability.timeLabel($0.start, twentyFourHour: twentyFourHour)) to \(Availability.timeLabel($0.end, twentyFourHour: twentyFourHour))"
+      }
+        .joined(separator: ", ")
     case nil: state = "free"
     }
-    return "\(date.formatted(style)), \(state)\(repeating ? ", repeats weekly" : "")"
+    return "\(date.formatted(style)), \(state)\(repeating ? ", weekly" : "")"
   }
 
   /// Shows the change at once, then lets the server have the last word.
@@ -327,11 +432,12 @@ struct AvailabilityView: View {
         }
         .accessibilityElement(children: .combine)
         .swipeActions(edge: .trailing) {
-          if !model.readOnly {
-            Button("Delete", role: .destructive) { delete(rule) }
-          }
+          // Offered in the read-only preview too: the row owns the swipe either
+          // way, and there the refused write says why and the row comes back.
+          Button("Remove", role: .destructive) { delete(rule) }
+            .tint(.red)
         }
-        .ownsSideSwipe(!model.readOnly)
+        .ownsSideSwipe(.trailing)
       }
     } header: {
       Text("Every week")
@@ -362,11 +468,12 @@ struct AvailabilityView: View {
           }
           .accessibilityElement(children: .combine)
           .swipeActions(edge: .trailing) {
-            if !model.readOnly {
-              Button("Delete", role: .destructive) { delete(block) }
-            }
+            // Offered in the read-only preview too: the row owns the swipe either
+            // way, and there the refused write says why and the row comes back.
+            Button("Remove", role: .destructive) { delete(block) }
+              .tint(.red)
           }
-          .ownsSideSwipe(!model.readOnly)
+          .ownsSideSwipe(.trailing)
         }
       }
     }
@@ -401,8 +508,10 @@ struct AvailabilityView: View {
       let fresh = try await model.api.availability()
       // A write still on its way would be undone by this answer.
       guard inFlight == 0 else { return }
-      withAnimation(.smooth(duration: 0.2)) { data = fresh }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      // An answer that matches what's on screen (a pull to refresh, usually)
+      // would only redraw the whole page for nothing (2026-12-25).
+      if fresh != data { withAnimation(.smooth(duration: 0.2)) { data = fresh } }
+      if phase != .loaded { withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded } }
     } catch {
       if let message = model.handle(error), phase != .loaded { phase = .failed(message) }
     }
@@ -435,25 +544,101 @@ struct AvailabilityView: View {
 struct AvailabilityLegend: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { items }
-      VStack(alignment: .leading, spacing: 4) { items }
+      HStack(spacing: 14) { scale; weekly }
+      VStack(alignment: .leading, spacing: 6) { scale; weekly }
     }
-    .accessibilityElement(children: .combine)
+    .font(TW.caption)
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, 4)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Key: pale is free, deeper orange is more of the day busy, red is busy all day, the repeat mark is weekly")
   }
 
-  @ViewBuilder private var items: some View {
-    HStack(spacing: 4) {
-      Circle().fill(Color.red).frame(width: 10, height: 10)
+  /// Free → three oranges → red, as one scale.
+  private var scale: some View {
+    HStack(spacing: 6) {
+      Text("Free")
+      HStack(spacing: 3) {
+        swatch(HeatTile.fill(.free))
+        ForEach(1...MonthHeat.steps, id: \.self) { swatch(HeatTile.fill(.partial(step: $0))) }
+        swatch(HeatTile.fill(.full))
+      }
       Text("All day")
     }
+  }
+
+  private var weekly: some View {
     HStack(spacing: 4) {
-      Circle().strokeBorder(Color.orange, lineWidth: 2).frame(width: 10, height: 10)
-      Text("Part of the day")
-    }
-    HStack(spacing: 4) {
-      Image(systemName: "repeat").font(TW.caption2)
+      Image(systemName: "repeat").font(TW.caption2.weight(.bold))
       Text("Weekly")
     }
+  }
+
+  private func swatch(_ color: Color) -> some View {
+    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color).frame(width: 14, height: 14)
+  }
+}
+
+/// One day on the month heatmap: a rounded tile filled by how busy the day
+/// is, its number on top, a small repeat mark in the corner for a weekly
+/// block. Fixed height, so the card never changes size between months.
+struct HeatTile: View {
+  let day: Int
+  let heat: MonthHeat
+  var repeating = false
+  var isToday = false
+  var past = false
+
+  static let height: CGFloat = 44
+
+  /// The tile colours. Red is the red the circles used; the oranges are the
+  /// same orange at rising strength, step 1 still plainly not free.
+  static func fill(_ heat: MonthHeat) -> Color {
+    switch heat {
+    case .free: return Color.secondary.opacity(0.12)
+    case .partial(let step): return Color.orange.opacity([0.32, 0.6, 0.95][min(max(step, 1), 3) - 1])
+    case .full: return Color.red
+    }
+  }
+
+  /// The number's colour: white on red, near-black on the deepest orange in
+  /// both modes (white on orange fails contrast), the page's text otherwise.
+  /// Past days lose their fill strength, so their numbers drop to secondary,
+  /// never white on a pale tile.
+  private var numberColor: Color {
+    if past { return .secondary }
+    switch heat {
+    case .full: return .white
+    case .partial(let step) where step >= 3: return Color.black.opacity(0.85)
+    default: return .primary
+    }
+  }
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    Text("\(day)")
+      .font(TW.body.weight(isToday ? .bold : .regular))
+      .monospacedDigit()
+      .foregroundStyle(numberColor)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+      .frame(maxWidth: .infinity)
+      .frame(height: Self.height)
+      .background(shape.fill(Self.fill(heat)).opacity(past ? 0.35 : 1))
+      .overlay {
+        if isToday { shape.strokeBorder(Color.twAccent, lineWidth: 2) }
+      }
+      .overlay(alignment: .topTrailing) {
+        if repeating {
+          Image(systemName: "repeat")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(numberColor.opacity(0.8))
+            .padding(4)
+            .accessibilityHidden(true)
+        }
+      }
+      .contentShape(shape)
   }
 }
 
@@ -552,27 +737,14 @@ struct SubmitAvailabilitySheet: View {
       }
 .listRowBackground(Color.twCard)
 }.twList()
-      .navigationTitle("Unavailabilities")
+      .navigationTitle("Availabilities")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(sending)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Submit") {
-              sending = true
-              Task {
-                // Always sent, even blank: a blank box clears an old note.
-                await submit(note.trimmingCharacters(in: .whitespacesAndNewlines))
-                dismiss()
-              }
-            }
-            .disabled(note.count > 500)
-          }
+      .sheetChrome(closeDisabled: sending, close: { dismiss() }, action: "Submit", busy: sending, actionDisabled: note.count > 500) {
+        sending = true
+        Task {
+          // Always sent, even blank: a blank box clears an old note.
+          await submit(note.trimmingCharacters(in: .whitespacesAndNewlines))
+          dismiss()
         }
       }
       .interactiveDismissDisabled(sending)
@@ -629,10 +801,22 @@ struct DayDrawer: View {
     NavigationStack {
       List { Group {
         Section {
-          Label(status.text, systemImage: status.icon)
-            .foregroundStyle(status.color)
-            .font(TW.headline)
-          ForEach(blocks) { block in
+          // Blocked all day: say who added it on the headline row itself,
+          // rather than an "All day" row repeating the headline.
+          if let whole = blocks.first(where: \.isAllDay) {
+            LabeledContent {
+              Text(source(whole))
+            } label: {
+              Label(status.text, systemImage: status.icon)
+                .foregroundStyle(status.color)
+                .font(TW.headline)
+            }
+          } else {
+            Label(status.text, systemImage: status.icon)
+              .foregroundStyle(status.color)
+              .font(TW.headline)
+          }
+          ForEach(blocks.filter { !$0.isAllDay }) { block in
             LabeledContent {
               Text(source(block))
             } label: {
@@ -652,7 +836,8 @@ struct DayDrawer: View {
               }
             }
             if !blocks.isEmpty {
-              Button(role: .destructive) {
+              // The accent, not red: red means "unavailable" on this page.
+              Button {
                 onFree()
                 dismiss()
               } label: {
@@ -681,7 +866,7 @@ struct DayDrawer: View {
                   } label: {
                     if saving { ProgressView() } else { Text("Add") }
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                   .controlSize(.small)
                   .disabled(saving || minutes(from) >= minutes(to))
                 }
@@ -701,11 +886,7 @@ struct DayDrawer: View {
       .twList()
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-      }
+      .sheetChrome(close: { dismiss() })
     }
     .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
@@ -724,6 +905,11 @@ struct AddBlockSheet: View {
   /// Runs the save and says whether it worked; the sheet stays up if not.
   let save: (@escaping () async throws -> Void) async -> Bool
 
+  init(kind: Kind = .weekly, save: @escaping (@escaping () async throws -> Void) async -> Bool) {
+    self.save = save
+    _kind = State(initialValue: kind)
+  }
+
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
 
@@ -733,7 +919,7 @@ struct AddBlockSheet: View {
     var id: String { rawValue }
   }
 
-  @State private var kind = Kind.weekly
+  @State private var kind: Kind
   @State private var days: Set<Int> = []
   @State private var allDay = true
   @State private var from = AddBlockSheet.time(hour: 9)
@@ -768,10 +954,7 @@ struct AddBlockSheet: View {
     NavigationStack {
       Form { Group {
         Section {
-          Picker("Repeats", selection: $kind.animation(.smooth)) {
-            ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
-          }
-          .pickerStyle(.segmented)
+          PillSegments(Kind.allCases, selection: $kind.animation(.smooth)) { $0.rawValue }
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets())
         }
@@ -833,20 +1016,7 @@ struct AddBlockSheet: View {
 }.twList()
       .navigationTitle("Add a block")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(sending)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Add") { add() }
-              .disabled(problem != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: sending, close: { dismiss() }, action: "Add", busy: sending, actionDisabled: problem != nil) { add() }
       .interactiveDismissDisabled(sending)
     }
     .presentationDetents([.medium, .large])

@@ -10,14 +10,16 @@
 import { getProviders, signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
 import Modal from "@/components/common/Modal";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import RevealRoot from "@/components/RevealRoot";
+import SigningInCover from "@/components/SigningInCover";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { REVEAL_STAGGER_CLASS } from "@/lib/reveal";
 import {
@@ -49,6 +51,10 @@ export default function LoginPage() {
   );
 }
 
+// Passwords report their own failures in place, so an ?error= is only ever
+// Google's.
+const GOOGLE_FAILED = "Google sign-in didn't go through. Try again.";
+
 function LoginForm() {
   const router = useRouter();
   // Where to go after a successful login. proxy.ts appends ?callbackUrl when it
@@ -77,6 +83,7 @@ function LoginForm() {
   // no org yet is bounced to /join before it can reach anything, and that gate
   // is what consumes it (otherwise it just expires).
   const goAfterLogin = () => {
+    setLeaving(true);
     router.push(callbackUrl);
     router.refresh();
   };
@@ -84,6 +91,22 @@ function LoginForm() {
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // On the way out (to Google, or into the app): the loading screen covers the
+  // form until the next page replaces it, so it never looks like nothing
+  // happened.
+  const [leaving, setLeaving] = useState(false);
+  const comeBack = useCallback(() => {
+    setLeaving(false);
+    setSubmitting(false);
+  }, []);
+  const goToGoogle = () => {
+    setError("");
+    setLeaving(true);
+    signIn("google", { callbackUrl }).catch(() => {
+      comeBack();
+      setError(GOOGLE_FAILED);
+    });
+  };
 
   // Sign-in fields
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
@@ -139,6 +162,18 @@ function LoginForm() {
     );
   }, [searchParams, rawCallback]);
 
+  // NextAuth sends a sign-in that fell over (or was refused at Google) back
+  // here with ?error=…. Say so, or it reads as the button doing nothing.
+  useEffect(() => {
+    if (!searchParams.get("error")) return;
+    setError(GOOGLE_FAILED);
+    replaceUrl(
+      rawCallback
+        ? `/login?callbackUrl=${encodeURIComponent(rawCallback)}`
+        : "/login"
+    );
+  }, [searchParams, rawCallback]);
+
   function switchMode(next: "signin" | "signup") {
     setMode(next);
     setError("");
@@ -181,7 +216,7 @@ function LoginForm() {
       setError("Couldn't continue with Google — sign up with a password instead.");
       return;
     }
-    signIn("google", { callbackUrl });
+    goToGoogle();
   }
 
   async function onSignIn(e: FormEvent) {
@@ -264,6 +299,7 @@ function LoginForm() {
 
   return (
     <div className="relative flex min-h-[70vh] items-center justify-center">
+      {leaving && <SigningInCover onBack={comeBack} />}
       {/* The same soft wash the home page opens on, so arriving here from
           "Sign in" doesn't drop you onto flat grey. Decorative and inert: it
           takes no space and is hidden from the accessibility tree. */}
@@ -286,10 +322,10 @@ function LoginForm() {
           <div className="mb-3 flex justify-center">
             <Logo className="h-12 w-12" />
           </div>
-          <h1 className="mb-1 text-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-            TapWorship
+          <h1 className="mb-2 flex justify-center">
+            <Wordmark className="h-8 w-auto" />
           </h1>
-          <p className="mb-6 text-center text-sm text-gray-500">
+          <p className="mb-6 text-center text-sm text-gray-500 dark:text-gray-400">
             {mode === "signin" ? "Sign in to your account" : "Create your account"}
           </p>
 
@@ -300,12 +336,12 @@ function LoginForm() {
                   type="button"
                   variant="secondary"
                   className="w-full"
-                  onClick={() => signIn("google", { callbackUrl })}
+                  onClick={goToGoogle}
                 >
                   Continue with Google
                 </Button>
               </div>
-              <div className="my-4 flex items-center gap-3 text-xs text-gray-400">
+              <div className="my-4 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                 <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
                 or
                 <span className="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
@@ -407,14 +443,14 @@ function LoginForm() {
             </form>
           )}
 
-          <div className="mt-6 text-center text-sm text-gray-500">
+          <div className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
             {mode === "signin" ? (
               <>
                 Don&rsquo;t have an account?{" "}
                 <button
                   type="button"
                   onClick={() => switchMode("signup")}
-                  className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   Sign up
                 </button>
@@ -425,7 +461,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => switchMode("signin")}
-                  className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   Sign in
                 </button>
@@ -494,7 +530,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => useExistingAccount(c)}
-                  className="mt-2 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="mt-2 text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                 >
                   {c.isPlaceholder
                     ? "That's me — sign up with that email"
@@ -540,7 +576,7 @@ function VersionFooter() {
   const repo = "https://github.com/dwongbound/worship-scheduler";
 
   return (
-    <p className="mt-4 text-center text-xs text-gray-400">
+    <p className="mt-4 text-center text-xs text-gray-500 dark:text-gray-400">
       v{version}
       {sha && (
         <>

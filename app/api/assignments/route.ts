@@ -1,21 +1,16 @@
 // GET /api/assignments — the current user's upcoming assignments with set
-// details (?orgId= narrows to one org — the My Sets org filter).
-// Powers the "My Sets" list on the Swaps tab.
+// details (?orgId= narrows to one org — the My Schedule org filter).
+// Powers the "My Schedule" list on the Swaps tab.
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { resolveOrgScope } from "@/lib/org";
+import { getScopedUser } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
+  const viewer = await getScopedUser(req.nextUrl.searchParams.get("orgId"));
+  if (!viewer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const scope = await resolveOrgScope(
-    user.id,
-    req.nextUrl.searchParams.get("orgId")
-  );
+  const { user, scope } = viewer;
 
   const assignments = await prisma.assignment.findMany({
     where: {

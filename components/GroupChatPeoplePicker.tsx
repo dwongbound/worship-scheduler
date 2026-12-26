@@ -4,6 +4,8 @@
 // 10 AM chat without being on those sets. Chips for who's in, and a type-ahead
 // to add more. Controlled: the weekly set time form owns the list and saves it
 // with the rest of the time (SetTemplateChatMember).
+// Org settings reuses it for the org-wide list (OrgMembership.alwaysInGroupChats),
+// which every chat gets as well; `title`, `hint` and `inputLabel` say which.
 import { useState } from "react";
 import type { ApiAdminUser } from "@/lib/types";
 
@@ -12,11 +14,17 @@ export default function GroupChatPeoplePicker({
   selectedIds,
   onChange,
   disabled,
+  title = "Also add to the group chat",
+  hint = "Added to this set\u2019s Slack chat every week, on top of the org\u2019s own list, even when they aren\u2019t on it.",
+  inputLabel = "Add someone to this set's group chat",
 }: {
   users: ApiAdminUser[];
   selectedIds: string[];
   onChange: (ids: string[]) => void;
   disabled?: boolean;
+  title?: string;
+  hint?: string;
+  inputLabel?: string;
 }) {
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
@@ -46,10 +54,8 @@ export default function GroupChatPeoplePicker({
 
   return (
     <div>
-      <p className="mb-1 text-sm font-medium">Also add to the group chat</p>
-      <p className="mb-2 text-sm text-gray-500">
-        Added to this set&rsquo;s Slack chat every week, even when they aren&rsquo;t on it.
-      </p>
+      <p className="mb-1 text-sm font-medium">{title}</p>
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">{hint}</p>
       <div className="flex flex-wrap items-center gap-2">
         {chosen.map((u) => (
           <span
@@ -73,7 +79,7 @@ export default function GroupChatPeoplePicker({
               onClick={() => onChange(selectedIds.filter((id) => id !== u.id))}
               aria-label={`Remove ${u.name}`}
               title="Remove"
-              className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-600 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
+              className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-700 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
             >
               <svg viewBox="0 0 14 14" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
@@ -99,7 +105,7 @@ export default function GroupChatPeoplePicker({
               // The suggestions cancel this with onMouseDown, so a click lands.
               onBlur={close}
               placeholder="Start typing a name…"
-              aria-label="Add someone to this set's group chat"
+              aria-label={inputLabel}
               className="w-56 rounded-full border border-gray-300 bg-white px-3 py-1 text-base sm:text-sm
                 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500
                 dark:border-gray-600 dark:bg-gray-800"
@@ -107,7 +113,7 @@ export default function GroupChatPeoplePicker({
             {query.trim() && (
               <ul className="absolute left-0 top-full z-10 mt-1 max-h-56 w-64 overflow-y-auto overscroll-contain rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
                 {matches.length === 0 ? (
-                  <li className="px-3 py-1.5 text-sm text-gray-400">No matches.</li>
+                  <li className="px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400">No matches.</li>
                 ) : (
                   matches.map((u) => (
                     <li key={u.id}>
@@ -118,7 +124,7 @@ export default function GroupChatPeoplePicker({
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
                       >
                         <span>{u.name}</span>
-                        {!u.slackConnected && <span className="text-xs text-gray-400">(no Slack linked)</span>}
+                        {!u.slackConnected && <span className="text-xs text-gray-500 dark:text-gray-400">(no Slack linked)</span>}
                       </button>
                     </li>
                   ))

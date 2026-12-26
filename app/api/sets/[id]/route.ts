@@ -6,13 +6,15 @@
 // PATCH /api/sets/:id — edit a set's notes (org admins + the set's worship
 // leader, who runs it), its designated MD (org admins only), its private flag
 // (org admins only), whether it requires an MD (org admins only), its team
-// shape (org admins only), or its guest teams (org admins only).
+// shape (org admins only), its guest teams (org admins only), or when it is,
+// how long and what it's called (org admins only; people stay in their seats).
 // Send { notes }, { mdUserId } (null clears the MD), { isPrivate },
-// { requiresMD }, { slotCapacities } (null = go back to the default shape), or
+// { requiresMD }, { slotCapacities } (null = go back to the default shape),
+// { startsAt, durationMinutes, label } (any of them; label null = no name), or
 // { guestTeams } (the full replacement list — see lib/guestTeams.ts).
 //
 // The plain columns (notes / isPrivate / requiresMD / slotCapacities /
-// groupChatLeadDays) may be sent TOGETHER and are applied in one update — the
+// groupChatLeadDays / startsAt / durationMinutes / label) may be sent TOGETHER and are applied in one update — the
 // set detail modal stages its edits and commits them in a single click.
 // { mdUserId } and { guestTeams } each stay a request of their own: the MD is
 // validated against the set's final roster, and guest teams answer with the
@@ -24,10 +26,10 @@
 // cascade). Used by the "Delete set" button in the set detail modal.
 import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionUser, isSuperAdmin } from "@/lib/auth";
-import { requireOrgAdminFor, resolveOrgScope } from "@/lib/org";
+import { getScopedUser, requireOrgAdminFor } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import { visibleSetsFilter } from "@/lib/sets";
-import { SET_INCLUDE, withPendingOwners } from "@/lib/setPayload";
+import { loadSets } from "@/lib/setPayload";
 // Value import (not `import type`) — Prisma.DbNull is a runtime sentinel.
 import { Prisma } from "@/lib/generated/prisma/client";
 import { isValidMD } from "@/lib/md";
@@ -50,30 +52,25 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const user = await getSessionUser();
-  if (!user) {
+  const viewer = await getScopedUser(null);
+  if (!viewer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const { user, scope } = viewer;
 
   // Scoped to the orgs this person can see, then filtered by the same
   // private-set rule as the list — a link to a set they aren't allowed to see
   // is a 404, exactly as if it didn't exist.
-  const scope = await resolveOrgScope(user.id, null);
-  const set = await prisma.set.findFirst({
-    where: {
-      id,
-      orgId: { in: scope },
-      ...visibleSetsFilter({
-        userId: user.id,
-        isSuperAdmin: isSuperAdmin(user.email),
-      }),
-    },
-    include: SET_INCLUDE,
+  const [set] = await loadSets({
+    id,
+    orgId: { in: scope },
+    ...visibleSetsFilter({
+      userId: user.id,
+      isSuperAdmin: isSuperAdmin(user.email),
+    }),
   });
   if (!set) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const [withOwners] = await withPendingOwners([set]);
-  return NextResponse.json(withOwners);
+  return NextResponse.json(set);
 }
 
 export async function PATCH(
@@ -93,7 +90,8 @@ export async function PATCH(
   const editingRequiresMD = "requiresMD" in body;
   const editingGroupChatLead = "groupChatLeadDays" in body;
   const editingCapacities = "slotCapacities" in body;
-  // Only a plain notes edit (not MD/privacy/requiresMD/group-chat/shape/guests)
+  const editingDetails = "startsAt" in body || "durationMinutes" in body || "label" in body;
+  // Only a plain notes edit (none of the above)
   // needs a notes string.
   if (
     !editingMD &&
@@ -102,6 +100,7 @@ export async function PATCH(
     !editingRequiresMD &&
     !editingGroupChatLead &&
     !editingCapacities &&
+    !editingDetails &&
     typeof body.notes !== "string"
   ) {
     return NextResponse.json({ error: "notes is required" }, { status: 400 });
@@ -129,7 +128,8 @@ export async function PATCH(
     !editingGuestTeams &&
     !editingRequiresMD &&
     !editingGroupChatLead &&
-    !editingCapacities
+    !editingCapacities &&
+    !editingDetails
   ) {
     const leaderSlot = await prisma.assignment.findFirst({
       where: { setId: id, userId: user.id, role: "WORSHIP_LEADER" },
@@ -338,6 +338,29 @@ export async function PATCH(
       );
     }
     data.isPrivate = body.isPrivate;
+  }
+
+  if (body.startsAt !== undefined) {
+    const startsAt = new Date(typeof body.startsAt === "string" ? body.startsAt : "");
+    if (Number.isNaN(startsAt.getTime())) {
+      return NextResponse.json({ error: "Invalid start time" }, { status: 400 });
+    }
+    data.startsAt = startsAt;
+  }
+
+  if (body.durationMinutes !== undefined) {
+    const minutes = body.durationMinutes;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 24 * 60) {
+      return NextResponse.json({ error: "Invalid length" }, { status: 400 });
+    }
+    data.durationMinutes = minutes;
+  }
+
+  if (body.label !== undefined) {
+    if (body.label !== null && typeof body.label !== "string") {
+      return NextResponse.json({ error: "Invalid name" }, { status: 400 });
+    }
+    data.label = body.label?.trim() || null;
   }
 
   // Notes are the one field a non-admin (the set's worship leader) may edit,
