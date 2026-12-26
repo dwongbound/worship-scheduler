@@ -192,12 +192,7 @@ struct MemberRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(TeamList.initials(user.name))
-        .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.twAccent)
-        .frame(width: 30, height: 30)
-        .background(Circle().fill(Color.twAccentSoft))
-        .accessibilityHidden(true)
+      InitialsAvatar(name: user.name)
       if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 4) {
           nameLine

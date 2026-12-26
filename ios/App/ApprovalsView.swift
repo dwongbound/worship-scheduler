@@ -234,11 +234,7 @@ struct ApprovalCard: View {
 
   private func person(_ name: String, leaving: Bool) -> some View {
     HStack(spacing: 6) {
-      Text(TeamList.initials(name))
-        .font(TW.caption.weight(.semibold))
-        .foregroundStyle(leaving ? Color.secondary : Color.twAccent)
-        .frame(width: 30, height: 30)
-        .background(Circle().fill(leaving ? Color.secondary.opacity(0.15) : Color.twAccentSoft))
+      InitialsAvatar(name: name, dimmed: leaving)
       Text(name)
         .font(TW.body.weight(leaving ? .regular : .medium))
         .foregroundStyle(leaving ? Color.secondary : Color.primary)

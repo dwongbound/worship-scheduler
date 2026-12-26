@@ -3,13 +3,42 @@ import TapWorshipKit
 
 // The web's set card pieces: a date tile, teal role chips, a team pill.
 
+/// The soft accent tile a set row leads with (date, weekday or time). It grows
+/// with Dynamic Type so its text never truncates to "M…", but stops growing at
+/// accessibility2: past that the tile would eat the row and squeeze the name
+/// beside it. The tile's facts are read in the row's own label anyway.
+struct AccentTile<Content: View>: View {
+  let width: CGFloat
+  let height: CGFloat
+  @ViewBuilder let content: Content
+  @ScaledMetric private var scale: CGFloat
+
+  init(width: CGFloat, height: CGFloat, relativeTo style: Font.TextStyle, @ViewBuilder content: () -> Content) {
+    self.width = width
+    self.height = height
+    self.content = content()
+    _scale = ScaledMetric(wrappedValue: 1, relativeTo: style)
+  }
+
+  var body: some View {
+    content
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+      .padding(.horizontal, 4)
+      .frame(width: width * scale, height: height * scale)
+      .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .accessibilityHidden(true)
+  }
+}
+
+extension View {
+  /// The cap every AccentTile (and its text) stops growing at.
+  func tileTypeCap() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
+}
+
 /// "NOV / 22" in a soft teal tile, leading a set's card.
 struct DateTile: View {
   let date: Date
-  // Grows with the text inside it (2026-12-25): a fixed 52×60 clipped the
-  // day number at the larger Dynamic Type sizes. Same size at the default.
-  @ScaledMetric(relativeTo: .title2) private var width: CGFloat = 52
-  @ScaledMetric(relativeTo: .title2) private var height: CGFloat = 60
 
   private func part(_ style: Date.FormatStyle) -> String {
     var s = style
@@ -18,20 +47,41 @@ struct DateTile: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      Text(part(.dateTime.month(.abbreviated)).uppercased())
-        .font(TW.caption2.weight(.bold))
-        .foregroundStyle(Color.twAccent)
-      Text(part(.dateTime.day()))
-        .font(TW.title2.weight(.bold))
-        .monospacedDigit()
-      Text(part(.dateTime.weekday(.abbreviated)))
-        .font(TW.caption2)
-        .foregroundStyle(.secondary)
+    AccentTile(width: 52, height: 60, relativeTo: .title2) {
+      VStack(spacing: 0) {
+        Text(part(.dateTime.month(.abbreviated)).uppercased())
+          .font(TW.caption2.weight(.bold))
+          .foregroundStyle(Color.twAccent)
+        Text(part(.dateTime.day()))
+          .font(TW.title2.weight(.bold))
+          .monospacedDigit()
+        Text(part(.dateTime.weekday(.abbreviated)))
+          .font(TW.caption2)
+          .foregroundStyle(.secondary)
+      }
     }
-    .frame(width: width, height: height)
-    .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    .accessibilityHidden(true)
+    .tileTypeCap()
+  }
+}
+
+/// A person's initials in a soft accent circle. Grows with the text up to
+/// 44pt, and the letters shrink to fit rather than turning into "…".
+struct InitialsAvatar: View {
+  let name: String
+  var dimmed = false
+  @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 30
+
+  var body: some View {
+    let side = min(size, 44)
+    Text(TeamList.initials(name))
+      .font(TW.caption.weight(.semibold))
+      .lineLimit(1)
+      .minimumScaleFactor(0.5)
+      .padding(3)
+      .foregroundStyle(dimmed ? Color.secondary : Color.twAccent)
+      .frame(width: side, height: side)
+      .background(Circle().fill(dimmed ? Color.secondary.opacity(0.15) : Color.twAccentSoft))
+      .accessibilityHidden(true)
   }
 }
 
