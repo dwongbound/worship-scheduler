@@ -1,4 +1,8 @@
+// CGFloat comes from here on Apple systems and from Foundation on Linux, where
+// the kit's checks run in CI.
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 
 /// The tab swipe's rules, kept apart from the view so the Checks can pin
