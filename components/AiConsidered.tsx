@@ -47,7 +47,7 @@ export default function AiConsidered({ report }: { report: AiReport }) {
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left"
       >
-        <AiIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+        <AiIcon className="h-4 w-4 text-indigo-700 dark:text-indigo-400" />
         <span className="min-w-0 flex-1">
           <span className="font-medium">What AI considered</span>
           <span className="ml-2 text-gray-500 dark:text-gray-400">{headline.join(" · ")}</span>
@@ -60,7 +60,7 @@ export default function AiConsidered({ report }: { report: AiReport }) {
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className={`h-4 w-4 shrink-0 text-gray-500 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
         >
           <path d="m5 7.5 5 5 5-5" />
         </svg>

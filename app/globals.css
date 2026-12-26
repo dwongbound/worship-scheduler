@@ -40,6 +40,34 @@
     color-scheme: dark;
   }
 
+  /* One keyboard focus ring for everything that doesn't draw its own. */
+  :focus-visible {
+    outline: 2px solid var(--brand-500, #45909f);
+    outline-offset: 2px;
+  }
+
+  /* Ticks take the accent, the org's own if it picked one. The browser's
+     default is a blue that belongs to nothing else here. A tick you can't
+     change is left to the browser, which greys it. */
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    accent-color: var(--brand-600, #3e8a9e);
+  }
+
+  /* While a dialog is up the page behind it is dimmed, but the strip reserved
+     for the scrollbar (below) belongs to no element: it is painted with the
+     root's background, and was left as a bright bar beside the dimmed page.
+     So the root wears the dimmed colour for as long as the dialog is open. */
+  html {
+    transition: background-color 0.14s ease-out;
+  }
+  html.modal-open {
+    background-color: #999;
+  }
+  html.dark.modal-open {
+    background-color: #060910;
+  }
+
   /* Phones navigate between tabs with a horizontal swipe (see Navbar.tsx). Clip
      any horizontal page overflow and disable horizontal overscroll so a swipe
      can't drag the whole page — and with it the sticky navbar — sideways.
@@ -129,6 +157,35 @@ html.dark .scrollbar-visible::-webkit-scrollbar-thumb {
     a[href]:active {
       opacity: 0.6;
     }
+  }
+}
+
+/* A control drawn smaller than a finger. On a touch screen an invisible edge
+   above and below (and a sliver at the sides) is part of the button, so it can
+   be hit at 44px without being drawn at 44px. In the components layer, so a
+   caller's own `absolute` still wins over the `relative` it needs here. */
+@layer components {
+  @media (pointer: coarse) {
+    .touch-area {
+      position: relative;
+    }
+    .touch-area::after {
+      content: "";
+      position: absolute;
+      inset: -0.375rem -0.125rem;
+    }
+  }
+}
+
+/* Someone who asked for less motion gets none of ours: colours, sizes and
+   positions change at once. Looping loaders opt out by themselves
+   (motion-safe:). Unlayered so no utility can bring the movement back. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

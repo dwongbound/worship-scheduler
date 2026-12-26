@@ -40,6 +40,8 @@ export default function Checkbox({
   // A real <label> is what makes the row clickable — no handler of our own, so
   // the tick, the focus and the keyboard behaviour stay the browser's.
   const Row = rowTarget ? "label" : "span";
+  // The box alone still answers a fingertip just around it, not only on it.
+  const Box = rowTarget ? "span" : "label";
   // A disabled box keeps its checked state but goes gray — it's showing you
   // stored data you can't edit right now, not an empty control. A muted one
   // looks the same and stays live; only the cursor tells them apart.
@@ -47,25 +49,27 @@ export default function Checkbox({
   return (
     <Row
       className={`flex items-center gap-2 text-sm ${
-        dim ? "text-gray-400 dark:text-gray-500" : ""
+        dim ? "text-gray-500 dark:text-gray-400" : ""
       } ${
         // select-none: a row you click repeatedly shouldn't highlight its own
         // text on the second click.
         rowTarget && !props.disabled ? "cursor-pointer select-none" : ""
       }`}
     >
-      <input
-        type="checkbox"
-        aria-labelledby={labelId}
-        className={`h-4 w-4 shrink-0 rounded border-gray-300 focus:ring-indigo-500
-          dark:border-gray-600 dark:bg-gray-800
-          ${props.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
-            dim
-              ? "text-gray-400 opacity-60 dark:text-gray-500"
-              : "text-indigo-600"
-          }`}
-        {...props}
-      />
+      <Box className="touch-area isolate flex shrink-0">
+        <input
+          type="checkbox"
+          aria-labelledby={labelId}
+          className={`relative z-10 h-4 w-4 shrink-0 rounded border-gray-300 focus:ring-indigo-500
+            dark:border-gray-600 dark:bg-gray-800
+            ${props.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
+              dim
+                ? "text-gray-400 opacity-60 dark:text-gray-500"
+                : "text-indigo-700"
+            }`}
+          {...props}
+        />
+      </Box>
       {/* min-w-0 so a long label truncates inside its row instead of pushing
           whatever sits beside it off the end. */}
       <span id={labelId} className="min-w-0">

@@ -192,7 +192,7 @@ test("admin opens the team management modal from the Teams card", async ({ page 
   await expect(modal.getByLabel("Add member")).toBeVisible();
   await expect(modal.getByRole("button", { name: "Delete team" })).toBeVisible();
 
-  await modal.getByRole("button", { name: "Done" }).click();
+  await modal.locator("button", { hasText: /^Close$/ }).click();
   await expect(modal).not.toBeVisible();
 });
 

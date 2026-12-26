@@ -97,7 +97,7 @@ export default function PrivacyPage() {
             href="https://developers.google.com/terms/api-services-user-data-policy"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             API Services User Data Policy
           </a>
@@ -115,7 +115,7 @@ export default function PrivacyPage() {
             href="https://myaccount.google.com/permissions"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             myaccount.google.com/permissions
           </a>
@@ -163,7 +163,7 @@ export default function PrivacyPage() {
           your organization to remove your account, or write to{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>{" "}
@@ -202,7 +202,7 @@ export default function PrivacyPage() {
           Questions about this policy or your information:{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>

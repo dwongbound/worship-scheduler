@@ -1060,14 +1060,12 @@ set and let Auto schedule keep working on the rest); every slot row
 leads with a ✕ that drops THAT slot from THAT set — capacity − 1 plus its
 occupant, written into `StagedSet.slotCapacities`, which both apply and the
 preview save persist, the same edit `SetDetailModal.deleteSlot` makes — and a
-role emptied of slots comes back via the card's "+ role" chips; the unfillable
-(red) and conflict (amber) banners ride ON the footer's action bar, bled to the
-modal's edges — the body scrolls for a long plan, so at the top they were gone
-by the time you were looking at the roles they named. The two RULE banners
-(indigo "left open by a required rule", yellow "break a scheduling rule") lead
-with `RuleAlertIcon`, a drawn circled "!", not a bare "!" character — beside
-the "⚠" the other two lead with, a lone exclamation mark read as stray
-punctuation. The per-seat marks stay a plain "!": those sit in a `Badge`,
+role emptied of slots comes back via the card's "+ role" chips; the plan's four
+warnings (red can't be filled, indigo held open by a rule, amber unavailable,
+yellow breaks a rule) are one row of `PlanNote` pills beside the plan's counts,
+each with its explanation behind an (i). The two RULE ones lead with
+`RuleAlertIcon`, a drawn circled "!", the other two with `WarnIcon`
+(`common/Glyphs.tsx`, which also draws the padlocks: no emoji). The per-seat marks stay a plain "!": those sit in a `Badge`,
 which gives them the frame this icon has to draw. Clicking a
 card's own space SELECTS it — ⌘/Ctrl+C then copies its shape + people and
 ⌘/Ctrl+V stamps them onto another selected card, ⌘/Ctrl+Z takes the last paste
@@ -1118,6 +1116,11 @@ RotalySpinner`.
 (`Dropdown` portals its menu to `<body>` so a modal can't clip it, then places
 it with `lib/dropdownPosition.ts placeMenu` — it renders the panel hidden for
 one pass to MEASURE it, since the panel's own size is half of where it can go.)
+Also `Segmented` (a two- or three-way switch), `StepControls` (Today ‹ ›),
+`CardActions` (a card's buttons), `LoadFailed` ("Couldn't load this", so a
+failed load never reads as an empty list; `fetchJsonArray`'s `onFail`) and
+`Glyphs`. The `touch-area` class (`globals.css`) widens a small control's hit
+area on touch screens without moving anything.
 Prefer extending these. (`Stepper` = number field with big − / + either side,
 replacing a native spinner — a plain text box under the hood, digits only, so
 it can be cleared and retyped; `ColorPicker` = a swatch opening a portaled

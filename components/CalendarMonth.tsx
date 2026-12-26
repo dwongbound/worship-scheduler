@@ -33,6 +33,7 @@ import Link from "next/link";
 import StatusBadge from "./StatusBadge";
 import StatusDot from "./StatusDot";
 import LoadingDots from "./common/LoadingDots";
+import StepControls from "./common/StepControls";
 import { type AssignmentStatus } from "@/lib/constants";
 import {
   CALENDAR_VISIBLE_WEEKS,
@@ -209,28 +210,7 @@ export default function CalendarMonth({
         <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           {monthLabel}
         </h2>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={goToday}
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            Today
-          </button>
-          <button
-            onClick={() => goToMonth(-1)}
-            aria-label="Previous month"
-            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            <ChevronLeft />
-          </button>
-          <button
-            onClick={() => goToMonth(1)}
-            aria-label="Next month"
-            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            <ChevronRight />
-          </button>
-        </div>
+        <StepControls unit="month" onStep={goToMonth} onToday={goToday} />
       </div>
 
       {/* Weekday labels */}
@@ -420,7 +400,11 @@ function DayChips({
           more.down ? "opacity-100" : "opacity-0"
         }`}
       >
-        <ChevronDown className="h-3 w-3 text-gray-400 dark:text-gray-500" />
+        {/* On a disc of its own: drawn straight over the fade it ran into the
+            half-hidden set's name behind it. */}
+        <span className="rounded-full bg-white p-px shadow-sm ring-1 ring-gray-200 dark:bg-gray-700 dark:ring-gray-600">
+          <ChevronDown className="h-3 w-3 text-gray-500 dark:text-gray-300" />
+        </span>
       </div>
     </div>
   );
@@ -639,7 +623,7 @@ function SlotChip({
                     )}
                     <Link
                       href={`/set-manager#cover-${covers[0].id}`}
-                      className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                      className="font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                     >
                       Take this set →
                     </Link>
@@ -669,7 +653,7 @@ function ConfirmControl({
   onConfirm: () => void;
 }) {
   if (busy) {
-    return <LoadingDots className="text-indigo-600 dark:text-indigo-400" />;
+    return <LoadingDots className="text-indigo-700 dark:text-indigo-400" />;
   }
   if (status === "CONFIRMED") {
     return (
@@ -690,33 +674,5 @@ function ConfirmControl({
     >
       Confirm
     </button>
-  );
-}
-
-function ChevronLeft() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
-      <path
-        d="M12.5 15l-5-5 5-5"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ChevronRight() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
-      <path
-        d="M7.5 5l5 5-5 5"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

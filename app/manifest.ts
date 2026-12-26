@@ -13,8 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     // Open without browser chrome, like a native app.
     display: "standalone",
-    // Splash/background while the app loads (matches bg-gray-50).
-    background_color: "#F9FAFB",
+    // Splash/background while the app loads (matches the page).
+    background_color: "#FFFFFF",
     // The installed app's title bar. A manifest takes ONE colour, so this is
     // the light nav's; the per-scheme <meta name="theme-color"> tags
     // (app/layout.tsx) override it wherever the browser reads those.

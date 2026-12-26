@@ -104,7 +104,7 @@ export default function RootLayout({
           feeds tailwind its JS config through `@config`, and relying on that to
           reach v4's default-font plumbing is fragile. One class removes the
           guesswork. */}
-      <body className="min-h-screen bg-gray-50 font-sans text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100">
+      <body className="min-h-screen bg-white font-sans text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100">
         <Providers>
           {/* SwipeProvider wraps the navbar (which registers the tab list) and
               the pager (which runs the swipe gesture) so they share drag state. */}

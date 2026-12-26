@@ -32,7 +32,7 @@ export default function AiWorking({ sets, onSkip }: { sets: number; onSkip: () =
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-xs rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-gray-800">
-        <RotalySpinner className="mx-auto h-10 w-10 text-indigo-600 dark:text-indigo-400" />
+        <RotalySpinner className="mx-auto h-10 w-10 text-indigo-700 dark:text-indigo-400" />
         <p className="mt-4 flex items-center justify-center gap-1.5 font-semibold" role="status">
           <AiIcon className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
           AI is scheduling

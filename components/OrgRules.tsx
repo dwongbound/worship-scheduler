@@ -356,7 +356,7 @@ export default function OrgRules({ orgId }: { orgId: string }) {
     return (
       <div>
         <Heading />
-        <p className="text-sm text-gray-400">{error || "Loading…"}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{error || "Loading…"}</p>
       </div>
     );
   }
@@ -456,7 +456,7 @@ function Heading() {
         <p className="text-sm font-medium">Scheduling rules</p>
         <InfoTooltip text="Auto schedule normally rotates people fairly. Rules let you steer it: who to pick first, who to keep together or apart, who plays both of two sets, and how often someone serves. They apply to every team in this org. Picking people by hand is never blocked." />
       </div>
-      <p className="text-sm text-gray-500">How Auto schedule picks people.</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400">How Auto schedule picks people.</p>
     </div>
   );
 }
@@ -485,7 +485,7 @@ function RuleSection({
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
       </header>
       {count === 0 ? (
-        <p className="px-3 py-3 text-sm text-gray-400">{empty}</p>
+        <p className="px-3 py-3 text-sm text-gray-500 dark:text-gray-400">{empty}</p>
       ) : (
         <div className="max-h-64 overflow-y-auto overscroll-contain" data-no-pull>
           {children}
@@ -576,12 +576,11 @@ function RuleRowBody({
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="dangerGhost"
             size="sm"
             onClick={onDelete}
             disabled={busy}
             aria-label={`Delete: ${sentence}`}
-            className="!text-red-600 dark:!text-red-400"
           >
             Delete
           </Button>
@@ -696,13 +695,13 @@ function SortablePreferenceRow({
         {...attributes}
         {...listeners}
         aria-label={`Drag preference ${rank} to reorder`}
-        className="flex shrink-0 cursor-grab touch-none items-center text-gray-400
+        className="flex shrink-0 cursor-grab touch-none items-center text-gray-500 dark:text-gray-400
           hover:text-gray-600 focus:outline-none focus-visible:text-indigo-600
           active:cursor-grabbing dark:hover:text-gray-200"
       >
         <GripIcon />
       </span>
-      <span className="w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-400">
+      <span className="w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-500 dark:text-gray-400">
         {rank}
       </span>
       <div className="flex shrink-0 flex-col">
@@ -1039,7 +1038,7 @@ function RuleBuilder({
             weekly ? "share a player each week" : "share a player"
           )}
           {weekly && options.templates.length < 2 && (
-            <p className="w-full text-xs text-amber-600 dark:text-amber-400">
+            <p className="w-full text-xs text-amber-700 dark:text-amber-400">
               This needs two recurring sets. Add them on the Create tab first.
             </p>
           )}
@@ -1121,7 +1120,7 @@ function RuleBuilder({
             placeholder="Keep the electric guitarists spread out, and pair newer singers with an experienced worship leader."
             className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 sm:text-sm dark:border-gray-600 dark:bg-gray-900"
           />
-          <p className="mt-1 text-right text-xs text-gray-400">
+          <p className="mt-1 text-right text-xs text-gray-500 dark:text-gray-400">
             {draft.text.length}/{AI_RULE_MAX_CHARS}
           </p>
         </div>
@@ -1217,7 +1216,7 @@ function RuleBuilder({
               right out of view. */}
           <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1">
             {matchingKinds.length === 0 && (
-              <p className="px-1 py-2 text-xs text-gray-400">No rule kinds match.</p>
+              <p className="px-1 py-2 text-xs text-gray-500 dark:text-gray-400">No rule kinds match.</p>
             )}
             {matchingKinds.map((k) => (
               <button
@@ -1321,7 +1320,7 @@ function RuleBuilder({
           )}
         </div>
       ) : (
-        <p className="text-sm text-gray-400">{params}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{params}</p>
       )}
 
       {clash && (

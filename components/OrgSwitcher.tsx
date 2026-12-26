@@ -94,7 +94,7 @@ export default function OrgSwitcher() {
 
   const itemClass = (selected: boolean) =>
     `block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${
-      selected ? "font-semibold text-indigo-600 dark:text-indigo-400" : ""
+      selected ? "font-semibold text-indigo-700 dark:text-indigo-400" : ""
     }`;
 
   const trigger = (
@@ -168,7 +168,7 @@ export default function OrgSwitcher() {
           <>
             <div
               onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-indigo-600 dark:text-indigo-400"
+              className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-indigo-700 dark:text-indigo-400"
             >
               All orgs
               <InfoTooltip side="bottom" text={lockedNote(pathname)} />

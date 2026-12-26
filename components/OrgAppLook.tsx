@@ -271,7 +271,7 @@ function Section({
             {saved ? "✓ Saved" : ""}
           </span>
         </div>
-        <p className="mt-1 max-w-xl text-sm text-gray-500">{hint}</p>
+        <p className="mt-1 max-w-xl text-sm text-gray-500 dark:text-gray-400">{hint}</p>
       </div>
       {children}
       {error && <p className="text-sm text-red-600">{error}</p>}

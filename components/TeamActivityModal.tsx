@@ -94,7 +94,7 @@ function ActivityRow({ event }: { event: ApiActivityEvent }) {
   const { actor, tokens } = describeSetHistoryEvent(event);
   return (
     <li className="py-2.5 first:pt-0 last:pb-0">
-      <div className="text-xs text-gray-400 dark:text-gray-500">
+      <div className="text-xs text-gray-500 dark:text-gray-400">
         {formatDay(event.createdAt)} · {formatTime(event.createdAt)} ({actor}) ·{" "}
         {event.set.label ?? "Worship Set"}
         {event.teamName ? ` · ${event.teamName}` : ""}

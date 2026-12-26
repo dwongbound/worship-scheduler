@@ -394,7 +394,7 @@ export default function PlayerSelect({
         onMouseLeave={() => onHoverChange?.(null)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1 text-left text-sm disabled:opacity-50
+        className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1 max-sm:py-2 text-left text-sm disabled:opacity-50
           ${
             // Exactly one border-colour utility, like the backgrounds below.
             // The warning wins the edge: it is the thing you came to notice.
@@ -443,7 +443,7 @@ export default function PlayerSelect({
             inactive={selected?.inactive}
           />
           {selected?.tag && (
-            <span className="shrink-0 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+            <span className="shrink-0 text-xs font-medium text-indigo-700 dark:text-indigo-400">
               {selected.tag}
             </span>
           )}
@@ -504,7 +504,7 @@ function OptionRow({
             active
               ? "font-medium text-indigo-700 dark:text-indigo-200"
               : dim
-                ? "text-gray-400 dark:text-gray-500"
+                ? "text-gray-500 dark:text-gray-400"
                 : "text-gray-800 dark:text-gray-100"
           }`}
       >
@@ -514,7 +514,7 @@ function OptionRow({
         </span>
         {count !== undefined && count > 0 && (
           <span
-            className="shrink-0 text-xs text-gray-400 dark:text-gray-500"
+            className="shrink-0 text-xs text-gray-500 dark:text-gray-400"
             // Which window was counted is the caller's business — a fixed
             // month in the set detail modal, the admin's pick in the review
             // workspace — so the caller names it and this only says how many.
