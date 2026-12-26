@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import RotalySpinner, { AMBER_QUARTER, WHEEL_QUARTERS } from "@/components/common/RotalySpinner";
 import { wheelAccent } from "@/lib/webAccent";
 import config from "@/tailwind.config";
-import LoadingScreen, { splashIcon } from "@/components/common/LoadingScreen";
+import { APP_NAME } from "@/lib/brand";
+import LoadingScreen, { WheelLoadingScreen, splashIcon } from "@/components/common/LoadingScreen";
 import { DEFAULT_LOOK } from "@/lib/orgBranding";
 
 /** The lit quarter's class in the brand look: the org's colour, else amber. */
@@ -100,12 +101,26 @@ describe("RotalySpinner", () => {
     expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "ink" })).toBeNull();
     expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "teal" })).toBeNull();
     // The default look (the server render, a first visit) draws the wheel.
-    expect(renderToStaticMarkup(createElement(LoadingScreen))).toContain("animate-wheel");
+    expect(renderToStaticMarkup(createElement(WheelLoadingScreen))).toContain("animate-wheel");
     // No line under the name (Dylan 2026-12-22).
-    expect(renderToStaticMarkup(createElement(LoadingScreen))).not.toMatch(/<p[ >]/);
+    expect(renderToStaticMarkup(createElement(WheelLoadingScreen))).not.toMatch(/<p[ >]/);
   });
 
-  it("is what the full-screen loader and the pull-to-refresh mark show", () => {
+  // Dylan 2026-12-26: the old loader is back "for now". Switching LOADER to
+  // "wheel" in LoadingScreen.tsx means dropping this test.
+  it("steps aside for the tapestry splash, whose every animation is defined", () => {
+    const html = renderToStaticMarkup(createElement(LoadingScreen));
+    expect(html).toContain(APP_NAME);
+    expect(html).not.toContain("animate-wheel");
+    const theme = config.theme?.extend as { keyframes: object; animation: object };
+    for (const name of ["equalize", "pulse-name", "radiate"]) {
+      expect(html).toContain(`motion-safe:animate-${name}`);
+      expect(theme.keyframes).toHaveProperty([name]);
+      expect(theme.animation).toHaveProperty([name]);
+    }
+  });
+
+  it("is what the wheel's full-screen loader and the pull-to-refresh mark show", () => {
     expect(read("components", "common", "LoadingScreen.tsx")).toContain('<RotalySpinner look="brand"');
     expect(read("components", "common", "LoadingScreen.tsx")).toContain("accent={remembered?.brandColor}");
     expect(read("components", "PullToRefresh.tsx")).toContain("<RotalySpinner");

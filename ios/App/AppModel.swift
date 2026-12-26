@@ -59,6 +59,41 @@ final class AppModel {
     assistant.app = self
   }
 
+  // ── The full-screen loader while signing in (SigningInCover) ──
+
+  /// When the current sign-in began waiting; nil when none is under way.
+  private(set) var signingInSince: Date?
+  var signingIn: Bool { signingInSince != nil }
+  private var signInTask: Task<Void, Never>?
+  /// The loader is still on screen, its fade out included. Longer than
+  /// `signingIn`: SigningInCover clears it once it has really gone.
+  var signInCoverShowing = false
+
+  /// Runs a sign-in (or sign-up) under the full-screen loader. `work` shows
+  /// its own errors on the form, which is back the moment it returns.
+  func runSignIn(_ work: @escaping @MainActor () async -> Void) {
+    guard !signingIn else { return }
+    signingInSince = .now
+    signInCoverShowing = true
+    signInTask = Task {
+      await work()
+      // Signed in: hold the loader while the app's first screen draws
+      // underneath, so it fades onto a finished page.
+      if session != nil { try? await Task.sleep(for: .milliseconds(500)) }
+      signingInSince = nil
+      signInTask = nil
+    }
+  }
+
+  /// Back from Google's sheet: the time spent there isn't the app being slow.
+  func restartSignInWait() {
+    if signingIn { signingInSince = .now }
+  }
+
+  /// The loader's Back: stop waiting and show the form again. The work sees
+  /// its task cancelled and says nothing.
+  func giveUpSignIn() { signInTask?.cancel() }
+
   func signIn(username: String, password: String) async throws {
     let session = try await api.signIn(username: username, password: password)
     store.save(session)

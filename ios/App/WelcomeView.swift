@@ -84,7 +84,6 @@ struct SignUpView: View {
   @State private var password = ""
   @State private var confirm = ""
   @State private var orgKey = ""
-  @State private var working = false
   @State private var error: String?
   @State private var errorTick = 0
   @State private var nameConflicts: [ExistingAccount]?
@@ -141,7 +140,7 @@ struct SignUpView: View {
           .autocorrectionDisabled()
           .submitLabel(.join)
           .focused($focus, equals: .key)
-          .onSubmit { Task { await submit() } }
+          .onSubmit { submit() }
       } footer: {
         if let error {
           Label(error, systemImage: "exclamationmark.circle")
@@ -152,16 +151,9 @@ struct SignUpView: View {
       }
 
       Section {
-        Button {
-          Task { await submit() }
-        } label: {
-          ZStack {
-            Text("Create account").opacity(working ? 0 : 1)
-            if working { ProgressView().tint(.white).accessibilityLabel("Creating your account") }
-          }
-        }
+        Button("Create account") { submit() }
         .buttonStyle(ActionButtonStyle(kind: .primary))
-        .disabled(problem != nil || working)
+        .disabled(problem != nil || model.signingIn)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
       } footer: {
@@ -189,7 +181,7 @@ struct SignUpView: View {
       Button("It's me, I'll sign in instead") { nameConflicts = nil }
       Button("Not me, create my account") {
         nameConflicts = nil
-        Task { await submit(allowDuplicateName: true) }
+        submit(allowDuplicateName: true)
       }
     } message: { accounts in
       let first = accounts.first
@@ -197,12 +189,16 @@ struct SignUpView: View {
     }
   }
 
-  private func submit(allowDuplicateName: Bool = false) async {
-    guard problem == nil, !working else { return }
+  /// Under the full-screen loader until they're in the app, or an error or
+  /// question brings the form back.
+  private func submit(allowDuplicateName: Bool = false) {
+    guard problem == nil, !model.signingIn else { return }
     focus = nil
-    working = true
     error = nil
-    defer { working = false }
+    model.runSignIn { await createAccount(allowDuplicateName: allowDuplicateName) }
+  }
+
+  private func createAccount(allowDuplicateName: Bool) async {
     var request = form.cleaned
     request.allowDuplicateName = allowDuplicateName
     do {
@@ -218,6 +214,7 @@ struct SignUpView: View {
     } catch APIError.nameConflicts(let accounts) {
       nameConflicts = accounts
     } catch {
+      guard !Task.isCancelled else { return }
       if let message = model.handle(error) {
         self.error = message
         errorTick += 1

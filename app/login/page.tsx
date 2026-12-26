@@ -54,6 +54,7 @@ export default function LoginPage() {
 // Passwords report their own failures in place, so an ?error= is only ever
 // Google's.
 const GOOGLE_FAILED = "Google sign-in didn't go through. Try again.";
+const NO_ANSWER = "Couldn't reach the server. Try again.";
 
 function LoginForm() {
   const router = useRouter();
@@ -91,9 +92,11 @@ function LoginForm() {
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // On the way out (to Google, or into the app): the loading screen covers the
-  // form until the next page replaces it, so it never looks like nothing
-  // happened.
+  // On the way out (to Google, or into the app). The loading screen covers the
+  // form from the press (`submitting`) until the next page replaces it, for
+  // every way in (Dylan 2026-12-26: "a full screen loader, not just a subtle
+  // in button loader"). The form stays mounted under it, so a wrong password
+  // comes back to what was typed.
   const [leaving, setLeaving] = useState(false);
   const comeBack = useCallback(() => {
     setLeaving(false);
@@ -210,8 +213,8 @@ function LoginForm() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: googleEmail }),
-    });
-    if (!res.ok) {
+    }).catch(() => null);
+    if (!res?.ok) {
       setSubmitting(false);
       setError("Couldn't continue with Google — sign up with a password instead.");
       return;
@@ -228,9 +231,14 @@ function LoginForm() {
       redirect: false,
       username: usernameOrEmail,
       password,
-    });
+    }).catch(() => null);
     setSubmitting(false);
-    if (result?.error) {
+    // No connection: say so, rather than leave the loading screen up for good.
+    if (!result) {
+      setError(NO_ANSWER);
+      return;
+    }
+    if (result.error) {
       setError("Invalid username or password.");
     } else {
       goAfterLogin();
@@ -264,7 +272,12 @@ function LoginForm() {
         // Only sent on the second pass, after they've seen the warning.
         allowDuplicateName: allowDuplicateName || undefined,
       }),
-    });
+    }).catch(() => null);
+    if (!res) {
+      setError(NO_ANSWER);
+      setSubmitting(false);
+      return;
+    }
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       // "There's already an account for you — prove you're in the org." Reveal
@@ -287,9 +300,9 @@ function LoginForm() {
       redirect: false,
       username: email,
       password: signupPassword,
-    });
+    }).catch(() => null);
     setSubmitting(false);
-    if (result?.error) {
+    if (!result || result.error) {
       setError("Account created — please sign in.");
       switchMode("signin");
     } else {
@@ -299,7 +312,7 @@ function LoginForm() {
 
   return (
     <div className="relative flex min-h-[70vh] items-center justify-center">
-      {leaving && <SigningInCover onBack={comeBack} />}
+      {(submitting || leaving) && <SigningInCover onBack={comeBack} />}
       {/* The same soft wash the home page opens on, so arriving here from
           "Sign in" doesn't drop you onto flat grey. Decorative and inert: it
           takes no space and is hidden from the accessibility tree. */}
@@ -372,7 +385,7 @@ function LoginForm() {
               />
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button type="submit" disabled={submitting} className="w-full">
-                {submitting ? "Signing in…" : "Sign in"}
+                Sign in
               </Button>
             </form>
           ) : (
@@ -432,13 +445,7 @@ function LoginForm() {
               )}
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button type="submit" disabled={submitting} className="w-full">
-                {submitting
-                  ? needsOrgKey
-                    ? "Claiming account…"
-                    : "Creating account…"
-                  : needsOrgKey
-                    ? "Claim my account"
-                    : "Sign up"}
+                {needsOrgKey ? "Claim my account" : "Sign up"}
               </Button>
             </form>
           )}
