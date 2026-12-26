@@ -15,12 +15,12 @@ import Anthropic from "@anthropic-ai/sdk";
 
 /**
  * What the AI is for. A schedule is one big careful answer; a chat message is
- * small and there are many of them, so it gets a cheaper model.
+ * small and there are many of them, so it gets the smallest model.
  */
 export type AiUse = "schedule" | "chat";
 const DEFAULT_CLAUDE_MODEL: Record<AiUse, string> = {
   schedule: "claude-opus-5-6",
-  chat: "claude-sonnet-5-6",
+  chat: "claude-haiku-5-5",
 };
 
 const env = (name: string) => process.env[name]?.trim() || null;

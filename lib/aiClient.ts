@@ -4,8 +4,9 @@
 // app with no key behaves exactly as it did before AI existed.
 //
 //   AI_DAILY_LIMIT               schedules per org per day (default 30).
-//   AI_CHAT_DAILY_LIMIT          assistant messages per org per day (default 200).
-//   AI_CHAT_PERSON_DAILY_LIMIT   and per person per day (default 40).
+//   AI_CHAT_DAILY_LIMIT          assistant messages per org per day (default 100).
+//   AI_CHAT_PERSON_DAILY_LIMIT   and per person per day (default 30),
+//                                with no more than a few a minute.
 //
 // Every schedule and every message is a row in `ai_runs`: that is the cap, and
 // the record of what it cost. A message counts once however many times the
@@ -14,12 +15,15 @@
 import { AiCallError, aiSettings, askProvider, type AiSettings, type AiUse } from "@/lib/aiProviders";
 import { prisma } from "@/lib/prisma";
 
+const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const LIMITS: Record<AiUse, { variable: string; perDay: number }> = {
   schedule: { variable: "AI_DAILY_LIMIT", perDay: 30 },
-  chat: { variable: "AI_CHAT_DAILY_LIMIT", perDay: 200 },
+  chat: { variable: "AI_CHAT_DAILY_LIMIT", perDay: 100 },
 };
-const PERSON_LIMIT = { variable: "AI_CHAT_PERSON_DAILY_LIMIT", perDay: 40 };
+const PERSON_LIMIT = { variable: "AI_CHAT_PERSON_DAILY_LIMIT", perDay: 30 };
+/** Messages one person may send in a minute: plenty by hand, not by a script. */
+const PER_MINUTE = 6;
 // Under the route's own limit, so a slow answer fails as a message rather than
 // as a dropped connection.
 const SCHEDULE_TIMEOUT_MS = 240_000;
@@ -56,20 +60,26 @@ export async function claimAiRun(opts: {
     select: { id: true },
   });
   const today = { kind, createdAt: { gte: new Date(Date.now() - MS_PER_DAY) } };
-  const [byOrg, byPerson] = await Promise.all([
+  const [byOrg, byPerson, justNow] = await Promise.all([
     prisma.aiRun.count({ where: { orgId, ...today } }),
     userId ? prisma.aiRun.count({ where: { userId, ...today } }) : 0,
+    userId
+      ? prisma.aiRun.count({
+          where: { userId, kind, createdAt: { gte: new Date(Date.now() - MS_PER_MINUTE) } },
+        })
+      : 0,
   ]);
   const orgLimit = aiDailyLimit(kind);
   const personLimit = limitFrom(PERSON_LIMIT);
-  if (byOrg <= orgLimit && byPerson <= personLimit) return run;
+  if (byOrg <= orgLimit && byPerson <= personLimit && justNow <= PER_MINUTE) return run;
   await prisma.aiRun.delete({ where: { id: run.id } });
-  return {
-    error:
-      byOrg > orgLimit
-        ? `AI has been used ${orgLimit} times in the last day, which is the limit.`
-        : `You've sent ${personLimit} messages in the last day, which is the limit.`,
-  };
+  if (byOrg > orgLimit) {
+    return { error: `AI has been used ${orgLimit} times in the last day, which is the limit.` };
+  }
+  if (byPerson > personLimit) {
+    return { error: `You've sent ${personLimit} messages in the last day, which is the limit.` };
+  }
+  return { error: "That's a lot of messages at once. Try again in a minute." };
 }
 
 /** Write down what a run used. */

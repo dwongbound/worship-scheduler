@@ -128,8 +128,12 @@ function claudeConversation(model: string, opening: AiOpening): AiConversation {
         tools,
         tool_choice: { type: ask.mayUseTools ? "auto" : "none" },
         messages,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // Another model steps in when this one declines. Haiku has no such
+        // stand-in: there a no is a no.
+        ...(!model.startsWith("claude-haiku") && {
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default" as const,
+        }),
       },
       { signal: ask.signal }
     );

@@ -170,7 +170,7 @@ env file** — set their variables in the Vercel dashboard per deployment
 | `AI_MODEL` | optional¹⁰ | optional¹⁰ | default `claude-opus-5-6`; required with `AI_BASE_URL`¹⁰ |
 | `AI_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | schedules per org per day, default `30`¹⁰ |
 | `AI_CHAT_MODEL` | optional¹⁰ | optional¹⁰ | the assistant's own model¹⁰ |
-| `AI_CHAT_DAILY_LIMIT` / `AI_CHAT_PERSON_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | assistant messages per org and per person per day, default `200` and `40`¹⁰ |
+| `AI_CHAT_DAILY_LIMIT` / `AI_CHAT_PERSON_DAILY_LIMIT` | optional¹⁰ | optional¹⁰ | assistant messages per org and per person per day, default `100` and `30`¹⁰ |
 | `SLACK_CLIENT_ID` / `_SECRET` | optional³ | optional³ | set to enable Slack³ |
 | `SPOTIFY_CLIENT_ID` / `_SECRET` | optional⁵ | optional⁵ | set to enable playlists⁵ |
 | `SPOTIFY_DRY_RUN` | `1` (fake playlists) | `1` (optional) | unset (create for real) |
@@ -430,10 +430,12 @@ weak answer means fewer useful changes, not a broken schedule.
 
 **Cost and limits.** Calls bill the key's own account, so set a monthly spend
 limit there. `AI_DAILY_LIMIT` caps schedules per org per day (default 30) and
-`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 200, everyone in the org
-together) beside `AI_CHAT_PERSON_DAILY_LIMIT` for one person (default 40); `0`
-pauses any of them. A message counts once however many lookups it takes.
-The assistant uses `AI_CHAT_MODEL`: by default `claude-sonnet-5-6` with Claude,
+`AI_CHAT_DAILY_LIMIT` caps assistant messages (default 100, everyone in the org
+together) beside `AI_CHAT_PERSON_DAILY_LIMIT` for one person (default 30, and at
+most 6 a minute); `0` pauses any of them. A message counts once however many
+lookups it takes, and `lib/assistant/run.ts` bounds each one. It only helps with
+the app and turns anything else down.
+The assistant uses `AI_CHAT_MODEL`: by default `claude-haiku-5-5` with Claude,
 and `AI_MODEL` with any other service, which has to support tool calling. The
 `ai_runs` table records who asked, the model and the tokens of each run, never
 the question or the answer.

@@ -261,19 +261,32 @@ describe("answer", () => {
       outputTokens: ask.maxTokens,
     }));
     await run();
-    expect(rounds.mock.calls.map(([ask]) => ask.maxTokens)).toEqual([10_000, 10_000, 4_000]);
+    expect(rounds.mock.calls.map(([ask]) => ask.maxTokens)).toEqual([5_000, 5_000]);
     expect(events.at(-1)).toMatchObject({ type: "error" });
   });
 
   it("stops at the daily caps without asking, the org's and the person's", async () => {
     const overFor = (who: string) => async ({ where }: { where: object }) => (who in where ? 999 : 1);
-    for (const [who, words] of [["orgId", "AI has been used 200"], ["userId", "You've sent 40"]]) {
+    for (const [who, words] of [["orgId", "AI has been used 100"], ["userId", "You've sent 30"]]) {
       db.aiRun.count.mockImplementation(overFor(who));
       await run();
       expect(events.at(-1)).toMatchObject({ type: "error", text: expect.stringContaining(words) });
     }
     expect(rounds).not.toHaveBeenCalled();
     expect(db.aiRun.delete).toHaveBeenCalledTimes(2);
+  });
+
+  it("slows down someone sending many at once", async () => {
+    // Only the last minute is over: the day still has room.
+    db.aiRun.count.mockImplementation(
+      async ({ where }: { where: { createdAt: { gte: Date } } }) =>
+        Date.now() - where.createdAt.gte.getTime() < 120_000 ? 7 : 8
+    );
+    await run();
+    expect(events).toEqual([
+      { type: "error", text: "That's a lot of messages at once. Try again in a minute." },
+    ]);
+    expect(rounds).not.toHaveBeenCalled();
   });
 
   it("says how it went wrong, and nothing to someone who left", async () => {

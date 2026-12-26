@@ -56,7 +56,7 @@ describe("aiSettings", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "k");
     vi.stubEnv("AI_MODEL", "big");
     expect(aiSettings()?.model).toBe("big");
-    expect(aiSettings("chat")?.model).toBe("claude-sonnet-5-6");
+    expect(aiSettings("chat")?.model).toBe("claude-haiku-5-5");
     vi.stubEnv("AI_BASE_URL", "https://ai.example.com/v1");
     expect(aiSettings("chat")?.model).toBe("big");
     vi.stubEnv("AI_CHAT_MODEL", "small");

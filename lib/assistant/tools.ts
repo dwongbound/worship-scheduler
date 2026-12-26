@@ -369,7 +369,7 @@ export function toolsFor(s: Session): Tool[] {
 }
 
 /** One answer from a tool is cut here: it is read, and paid for, every round after. */
-const MAX_RESULT = 12_000;
+const MAX_RESULT = 8_000;
 
 /**
  * Run what the model asked for, in its order. Whatever goes wrong is told to

@@ -133,7 +133,7 @@ export default function Panel({ chat, input, page, isAdmin, onClose, className }
           <textarea
             ref={input}
             rows={1}
-            maxLength={2000}
+            maxLength={1000}
             value={draft}
             aria-label="Message the assistant"
             placeholder="Ask or change something"

@@ -14,16 +14,16 @@ import type { Session } from "./session";
 import { runTools, toolsFor } from "./tools";
 
 /** Rounds, the last of which has to be words. */
-export const MAX_ROUNDS = 8;
-/** Written in all, thinking included. About $0.24 on the default model. */
-const MAX_TOKENS = 24_000;
-const MAX_TOKENS_A_ROUND = 10_000;
+export const MAX_ROUNDS = 6;
+/** Written in all, thinking included. Half a cent on the default model. */
+const MAX_TOKENS = 10_000;
+const MAX_TOKENS_A_ROUND = 5_000;
 /** Below this there's no room for an answer worth having. */
 const MIN_TOKENS = 1_000;
 /** What tools may hand back in all, in characters. */
-const MAX_READ = 80_000;
+const MAX_READ = 30_000;
 /** Under the route's own limit, so running out of time is a message. */
-const TIMEOUT_MS = 100_000;
+const TIMEOUT_MS = 60_000;
 
 /** Answer the last message. Never throws: the last event says how it ended. */
 export async function answer(

@@ -5,9 +5,9 @@ import { oneLine } from "../aiSchedule";
 import type { AiOpening } from "../aiConversation";
 import type { ChatTurn, ScreenActionName } from "./protocol";
 
-const MAX_TURNS = 20;
-const MAX_ASKED = 2_000;
-const MAX_ANSWERED = 4_000;
+const MAX_TURNS = 12;
+const MAX_ASKED = 1_000;
+const MAX_ANSWERED = 2_000;
 const MAX_ABOUT_LINES = 60;
 const MAX_ABOUT_LINE = 400;
 

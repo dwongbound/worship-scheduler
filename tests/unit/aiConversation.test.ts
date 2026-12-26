@@ -59,7 +59,8 @@ const round = (talk: AiConversation, over: Partial<AiRoundAsk> = {}) => {
 const failure = (p: Promise<unknown>) => p.then(() => null, (e: AiCallError) => e);
 
 describe("Claude", () => {
-  const talk = () => startConversation({ kind: "claude", name: "Claude", model: "claude-sonnet-5-6" }, OPENING);
+  const talk = (model = "claude-sonnet-5-6") =>
+    startConversation({ kind: "claude", name: "Claude", model }, OPENING);
   /** A message's events, from its content blocks and how it stopped. */
   function stream(blocks: { start: object; deltas?: object[] }[], stop_reason: string): Answer {
     const events: Record<string, unknown>[] = [
@@ -101,6 +102,13 @@ describe("Claude", () => {
   const tool = (id: string, ...json: string[]) => ({
     start: { type: "tool_use", id, name: "find", input: {} },
     deltas: json.map((partial_json) => ({ type: "input_json_delta", partial_json })),
+  });
+
+  it("names a stand-in for a declined question only where the model has one", async () => {
+    answers = [stream([text("Hi")], "end_turn"), stream([text("Hi")], "end_turn")];
+    await round(talk());
+    await round(talk("claude-haiku-5-5"));
+    expect(asked.map((a) => "fallbacks" in a)).toEqual([true, false]);
   });
 
   it("runs a tool and sends everything back as it came, thinking included", async () => {
