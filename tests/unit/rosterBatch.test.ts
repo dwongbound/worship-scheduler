@@ -24,14 +24,16 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/org", () => ({ requireOrgAdminFor: vi.fn() }));
 vi.mock("@/lib/setMd", () => ({
-  clearStaleMD: vi.fn(),
-  promoteMDIfEmpty: vi.fn(),
+  settleMDAfterSave: vi.fn(),
   loadForMD: vi.fn(),
 }));
 vi.mock("@/lib/slack", () => ({
   notifySetChange: vi.fn(),
   notifyRosterChanges: vi.fn(),
 }));
+// Calendar sync runs in Next's `after`, which newer Next refuses outside a real
+// request; the sync itself isn't what these tests are about.
+vi.mock("@/lib/googleCalendar", () => ({ syncSetsAfterResponse: vi.fn() }));
 vi.mock("@/lib/teamRoleStore", () => ({
   getTeamCatalog: vi.fn(async () => [
     { key: "KEYS", label: "Keys", defaultCount: 1, adminOnly: false, order: 0 },
@@ -213,6 +215,31 @@ describe("PUT /api/admin/sets/roster", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).setId).toBe("s2");
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("reports the first bad set in the order sent, however the checks finish", async () => {
+    // s1's own check is the slow one, and it is still the one named.
+    const roster = m(prisma.assignment.findMany).getMockImplementation() as (
+      q: unknown
+    ) => unknown;
+    m(prisma.assignment.findMany).mockImplementation(async (q) => {
+      if (q.where.setId === "s1") await new Promise((r) => setTimeout(r, 10));
+      return roster(q);
+    });
+    const res = await put({
+      sets: [
+        { setId: "s1", removed: ["gone1"] },
+        { setId: "s2", removed: ["gone2"] },
+      ],
+    });
+    expect(await res.json()).toMatchObject({ setId: "s1" });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("reports a blank MD pick instead of saving it", async () => {
+    const res = await put({ sets: [{ setId: "s1", mdUserId: "" }] });
+    expect(await res.json()).toMatchObject({ mdApplied: 0, mdRejected: ["s1"] });
+    expect(prisma.set.update).not.toHaveBeenCalled();
   });
 
   it("refuses a batch that spans orgs", async () => {

@@ -225,6 +225,46 @@ test("signs up a namesake anyway when told it's a different person", async ({
 // linking lives in lib/auth.ts's signIn/jwt callbacks.
 test.skip("signs in with Google (needs OAuth credentials + mock)", () => {});
 
+// What /login itself does around that trip is testable: pretend Google is
+// configured and hold its answer.
+async function offerGoogle(page: Page) {
+  await page.route("**/api/auth/providers", (route) =>
+    route.fulfill({
+      json: {
+        google: {
+          id: "google",
+          name: "Google",
+          type: "oauth",
+          signinUrl: "/api/auth/signin/google",
+          callbackUrl: "/api/auth/callback/google",
+        },
+      },
+    })
+  );
+}
+
+test("Continue with Google shows the loading screen, with a way back", async ({ page }) => {
+  await offerGoogle(page);
+  // Never answered: the person closed Google's sheet, or it is just slow.
+  await page.route("**/api/auth/signin/google*", () => {});
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+
+  await expect(page.getByRole("status", { name: "Loading" })).toBeVisible();
+  const back = page.getByRole("button", { name: "Back to sign in" });
+  await expect(back).toBeHidden();
+  await expect(back).toBeVisible({ timeout: 12_000 });
+  await back.click();
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("a failed Google sign-in says so, once", async ({ page }) => {
+  await page.goto("/login?error=OAuthCallback");
+  await expect(page.getByText("Google sign-in didn't go through. Try again.")).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 // The two public pages: Google's OAuth verification fetches them with no
 // account, so a redirect to /login here would fail the review.
 test("the privacy policy and terms are readable signed out, and linked from sign in", async ({
@@ -252,7 +292,7 @@ test("the privacy policy and terms are readable signed out, and linked from sign
 // The home page is the third public page, and the one Google's verification
 // judges the app's name and logo by. It failed review as a login wall, so
 // what matters here is that a stranger reaching "/" is NOT bounced.
-test("the home page is readable signed out, naming TapWorship", async ({ page }) => {
+test("the home page is readable signed out, naming Rotaly", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(
@@ -260,15 +300,12 @@ test("the home page is readable signed out, naming TapWorship", async ({ page })
   ).toBeVisible();
   // The name as the consent screen spells it, and the mark beside it — the
   // two things the review compares.
-  await expect(page.getByText("TapWorship", { exact: true }).first()).toBeVisible();
-  await expect(page.getByAltText("TapWorship").first()).toBeVisible();
-  // The mark is imported from the 3000px master; without its own width,
-  // next/image asked for a 3840w encode of it for a 36px box, which stalled
-  // this very page's load in CI. Every variant it asks for stays small.
-  const srcset = (await page.getByAltText("TapWorship").first().getAttribute("srcset")) ?? "";
-  const widths = [...srcset.matchAll(/[?&]w=(\d+)/g)].map((m) => Number(m[1]));
-  expect(widths.length).toBeGreaterThan(0);
-  expect(Math.max(...widths)).toBeLessThanOrEqual(256);
+  await expect(page.getByText("Rotaly", { exact: true }).first()).toBeVisible();
+  await expect(page.getByAltText("Rotaly").first()).toBeVisible();
+  // The mark is vector, served as is: no optimizer encode for a 36px box
+  // (a raster master once stalled this very page's load in CI that way).
+  const src = (await page.getByAltText("Rotaly").first().getAttribute("src")) ?? "";
+  expect(src).toMatch(/\.svg$/);
   // And a way on to each of the pages a review expects to find linked.
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Terms of Service" })).toBeVisible();
@@ -367,7 +404,7 @@ test("the login card arrives, and is plainly there with motion turned off", asyn
   // state a crawler and a blocked bundle see.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "TapWorship" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rotaly" })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-reveal", "on");
   const card = page.locator(".reveal").first();
   await expect(card).toHaveCSS("opacity", "1");

@@ -72,12 +72,12 @@ export default function OrgNotifications({ orgId }: { orgId: string }) {
         <p className="text-sm font-medium">Notifications</p>
         <InfoTooltip text="Switching one off stops that kind of message for everyone in this org — nothing else changes, and people can still see it all in the app. Set group chats and weekly team summaries are posted to channels, so they aren't affected." />
       </div>
-      <p className="mb-3 text-sm text-gray-500">
+      <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">
         What the bot DMs people about.
       </p>
 
       {prefs === null ? (
-        <p className="text-sm text-gray-400">Loading…</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
       ) : (
         <ul className="space-y-2">
           {NOTIFICATION_TYPES.map((type) => (

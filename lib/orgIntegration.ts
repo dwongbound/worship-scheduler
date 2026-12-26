@@ -15,8 +15,10 @@ import {
   parseNotificationPrefs,
   type NotificationType,
 } from "./notificationPrefs";
-import { SlackTransport } from "./integrations/slack";
-import { integrationDryRun, MessagingTransport } from "./messagingTransport";
+import { SlackTransport, SLACK_FORMAT } from "./integrations/slack";
+import { integrationDryRun, MessagingTransport, type DmTarget } from "./messagingTransport";
+import type { MessageFormat } from "./messageFormat";
+import { pushConfigured, pushToUser } from "./push";
 
 export { integrationDryRun, MessagingTransport, DM_FIELDS } from "./messagingTransport";
 export type { MessagingCapabilities, IntegrationName, DmTarget } from "./messagingTransport";
@@ -107,7 +109,7 @@ export async function isOrgMessagingInstalled(orgId: string): Promise<boolean> {
 export async function orgMessagingContext(
   orgId: string,
   type: NotificationType
-): Promise<{ messaging: MessagingTransport; orgName: string } | null> {
+): Promise<{ messaging: DmSender; orgName: string } | null> {
   const org = await prisma.org.findUnique({
     where: { id: orgId },
     // The name rides along because this row is already being read: a DM that
@@ -118,8 +120,40 @@ export async function orgMessagingContext(
   const prefs = parseNotificationPrefs(org?.notificationPrefs);
   if (!notificationEnabled(prefs, type)) return null;
 
-  const messaging = transportForCredential(org?.slackBotToken);
-  return messaging ? { messaging, orgName: org?.name ?? "your org" } : null;
+  const slack = transportForCredential(org?.slackBotToken);
+  const push = pushConfigured();
+  if (!slack && !push) return null;
+  return { messaging: dmSender(slack, push ? type : null), orgName: org?.name ?? "your org" };
+}
+
+/**
+ * What a notifier sends a personal DM through: the org's chat integration (if
+ * it has one) AND the person's iPhone (if push is configured). The text is
+ * written once, in the chat's markup; the push takes it apart
+ * (lib/push/message.ts). Resolves true if either one landed.
+ */
+export type DmSender = {
+  fmt: MessageFormat;
+  postDm(member: DmTarget, text: string): Promise<boolean>;
+};
+
+export function dmSender(
+  slack: Pick<MessagingTransport, "fmt" | "postDm"> | null,
+  pushType: NotificationType | null,
+  push: typeof pushToUser = pushToUser
+): DmSender {
+  return {
+    // With no chat integration the text is still written in Slack's markup:
+    // it's the one the push knows how to read.
+    fmt: slack?.fmt ?? SLACK_FORMAT,
+    async postDm(member, text) {
+      const [chat, phones] = await Promise.all([
+        slack && member.slackUserId ? slack.postDm(member, text) : Promise.resolve(false),
+        pushType && member.userId ? push(member.userId, pushType, text) : Promise.resolve(0),
+      ]);
+      return chat || phones > 0;
+    },
+  };
 }
 
 /**

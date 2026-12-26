@@ -6,15 +6,15 @@ import { THEME_COLORS } from "@/lib/theme";
 // at /manifest.webmanifest and links it from every page automatically.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "TapWorship",
+    name: "Rotaly",
     // Label under the home-screen icon (keep it short or iOS truncates it).
-    short_name: "TapWorship",
+    short_name: "Rotaly",
     description: "Schedule worship teams, cover sets, and manage availability.",
     start_url: "/",
     // Open without browser chrome, like a native app.
     display: "standalone",
-    // Splash/background while the app loads (matches bg-gray-50).
-    background_color: "#F9FAFB",
+    // Splash/background while the app loads (matches the page).
+    background_color: "#FFFFFF",
     // The installed app's title bar. A manifest takes ONE colour, so this is
     // the light nav's; the per-scheme <meta name="theme-color"> tags
     // (app/layout.tsx) override it wherever the browser reads those.

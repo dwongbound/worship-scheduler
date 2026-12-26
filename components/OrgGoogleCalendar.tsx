@@ -118,7 +118,7 @@ export default function OrgGoogleCalendar({
         <p className="text-sm font-medium">Google Calendar</p>
         <InfoTooltip text="One Google account holds a calendar of every set. Each set's event invites its roster by email, with the same roles and setlist the Slack messages carry, and follows every change: roster edits, approved swaps and covers, setlist updates, a deleted set. Accepting the invite confirms you for that set here; declining changes nothing. Only the admin who connected the account can choose which of its calendars is used." />
       </div>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-500 dark:text-gray-400">
         {status.connected
           ? status.email
             ? `Connected as ${status.email} ✓`
@@ -146,13 +146,13 @@ export default function OrgGoogleCalendar({
                   </option>
                 ))}
               </Select>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 Only you can see this list. Other admins see the calendar&rsquo;s name.
               </p>
             </div>
           ) : (
-            <p className="text-gray-500">
-              Calendar: {status.calendarName ?? "the TapWorship calendar"}
+            <p className="text-gray-500 dark:text-gray-400">
+              Calendar: {status.calendarName ?? "the Rotaly calendar"}
               {!mine && status.connectedByName && (
                 <>
                   {" "}
@@ -216,7 +216,7 @@ export default function OrgGoogleCalendar({
             emails each person a cancellation for the old invite and a new invite, and anyone
             who&rsquo;d accepted needs to accept again.
           </p>
-          <p>Your other events on that calendar are never shown in TapWorship or changed.</p>
+          <p>Your other events on that calendar are never shown in Rotaly or changed.</p>
           {pickerError && <p className="text-red-600 dark:text-red-400">{pickerError}</p>}
         </div>
       </Modal>

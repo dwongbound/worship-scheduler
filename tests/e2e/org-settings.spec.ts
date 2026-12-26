@@ -14,7 +14,7 @@ function orgName(index: number): string {
   return name;
 }
 
-// The settings card is split into tabs and opens on Integrations, so every
+// The settings card is split into tabs and opens on General, so every
 // setting below is one tab-click away — after each org pick and each reload.
 async function openTab(page: Page, label: string) {
   await page.getByRole("main").getByRole("button", { name: label, exact: true }).click();
@@ -84,17 +84,15 @@ test("an org admin includes a member in all group chats and it persists", async 
         r.url().includes("/api/admin/users/") &&
         r.request().method() === "PATCH"
     );
-  // "Include in all group chats" lists only the people who ARE included, as
-  // chips; everyone else is reached through a type-ahead, so the org's whole
-  // roster is never rendered here.
+  // The org-wide list shows only the people who ARE included, as chips;
+  // everyone else is reached through a type-ahead. Each weekly set time's own
+  // list (tests/e2e/create.spec.ts) stacks on top of this one.
   const bobChip = () => page.getByLabel("Remove Bob Baker");
+  await expect(page.getByText("Include in all group chats")).toBeVisible();
   await expect(bobChip()).toHaveCount(0);
-  await expect(page.getByText("Bob Baker")).toHaveCount(0);
 
-  // Add him through the dashed "+ Add person" chip.
   await page.getByRole("button", { name: "+ Add person" }).click();
-  const search = page.getByLabel("Add someone to every group chat");
-  await search.fill("Bob");
+  await page.getByLabel("Add someone to every group chat").fill("Bob");
   await Promise.all([
     savePatch(),
     page.getByRole("button", { name: /^Bob Baker/ }).click(),
@@ -106,13 +104,9 @@ test("an org admin includes a member in all group chats and it persists", async 
   await openTab(page, "Teams");
   await expect(bobChip()).toBeVisible();
 
-  // Restore shared seed state — the chip's ✕ takes him back out.
-  //
-  // Click and assertion retried as ONE unit (the same idiom pickSingleDay
-  // uses): this click lands moments after the reload above, where it can be
-  // swallowed by the re-render and fire no request at all. Pressing again is
-  // safe — taking out someone already out is a no-op — and a removal that
-  // genuinely doesn't work still fails, just after a few tries instead of one.
+  // Restore shared seed state. Click and assertion retried as ONE unit: a
+  // click moments after the reload can be swallowed by the re-render, and
+  // removing someone already removed is a no-op.
   await expect(async () => {
     await bobChip().click();
     await expect(bobChip()).toHaveCount(0, { timeout: 2000 });

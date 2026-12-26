@@ -24,8 +24,6 @@ const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 0];
 export default function TeamMembersModal({
   team,
   users,
-  query,
-  onQueryChange,
   busy,
   confirmingDelete,
   onConfirmDelete,
@@ -38,8 +36,6 @@ export default function TeamMembersModal({
 }: {
   team: ApiTeam | null; // null = closed
   users: ApiAdminUser[];
-  query: string;
-  onQueryChange: (q: string) => void;
   busy: boolean;
   confirmingDelete: boolean;
   onConfirmDelete: (confirming: boolean) => void;
@@ -53,6 +49,10 @@ export default function TeamMembersModal({
   onSaved: () => void; // parent refetch after the channel id changes
   onClose: () => void;
 }) {
+  // What's typed in "Add member". Kept in here rather than by the page, which
+  // would redraw every member's card for each letter.
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [team?.id]);
   // Slack channel input (seeded from the team when a modal opens) + the
   // outcome of the last save/send, shown inline next to the buttons.
   const [channelId, setChannelId] = useState("");
@@ -185,13 +185,13 @@ export default function TeamMembersModal({
       open
       onClose={onClose}
       title={team.name}
-      // Delete pinned bottom-left, Done bottom-right; both stay put while the
+      // Delete pinned bottom-left, Close bottom-right; both stay put while the
       // body scrolls. Delete opens a separate confirmation modal (below).
       footer={
         <>
           <Button
             size="sm"
-            variant="danger"
+            variant="dangerOutline"
             onClick={() => onConfirmDelete(true)}
             disabled={busy}
             className="mr-auto"
@@ -199,7 +199,7 @@ export default function TeamMembersModal({
             Delete team
           </Button>
           <Button size="sm" variant="secondary" onClick={onClose}>
-            Done
+            Close
           </Button>
         </>
       }
@@ -219,7 +219,7 @@ export default function TeamMembersModal({
         Members ({members.length})
       </p>
       {members.length === 0 ? (
-        <p className="text-sm text-gray-400">Nobody on this team yet.</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Nobody on this team yet.</p>
       ) : (
         <ul className="scrollbar-visible max-h-56 space-y-1 overflow-y-auto pr-1">
           {members.map((u) => {
@@ -233,7 +233,7 @@ export default function TeamMembersModal({
                 className="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-3 py-1.5 text-sm dark:bg-gray-800/60"
               >
                 <span
-                  className={active ? "" : "text-gray-400 dark:text-gray-500"}
+                  className={active ? "" : "text-gray-500 dark:text-gray-400"}
                 >
                   {u.name}
                   {!active && " (inactive)"}
@@ -252,7 +252,7 @@ export default function TeamMembersModal({
                     onClick={() => onRemove(u, team)}
                     disabled={busy}
                     aria-label={`Remove ${u.name} from ${team.name}`}
-                    className="rounded p-1 text-xs leading-none text-gray-400
+                    className="touch-area rounded p-1 text-xs leading-none text-gray-500 dark:text-gray-400
                       hover:bg-red-50 hover:text-red-600 disabled:opacity-50
                       dark:hover:bg-red-900/30 dark:hover:text-red-400"
                   >
@@ -270,13 +270,13 @@ export default function TeamMembersModal({
         <Input
           label="Add member"
           value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Start typing a name…"
         />
         {trimmed && (
           <ul className="mt-2 space-y-1">
             {suggestions.length === 0 ? (
-              <li className="text-sm text-gray-400">No matches.</li>
+              <li className="text-sm text-gray-500 dark:text-gray-400">No matches.</li>
             ) : (
               suggestions.map((u) => (
                 <li
@@ -284,7 +284,14 @@ export default function TeamMembersModal({
                   className="flex items-center justify-between gap-2 rounded-md border border-gray-200 px-3 py-1.5 text-sm dark:border-gray-700"
                 >
                   <span>{u.name}</span>
-                  <Button size="sm" onClick={() => onAdd(u, team)} disabled={busy}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      onAdd(u, team);
+                      setQuery(""); // so they can type the next name
+                    }}
+                    disabled={busy}
+                  >
                     Add
                   </Button>
                 </li>
@@ -381,7 +388,7 @@ export default function TeamMembersModal({
                   type="button"
                   onClick={() => deleteReminder(team, r.id)}
                   aria-label={`Delete the ${DAY_LABELS[r.dayOfWeek]} reminder`}
-                  className="rounded p-1 text-xs leading-none text-gray-400
+                  className="touch-area rounded p-1 text-xs leading-none text-gray-500 dark:text-gray-400
                     hover:bg-red-50 hover:text-red-600
                     dark:hover:bg-red-900/30 dark:hover:text-red-400"
                 >
@@ -428,7 +435,7 @@ export default function TeamMembersModal({
           </Button>
         </div>
         {!team.slackChannelId && (
-          <p className="mt-2 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+          <p className="mt-2 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
             <span
               aria-hidden
               className="flex h-4 w-4 items-center justify-center rounded-full bg-amber-100 text-[10px] font-bold text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"

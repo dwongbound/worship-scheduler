@@ -8,6 +8,7 @@ type Variant =
   | "secondary"
   | "danger"
   | "dangerOutline"
+  | "dangerGhost"
   | "ghost"
   | "admin"
   | "info";
@@ -27,6 +28,11 @@ const VARIANT_CLASSES: Record<Variant, string> = {
     "bg-white text-red-600 border border-red-500 hover:bg-red-50 " +
     "dark:bg-gray-800 dark:text-red-400 dark:border-red-500/70 " +
     "dark:hover:bg-red-500/10",
+  // Delete on every row of a list. A column of filled red buttons shouts over
+  // the rows themselves; the word in red is enough.
+  dangerGhost:
+    "bg-transparent text-red-600 hover:bg-red-50 " +
+    "dark:text-red-400 dark:hover:bg-red-500/10",
   ghost:
     "bg-transparent text-gray-700 hover:bg-gray-100 " +
     "dark:text-gray-300 dark:hover:bg-gray-800",
@@ -35,7 +41,7 @@ const VARIANT_CLASSES: Record<Variant, string> = {
   // outlined shape and ground as the neutral buttons it sits beside, so a
   // toolbar reads as one row and only the colour says "admin".
   admin:
-    "bg-white text-amber-600 border border-amber-500 hover:bg-amber-50 " +
+    "bg-white text-amber-700 border border-amber-500 hover:bg-amber-50 " +
     "dark:bg-gray-800 dark:text-amber-400 dark:border-amber-500/70 " +
     "dark:hover:bg-amber-500/10",
   // Explain-this action (the review workspace's Help). Wears the brand colour
@@ -49,7 +55,9 @@ const VARIANT_CLASSES: Record<Variant, string> = {
 };
 
 const SIZE_CLASSES: Record<Size, string> = {
-  sm: "px-2.5 py-1.5 text-xs",
+  // A small button is a small target: a phone draws it a little taller, and
+  // `touch-area` (globals.css) brings what a finger can hit to 44px.
+  sm: "touch-area px-2.5 py-1.5 text-xs max-sm:min-h-9 max-sm:text-[13px]",
   md: "px-4 py-2 text-sm",
 };
 

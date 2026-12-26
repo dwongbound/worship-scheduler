@@ -2,11 +2,13 @@
 // The "Upcoming sets" card: lists upcoming sets, soonest first. By default it
 // shows EVERY upcoming set (in view); the "Show" filter narrows it to just the
 // sets I'm on. Sets I'm on carry the same confirm / request-swap actions as the
-// My Sets tab; sets I'm not on are just clickable (open the roster modal).
+// My Schedule tab; sets I'm not on are just clickable (open the roster modal).
 //   - Desktop (a `width` is given): a fixed-width, sticky sidebar the page
 //     resizes via the draggable divider (PanelDivider) to its left.
 //   - Mobile (no `width`): the whole Calendar tab on phones — its own heading +
 //     controls, then one standalone card per set (no wrapper panel).
+import { useOrgs } from "./OrgProvider";
+import { orgMarkerFor } from "@/lib/orgBranding";
 import { useMemo, useState } from "react";
 import { roleLabel } from "@/lib/teamRoles";
 import Button from "./common/Button";
@@ -34,6 +36,7 @@ export default function MySetsPanel({
   onChanged: () => void | Promise<void>;
 }) {
   // Id of the assignment currently updating — only that row shows dots.
+  const { orgs, viewOrgId } = useOrgs();
   const [busyId, setBusyId] = useState<string | null>(null);
   // WHICH action it's running, so the dots land on the button that was pressed
   // rather than the row's whole action area blinking out for one spinner.
@@ -87,7 +90,7 @@ export default function MySetsPanel({
   // Compact controls, shared by both layouts (labels are sr-only): a scope
   // filter (all upcoming vs. just mine) and a sort order.
   const controls = (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div className="w-32">
         <Select
           label="Show sets"
@@ -153,6 +156,8 @@ export default function MySetsPanel({
               </div>
               <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
                 {formatDay(set.startsAt)} · {formatTime(set.startsAt)}
+                {/* Under "All", which org — the same place My Schedule names it. */}
+                {orgMarkerFor(orgs, viewOrgId, set.org?.id) && ` · ${set.org?.name}`}
               </p>
             </button>
 

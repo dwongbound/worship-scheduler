@@ -125,7 +125,7 @@ export default function DraftsModal({
                     title="Open draft"
                     onClick={() => onOpenDraft(draft.id)}
                     disabled={!!busyId}
-                    className="rounded p-1.5 text-indigo-600 transition-colors hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                    className="rounded p-1.5 text-indigo-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                   >
                     {busyId === draft.id ? <LoadingDots size="sm" /> : <OpenIcon />}
                   </button>

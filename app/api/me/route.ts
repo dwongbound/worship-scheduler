@@ -2,9 +2,10 @@
 // PUT /api/me — update them (password only if provided).
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, readSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { TEAM_ROLE_FIELDS } from "@/lib/teamRoleStore";
+import { orgBranding } from "@/lib/orgBranding";
 import { calendarResyncNeeded, resolveProfileEmail } from "@/lib/profile";
 import {
   disconnectOrg,
@@ -29,7 +30,9 @@ function isEmailish(value: string): boolean {
 }
 
 export async function GET() {
-  const user = await getSessionUser();
+  // The read below is of the account itself, so it doubles as the check that
+  // the account is still there.
+  const user = await readSessionToken();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -63,6 +66,10 @@ export async function GET() {
               spotifyDisplayName: true,
               spotifyUserId: true,
               googleCalRefreshToken: true,
+              appIcon: true,
+              brandColor: true,
+              appName: true,
+              loadingMessage: true,
             },
           },
         },
@@ -111,6 +118,9 @@ export async function GET() {
       // Whether the ORG has connected Google Calendar (the /profile hint).
       // Which account is admin-only: /api/google-calendar/status.
       orgGoogleCalendarConnected: !!m.org.googleCalRefreshToken,
+      // The org's look in the iPhone app (built-in icon key + accent colour),
+      // defaults filled in so the app never has to guess.
+      ...orgBranding(m.org),
     })),
     teams: teamMembers.map((tm) => ({
       id: tm.team.id,

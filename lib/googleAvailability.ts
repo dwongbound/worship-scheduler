@@ -31,7 +31,7 @@ import { decryptSecret, encryptSecret } from "./crypto";
 import { targetsUser } from "./availabilityTargets";
 import { getMyOrgIds } from "./org";
 import { parseLocalDate, toYmd } from "./dates";
-import { busyWindows, type BusyWindow, type GoogleEvent } from "./googleBusy";
+import { busyWindows, clipToHours, type BusyWindow, type GoogleEvent, type ImportHours } from "./googleBusy";
 import { clientId, clientSecret, redirectUri, signImportState } from "./googleCalendar";
 
 const ACCOUNTS = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -93,7 +93,8 @@ export async function importableRequest(userId: string, requestId: string) {
 export function importAuthorizeUrl(
   userId: string,
   requestId: string | null,
-  email: string | null
+  email: string | null,
+  mobile = false
 ): string {
   const params = new URLSearchParams({
     client_id: clientId() ?? "",
@@ -105,7 +106,7 @@ export function importAuthorizeUrl(
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "true",
-    state: signImportState(userId, requestId),
+    state: signImportState(userId, requestId, 600, mobile),
   });
   // Most people signed in with Google already; this skips the account picker.
   if (email) params.set("login_hint", email);
@@ -380,7 +381,8 @@ export type PreviewResult =
 export async function previewImport(
   userId: string,
   requestId: string,
-  calendarIds: string[]
+  calendarIds: string[],
+  hours: ImportHours | null = null
 ): Promise<PreviewResult> {
   try {
     const request = await importableRequest(userId, requestId);
@@ -393,7 +395,7 @@ export async function previewImport(
     if (!events) return { ok: false, error: "couldn't read the calendars" };
     return {
       ok: true,
-      windows: busyWindows(events, toYmd(request.startDate), toYmd(request.endDate)),
+      windows: clipToHours(busyWindows(events, toYmd(request.startDate), toYmd(request.endDate)), hours),
     };
   } catch (err) {
     console.error("[gimport] preview failed", err);
@@ -412,7 +414,8 @@ export async function previewImport(
 export async function runImportFor(
   userId: string,
   requestId: string,
-  calendarIds: string[]
+  calendarIds: string[],
+  hours: ImportHours | null = null
 ): Promise<ImportResult> {
   try {
     const request = await importableRequest(userId, requestId);
@@ -424,7 +427,7 @@ export async function runImportFor(
       const [timeMin, timeMax] = readRange(request);
       const events = await fetchEvents(access.token, calendarIds, timeMin, timeMax);
       if (!events) return { ok: false, error: "couldn't read the calendars" };
-      windows = busyWindows(events, toYmd(request.startDate), toYmd(request.endDate));
+      windows = clipToHours(busyWindows(events, toYmd(request.startDate), toYmd(request.endDate)), hours);
     }
     await prisma.$transaction([
       prisma.unavailability.deleteMany({

@@ -19,6 +19,7 @@ export type TourArt =
   | "filter"
   | "hover"
   | "actions"
+  | "ai"
   | "lock"
   | "card"
   | "clipboard"
@@ -38,9 +39,16 @@ export type TourStep = {
  * The tour, in order. `preview` picks the calendar's Preview Mode wording:
  * there is no draft to save there and the commit button is "Save Changes",
  * so the last step is a different step rather than the same one reworded.
+ * The AI step is only told where AI is connected: elsewhere there is none.
  */
-export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
-  return [
+export function tourSteps({
+  preview,
+  ai = false,
+}: {
+  preview: boolean;
+  ai?: boolean;
+}): TourStep[] {
+  const steps: TourStep[] = [
     {
       id: "overview",
       art: "overview",
@@ -99,6 +107,16 @@ export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
         "Auto schedule runs the scheduler over the whole plan at once. It leaves every locked seat where it is and re-proposes the rest, so it is safe to run again after you have settled a few sets.",
         "Clear all people empties every roster here, for when the dates and shapes are what you wanted and the people can come later. Lock all and Unlock all flip the whole plan between \u201ckeep what is here\u201d and \u201cpropose anyone\u201d.",
         "Scheduling rules opens the same rules Auto schedule obeys, right here rather than two pages away \u2014 because the place you notice a wrong rule is in the plan it produced. Edit one and the next run uses it.",
+      ],
+    },
+    {
+      id: "ai",
+      art: "ai",
+      title: "What AI does here",
+      body: [
+        "A sparkle on Auto schedule means AI looks the plan over after the rules have filled it. It reads the rules you typed in your own words, marked with a sparkle under Scheduling rules, and moves people to fit them.",
+        "It never moves a locked person, seats someone who isn't free, or breaks the other required rules. Press Skip while it works to keep the plan as the other rules made it.",
+        "What AI considered, near the top, opens to show each rule it followed, where it had to compromise, and every seat it changed.",
       ],
     },
     {
@@ -167,4 +185,5 @@ export function tourSteps({ preview }: { preview: boolean }): TourStep[] {
           ],
         },
   ];
+  return ai ? steps : steps.filter((s) => s.id !== "ai");
 }

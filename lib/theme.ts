@@ -37,7 +37,7 @@ export function resolveDark(theme: Theme): boolean {
 
 // The phone's status bar / browser chrome colour per scheme. It matches the
 // top nav (bg-white / dark:bg-gray-800), which is what sits right under it —
-// not the page's gray-50/gray-900, which made a visible seam. app/layout.tsx
+// not the dark page's gray-900, which made a visible seam. app/layout.tsx
 // emits one <meta name="theme-color"> per scheme from these.
 export const THEME_COLORS = { light: "#FFFFFF", dark: "#1F2937" } as const;
 

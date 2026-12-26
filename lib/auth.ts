@@ -12,6 +12,7 @@ import { DUPLICATE_NAME_COOKIE, nameConflictRedirect } from "./nameConflict";
 import { findNameConflicts } from "./nameConflictStore";
 import { parseBearer, readMobileToken } from "./mobileToken";
 import { linkSlackIdForUser } from "./slack";
+import { recordGoogleSignIn } from "./googleSignIn";
 import { prisma } from "./prisma";
 
 // Google sign-in is optional: it's only enabled when its OAuth credentials
@@ -92,6 +93,7 @@ export const authOptions: NextAuthOptions = {
             username: email.toLowerCase(),
             passwordHash: "", // OAuth account — no usable password
             instruments: [],
+            googleSignInAt: new Date(),
           },
         });
         return true;
@@ -106,6 +108,9 @@ export const authOptions: NextAuthOptions = {
           name: existing.name || user.name || undefined,
         });
       }
+      // Remember they use Google: their row may also have a username and
+      // password, and nothing else would tell the Team page.
+      await recordGoogleSignIn(existing.id);
       return true;
     },
     async jwt({ token, user, account, trigger, session }) {
@@ -212,34 +217,61 @@ export async function verifyCredentials(
   return user;
 }
 
+type SessionUser = Session["user"];
+
 /**
- * Convenience: current session user (or null) for API routes. The web app's
- * cookie session first; failing that, the iOS app's `Authorization: Bearer`
- * token (lib/mobileToken.ts), which is the same NextAuth JWT carried in a
- * header — so every route serves the app without knowing it exists.
+ * Who a request's token names: the web app's cookie session first; failing
+ * that, the iOS app's `Authorization: Bearer` token (lib/mobileToken.ts), which
+ * is the same NextAuth JWT carried in a header, so every route serves the app
+ * without knowing it exists. No database read, so this is NOT a signed-in check
+ * on its own: the token stays valid after its user row is gone (a deleted
+ * account, a dev reseed). Only for callers whose own query proves the account
+ * is still there; everyone else wants getSessionUser or loadForSessionUser.
  */
-export async function getSessionUser() {
+export async function readSessionToken(): Promise<SessionUser | null> {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) return getBearerUser();
-  // The JWT stays cryptographically valid even after its user row is gone
-  // (e.g. the account was deleted, or a dev reseed rebuilt the table with new
-  // ids). Re-check the id against the db so a "ghost" session is treated as
-  // logged-out — every API route then 401s and the client guard boots it to
-  // /login instead of silently rendering an empty app.
-  const exists = await prisma.user.findUnique({
-    where: { id: session.user.id },
+  return session?.user?.id ? session.user : getBearerUser();
+}
+
+/** Is this account's row still there? A token for a deleted one is signed out. */
+async function accountExists(userId: string): Promise<boolean> {
+  const row = await prisma.user.findUnique({
+    where: { id: userId },
     select: { id: true },
   });
-  if (!exists) return null;
-  return session.user;
+  return !!row;
 }
 
 /**
- * The user an `Authorization: Bearer` token names, held to the same rule as a
- * cookie session: a token whose user row is gone is signed out. Outside a
- * request scope (`headers()` throws) there is no header, so no user.
+ * Convenience: current session user (or null) for API routes. Re-checks the id
+ * against the db so a "ghost" session is treated as logged-out: every API route
+ * then 401s and the client guard boots it to /login instead of silently
+ * rendering an empty app.
  */
-async function getBearerUser(): Promise<Session["user"] | null> {
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const user = await readSessionToken();
+  return user && (await accountExists(user.id)) ? user : null;
+}
+
+/**
+ * getSessionUser for a route that only reads: runs `load` ALONGSIDE the account
+ * check instead of after it, which saves the page a trip to the database. Null
+ * = signed out, and whatever `load` found is thrown away. Never write in `load`.
+ */
+export async function loadForSessionUser<T>(
+  load: (user: SessionUser) => Promise<T>
+): Promise<{ user: SessionUser; data: T } | null> {
+  const user = await readSessionToken();
+  if (!user) return null;
+  const [exists, data] = await Promise.all([accountExists(user.id), load(user)]);
+  return exists ? { user, data } : null;
+}
+
+/**
+ * The user an `Authorization: Bearer` token names. Outside a request scope
+ * (`headers()` throws) there is no header, so no user.
+ */
+async function getBearerUser(): Promise<SessionUser | null> {
   let header: string | null = null;
   try {
     header = (await headers()).get("authorization");
@@ -251,11 +283,6 @@ async function getBearerUser(): Promise<Session["user"] | null> {
     process.env.NEXTAUTH_SECRET
   );
   if (!user) return null;
-  const exists = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { id: true },
-  });
-  if (!exists) return null;
   return {
     id: user.id,
     name: user.name,

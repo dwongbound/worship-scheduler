@@ -2,9 +2,10 @@
 // Org-key gate: a signed-in account with no org memberships lands here
 // (AuthGate redirects) and can't reach any page until it redeems a key.
 // Keys are handed out by org admins (defined in the ORG_KEYS env var).
+import { forgetLook } from "@/lib/brandCache";
 import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
@@ -13,6 +14,7 @@ import {
   peekPostLogin,
   safeInternalPath,
 } from "@/lib/postLogin";
+import { afterJoinDestination, prefillJoinKey } from "@/lib/joinLink";
 
 export default function JoinPage() {
   const router = useRouter();
@@ -20,6 +22,13 @@ export default function JoinPage() {
   const [orgKey, setOrgKey] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // A scanned invite QR (or shared link) carries the key: /join?key=…. Fill
+  // it in, also when it came through the login door (lib/joinLink.ts).
+  useEffect(() => {
+    const key = prefillJoinKey(window.location.search, peekPostLogin());
+    if (key) setOrgKey((current) => current || key);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +50,7 @@ export default function JoinPage() {
       // to reach when it got sent here, if anything (a set link followed while
       // signed out survives login and this gate; see lib/postLogin.ts).
       await update();
-      const destination = safeInternalPath(peekPostLogin());
+      const destination = safeInternalPath(afterJoinDestination(peekPostLogin()));
       clearPostLogin();
       router.replace(destination);
       router.refresh();
@@ -53,10 +62,10 @@ export default function JoinPage() {
   return (
     <div className="flex min-h-[70vh] items-center justify-center">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-center text-2xl font-bold text-indigo-600 dark:text-indigo-400">
+        <h1 className="mb-1 text-center text-2xl font-bold text-indigo-700 dark:text-indigo-400">
           Join your organization
         </h1>
-        <p className="mb-6 text-center text-sm text-gray-500">
+        <p className="mb-6 text-center text-sm text-gray-500 dark:text-gray-400">
           Enter the organization key your admin shared with you.
         </p>
 
@@ -80,8 +89,8 @@ export default function JoinPage() {
 
         <button
           type="button"
-          onClick={() => signOut({ callbackUrl: "/login" })}
-          className="mt-4 w-full text-center text-sm text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400"
+          onClick={() => { forgetLook(); signOut({ callbackUrl: "/login" }); }}
+          className="mt-4 w-full text-center text-sm text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400"
         >
           Log out
         </button>

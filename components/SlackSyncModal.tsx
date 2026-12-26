@@ -203,7 +203,7 @@ export default function SlackSyncModal({
                     ? `Checking ${processed} of ${total} people…`
                     : "Starting…"}
               </span>
-              <span className="tabular-nums text-xs text-gray-500">{percent}%</span>
+              <span className="tabular-nums text-xs text-gray-500 dark:text-gray-400">{percent}%</span>
             </div>
             <div
               role="progressbar"
@@ -232,7 +232,7 @@ export default function SlackSyncModal({
                 synced.
               </p>
               {synced < total && (
-                <p className="pt-1 text-xs text-gray-500">
+                <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
                   The rest have no email on file, or an email Slack doesn&apos;t
                   recognise. Their Slack ID can be set by hand on the Team page.
                 </p>

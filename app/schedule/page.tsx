@@ -17,6 +17,7 @@
 // out of the same blocks section 2 manages, so separating them would mean
 // flipping back and forth to answer confidently. Blocks are global to the
 // person — they apply to every org and every request.
+import LoadFailed from "@/components/common/LoadFailed";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import AvailabilityWeekView from "@/components/AvailabilityWeekView";
@@ -31,10 +32,14 @@ import DateSelect, { toYmd } from "@/components/common/DateSelect";
 import InfoTooltip from "@/components/common/InfoTooltip";
 import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
+import { useSession } from "next-auth/react";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import Modal from "@/components/common/Modal";
+import Segmented from "@/components/common/Segmented";
 import Select from "@/components/common/Select";
+import { useAvailabilityScreen } from "@/components/assistant/screens/availability";
 import { AVAILABILITY_CHANGED_EVENT } from "@/components/Navbar";
 import {
   applyDayEdit,
@@ -60,6 +65,23 @@ import type { ApiAvailabilityRequest, ApiUnavailability } from "@/lib/types";
 // My completion status for one request. The row persists once touched:
 // completedAt = null means currently marked "not submitted"; `edited` is true
 // once it's been re-submitted after an unsubmit.
+/** Everything the page draws, as GET /api/availability last answered it. */
+interface MyAvailability {
+  entries: ApiUnavailability[];
+  requests: ApiAvailabilityRequest[];
+  responses: AvailabilityResponse[];
+  googleImport: boolean;
+}
+
+/** The first request that still owes an answer, or "" when none does. */
+function firstOwed(data: MyAvailability): string {
+  const owed = data.requests.find(
+    (r) =>
+      !data.responses.some((x) => x.requestId === r.id && x.completedAt)
+  );
+  return owed?.id ?? "";
+}
+
 interface AvailabilityResponse {
   requestId: string;
   completedAt: string | null;
@@ -125,17 +147,6 @@ function blockKindClass(active: boolean): string {
     active
       ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
       : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200"
-  }`;
-}
-
-// One half of the Requests "Todo / All" switch. Same bordered-box-with-
-// dividers shape as the weekday strip below, so the page has one segmented
-// look rather than a second style of small filter.
-function requestTabClass(active: boolean): string {
-  return `flex items-center gap-1.5 border-l border-gray-300 px-3 py-1.5 text-sm font-medium transition-colors first:border-l-0 dark:border-gray-600 ${
-    active
-      ? "bg-indigo-600 text-white"
-      : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
   }`;
 }
 
@@ -245,11 +256,24 @@ function TimeWindowPicker({
 }
 
 export default function SchedulePage() {
-  const [entries, setEntries] = useState<ApiUnavailability[] | null>(null);
-  const [requests, setRequests] = useState<ApiAvailabilityRequest[]>([]);
-  const [responses, setResponses] = useState<AvailabilityResponse[]>([]);
+  // Coming back to this tab starts from what it last showed, while it is asked
+  // for again. Availability isn't split by org, so neither is what's kept.
+  const { data: session } = useSession();
+  const cacheKey = pageKey("/schedule", session?.user?.id, "all");
+  const [lastShown] = useState(() => keptPage<MyAvailability>(cacheKey));
+  const [entries, setEntries] = useState<ApiUnavailability[] | null>(
+    lastShown?.entries ?? null
+  );
+  const [requests, setRequests] = useState<ApiAvailabilityRequest[]>(
+    lastShown?.requests ?? []
+  );
+  const [responses, setResponses] = useState<AvailabilityResponse[]>(
+    lastShown?.responses ?? []
+  );
   // The TimeRange the specific-blocks section is currently focused on.
-  const [selectedRequestId, setSelectedRequestId] = useState<string>("");
+  const [selectedRequestId, setSelectedRequestId] = useState<string>(
+    lastShown ? firstOwed(lastShown) : ""
+  );
   // Which requests the list shows. "todo" is the default because this section
   // is a to-do list first — once you've answered a request it's history, and
   // leaving it in the list only makes the ones you still owe harder to find.
@@ -300,7 +324,9 @@ export default function SchedulePage() {
   // import from Google Calendar is checked against the real calendar.
   const [view, setView] = useState<"month" | "week">("month");
   // Whether this deployment offers "Import from Google Calendar" at all.
-  const [googleImport, setGoogleImport] = useState(false);
+  const [googleImport, setGoogleImport] = useState(
+    lastShown?.googleImport ?? false
+  );
   // What the last import did, shown once it's done.
   const [notice, setNotice] = useState<ReturnType<typeof importNotice>>(null);
   // Which request's import modal is open. The import is a screen now — pick
@@ -335,34 +361,38 @@ export default function SchedulePage() {
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
   }, []);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const reload = useCallback(async () => {
-    // On any error, fall back to empty state so the page renders instead of
-    // hanging on the loader forever.
+    // On any error, keep what's shown (or an empty page, never the loader
+    // forever) and say so: a blank calendar would read as "nothing blocked".
     try {
       const res = await fetch("/api/availability");
-      const data = res.ok ? await res.json() : {};
-      setEntries(data.entries ?? []);
-      const reqs: ApiAvailabilityRequest[] = data.requests ?? [];
-      setRequests(reqs);
-      const resps: AvailabilityResponse[] = data.responses ?? [];
-      setResponses(resps);
-      setGoogleImport(!!data.googleImport);
+      if (!res.ok) throw new Error("availability failed");
+      const data = await res.json();
+      setLoadFailed(false);
+      const fresh: MyAvailability = {
+        entries: data.entries ?? [],
+        requests: data.requests ?? [],
+        responses: data.responses ?? [],
+        googleImport: !!data.googleImport,
+      };
+      keepPage(cacheKey, fresh);
+      setEntries((shown) => unlessSame(shown, fresh.entries));
+      setRequests((shown) => unlessSame(shown, fresh.requests));
+      setResponses((shown) => unlessSame(shown, fresh.responses));
+      setGoogleImport(fresh.googleImport);
       // Open on the first request that still owes an answer — that's what
       // someone came here to do. Everything already sent (or nothing asked)
       // means no filter at all: the calendar shows the whole picture.
-      setSelectedRequestId((prev) => {
-        if (prev) return prev; // keep whatever the user picked
-        const owed = reqs.find(
-          (r) => !resps.some((x) => x.requestId === r.id && x.completedAt)
-        );
-        return owed?.id ?? "";
-      });
+      // Whatever is picked already stays picked.
+      setSelectedRequestId((prev) => prev || firstOwed(fresh));
     } catch {
-      setEntries([]);
-      setRequests([]);
-      setResponses([]);
+      setLoadFailed(true);
+      setEntries((shown) => shown ?? []);
+      setRequests((shown) => shown ?? []);
+      setResponses((shown) => shown ?? []);
     }
-  }, []);
+  }, [cacheKey]);
 
   useEffect(() => {
     reload();
@@ -370,6 +400,16 @@ export default function SchedulePage() {
 
   // Pulling down on a phone refetches this tab in place.
   usePullToRefresh(reload);
+  // What the assistant may see and do here, and the day it last asked for.
+  const focusDay = useAvailabilityScreen({
+    ready: !!entries,
+    view,
+    setView,
+    requestFilter,
+    setRequestFilter,
+    requests,
+    refresh: reload,
+  });
 
   // Pick/unpick one time window. An exclusive preset ("All day" / "Custom")
   // replaces the whole selection; a part-of-day one stacks with its peers and
@@ -700,7 +740,7 @@ export default function SchedulePage() {
             <strong>{rangeEnd!.toLocaleDateString()}</strong>
           </>
         )}
-        {entry.note && <span className="text-gray-500"> — {entry.note}</span>}
+        {entry.note && <span className="text-gray-500 dark:text-gray-400"> — {entry.note}</span>}
       </>
     );
   }
@@ -745,6 +785,7 @@ export default function SchedulePage() {
 
   return (
     <div className="space-y-6">
+      {loadFailed && <LoadFailed onRetry={reload} />}
       {/* ── 1. What you've been asked for ─────────────────────────────────
           The job that brings people here is "do I owe anyone an answer?", so
           it's the first thing on the page — one card per request, across every
@@ -774,51 +815,34 @@ export default function SchedulePage() {
           </div>
           {/* Todo / All, with counts so the filter says what it's hiding. */}
           {requests.length > 0 && (
-            <div className="ml-auto inline-flex overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600">
-              {(
-                [
-                  { key: "todo", label: "Todo", count: todoRequests.length },
-                  { key: "all", label: "All", count: requests.length },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  aria-pressed={requestFilter === tab.key}
-                  onClick={() => setRequestFilter(tab.key)}
-                  className={requestTabClass(requestFilter === tab.key)}
-                >
-                  {tab.label}
-                  <span
-                    className={`rounded-full px-1.5 text-xs ${
-                      requestFilter === tab.key
-                        ? "bg-white/20"
-                        : "bg-gray-200 dark:bg-gray-700"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Segmented
+              className="ml-auto"
+              label="Which requests"
+              value={requestFilter}
+              onChange={setRequestFilter}
+              options={[
+                { value: "todo", label: "Todo", count: todoRequests.length },
+                { value: "all", label: "All", count: requests.length },
+              ]}
+            />
           )}
         </div>
 
         {requests.length === 0 ? (
           <Card>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               No one has asked for your availability yet. You can still block
               out any dates below.
             </p>
           </Card>
         ) : visibleRequests.length === 0 ? (
           <Card>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               You&apos;re all caught up — every request has been answered.{" "}
               <button
                 type="button"
                 onClick={() => setRequestFilter("all")}
-                className="rounded text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
+                className="rounded text-indigo-700 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
               >
                 Show all requests
               </button>
@@ -907,7 +931,7 @@ export default function SchedulePage() {
                                 e.stopPropagation();
                                 setSelectedRequestId("");
                               }}
-                              className="rounded text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
+                              className="rounded text-indigo-700 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
                             >
                               Show all dates
                             </button>
@@ -1016,27 +1040,16 @@ export default function SchedulePage() {
           <InfoTooltip text="Blocks here apply to every org and every request. Click or drag the calendar to block whole days; use the form for a repeating block or a specific time window." />
           {/* Month = which days; Week = which hours, drawn like a calendar
               app's week. Same blocks either way. */}
-          <div
-            role="group"
-            aria-label="Calendar view"
-            className="ml-auto inline-flex rounded-lg border border-gray-200 p-0.5 text-sm dark:border-gray-700"
-          >
-            {(["month", "week"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className={`min-h-9 rounded-md px-3 font-medium transition-colors ${
-                  view === v
-                    ? "bg-indigo-600 text-white"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-                }`}
-              >
-                {v === "month" ? "Month" : "Week"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            className="ml-auto"
+            label="Calendar view"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "month", label: "Month" },
+              { value: "week", label: "Week" },
+            ]}
+          />
         </div>
         {notice && (
           <div data-testid="import-notice">
@@ -1062,7 +1075,7 @@ export default function SchedulePage() {
                       onClick={() => setSelectedRequestId("")}
                       aria-label="Show all dates"
                       title="Show all dates"
-                      className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full text-indigo-600 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
+                      className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full text-indigo-700 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
                     >
                       <svg
                         viewBox="0 0 14 14"
@@ -1106,6 +1119,7 @@ export default function SchedulePage() {
                 <AvailabilityWeekView
                   entries={entries}
                   highlightRange={lensRange}
+                  focusDay={focusDay}
                   googleImport={googleImport}
                 />
               </div>
@@ -1129,6 +1143,7 @@ export default function SchedulePage() {
                 // Selecting a request above rings its days and dims the rest,
                 // and pulls the view to the month it starts in.
                 highlightRange={lensRange}
+                focusDay={focusDay}
               />
             </div>
           <div className="flex min-w-0 flex-col lg:flex-1">
@@ -1274,7 +1289,7 @@ export default function SchedulePage() {
                       </p>
                     )}
                     {blockNote && (
-                      <p className="text-sm text-indigo-600 dark:text-indigo-400">
+                      <p className="text-sm text-indigo-700 dark:text-indigo-400">
                         {blockNote}
                       </p>
                     )}
@@ -1330,7 +1345,7 @@ export default function SchedulePage() {
                       </p>
                     )}
                     {blockNote && (
-                      <p className="text-sm text-indigo-600 dark:text-indigo-400">
+                      <p className="text-sm text-indigo-700 dark:text-indigo-400">
                         {blockNote}
                       </p>
                     )}
@@ -1364,7 +1379,7 @@ export default function SchedulePage() {
           <div className="min-w-0">
           <Card className="max-h-[26rem] overflow-y-auto">
             {listEntries.length === 0 ? (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
                 Nothing blocked yet — you&rsquo;re available anytime.
               </p>
             ) : (
@@ -1392,7 +1407,7 @@ export default function SchedulePage() {
                         <span>
                           {entryText(entry)}
                           {req && (
-                            <span className="text-gray-500">
+                            <span className="text-gray-500 dark:text-gray-400">
                               {" "}
                               — {requestLabel(req)}
                             </span>
@@ -1401,7 +1416,7 @@ export default function SchedulePage() {
                       </span>
                       <Button
                         size="sm"
-                        variant="danger"
+                        variant="dangerGhost"
                         className="shrink-0"
                         onClick={() => remove(entry.id)}
                         // An optimistic (not-yet-saved) block has no real DB row

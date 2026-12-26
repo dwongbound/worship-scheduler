@@ -90,18 +90,19 @@ export async function PUT(req: NextRequest) {
   const setById = new Map(sets.map((s) => [s.id, s]));
 
   // ── Validate every set before writing any ──────────────────────────────
+  // Only reads, so every set is checked at once; the first bad one, in the
+  // order they were sent, is the one reported.
   const prepared: PreparedRoster[] = [];
-  for (const item of items) {
-    if (isEmptyOps(item.ops)) continue;
-    const p = await prepareRosterDiff(
-      item.setId,
-      setById.get(item.setId)!,
-      item.ops,
-      admin.user.id
-    );
+  const edited = items.filter((i) => !isEmptyOps(i.ops));
+  const checked = await Promise.all(
+    edited.map((i) =>
+      prepareRosterDiff(i.setId, setById.get(i.setId)!, i.ops, admin.user.id)
+    )
+  );
+  for (const [i, p] of checked.entries()) {
     if (isRosterError(p)) {
       return NextResponse.json(
-        { error: p.error, setId: item.setId },
+        { error: p.error, setId: edited[i].setId },
         { status: p.status }
       );
     }
@@ -127,30 +128,26 @@ export async function PUT(req: NextRequest) {
       const fail = rosterSaveError(err);
       return NextResponse.json({ error: fail.error }, { status: fail.status });
     }
-    for (const p of prepared) await rosterAftermath(p, { sendDms: false });
+    // Each set's own MD and its own group chat, so none waits for another.
+    await Promise.all(prepared.map((p) => rosterAftermath(p, { sendDms: false })));
     // ONE DM per person across the whole batch: filling a month of one role
     // used to send each person a message per set.
     await notifyRosterChanges(sets[0].orgId, rosterDms(prepared));
   }
 
   // ── MD picks, against the finished rosters ─────────────────────────────
-  const mdRejected: string[] = [];
-  let mdApplied = 0;
-  for (const item of items) {
-    if (item.md === undefined) continue;
-    if (item.md !== null) {
-      const data = await loadForMD(item.setId);
-      if (!isValidMD(item.md, data?.roster ?? [])) {
-        mdRejected.push(item.setId);
-        continue;
+  const withMD = items.filter((i) => i.md !== undefined);
+  const mdSaved = await Promise.all(
+    withMD.map(async ({ setId, md = null }) => {
+      if (md !== null && !isValidMD(md, (await loadForMD(setId))?.roster ?? [])) {
+        return false;
       }
-    }
-    await prisma.set.update({
-      where: { id: item.setId },
-      data: { mdUserId: item.md },
-    });
-    mdApplied++;
-  }
+      await prisma.set.update({ where: { id: setId }, data: { mdUserId: md } });
+      return true;
+    })
+  );
+  const mdRejected = withMD.filter((_, i) => !mdSaved[i]).map((i) => i.setId);
+  const mdApplied = mdSaved.filter(Boolean).length;
 
   return NextResponse.json({
     ok: true,

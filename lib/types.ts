@@ -6,6 +6,7 @@ import type {
   SetHistoryEventType,
   SlotCapacityMap,
 } from "./constants";
+import type { AiReport } from "./aiSchedule";
 import type { TeamRoleDef } from "./teamRoles";
 import type { GuestRoleSpec } from "./guestTeams";
 
@@ -19,6 +20,12 @@ export interface ApiOrg {
   id: string;
   name: string;
   isAdmin: boolean; // MY role in this org
+  // The org's built-in icon key (lib/orgBranding.ts); the navbar's logo.
+  // Optional: older callers and test fixtures build ApiOrg without it.
+  appIcon?: string;
+  brandColor?: string;
+  appName?: string;
+  loadingMessage?: string;
 }
 
 // A ministry team (e.g. "Sunday Team") within one org. Sets target one team;
@@ -261,6 +268,9 @@ export interface ApiSetTemplate {
   // none, and its LENGTH is the "+2" badge after the time in the Create tab's
   // list.
   practices: ApiTemplatePractice[];
+  // People added to the Slack group chat of every set of this recurring set,
+  // on top of whoever is on the set (SetTemplateChatMember).
+  chatMemberIds?: string[];
 }
 
 // One practice on a weekly set time — a weekday and a window, because a weekly
@@ -472,6 +482,13 @@ export interface StagedPlan {
   sets: StagedSet[];
   // Sets in the window we left untouched because they're already staffed.
   skipped: number;
+  // Fresh from the generator with an AI to hand it to: the review modal runs
+  // the AI pass over it on arrival. Never saved with a draft, or reopening one
+  // would pay for the same answer again.
+  aiPending?: boolean;
+  // What the AI weighed up the last time it ran on this plan. Rides along in a
+  // saved draft, so the reasons are still there when it's reopened.
+  ai?: AiReport;
   // The balancing state the server's fill started from, shipped so the review
   // modal's "Auto schedule all" can re-run the SAME pure algorithm over the
   // SAME inputs (see lib/scheduler.ts). Without it a client-side re-fill would
@@ -536,6 +553,12 @@ export interface ApiMeMembership {
   // Whether the ORG has connected Google Calendar (set events + invites). The
   // account itself is admin-only, on /api/google-calendar/status.
   orgGoogleCalendarConnected: boolean;
+  // The org's look in the iPhone app (lib/orgBranding.ts): a built-in icon key
+  // and an accent colour, defaults already filled in.
+  appIcon: string;
+  brandColor: string;
+  appName: string;
+  loadingMessage: string;
 }
 
 // The current user's own profile — GET /api/me. Fetched once by AuthGate and

@@ -6,58 +6,56 @@
 // `orgId` scopes the team-less list to the org the admin tabs are pointed at;
 // it's returned only when the caller actually administers that org.
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { loadForSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   availabilityStatus,
-  pendingApprovalCount,
   swapBadgeCount,
   teamlessMembers,
+  approvalsByAdminOrg,
 } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
+  const orgId = req.nextUrl.searchParams.get("orgId");
+  const found = await loadForSessionUser((user) =>
+    Promise.all([
+      swapBadgeCount(user.id),
+      availabilityStatus(user.id),
+      // Roles are per-team: the "finish your profile" dot lights until the user
+      // has picked at least one role on some team.
+      prisma.teamMember.findFirst({
+        where: { userId: user.id, roles: { isEmpty: false } },
+        select: { id: true },
+      }),
+      orgId ? teamlessIfAdmin(user.id, orgId) : [],
+      approvalsByAdminOrg(user.id),
+    ])
+  );
+  if (!found) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  // Roles are per-team: the "finish your profile" dot lights until the user has
-  // picked at least one role on some team.
-  const hasAnyRole = await prisma.teamMember.findFirst({
-    where: { userId: user.id, roles: { isEmpty: false } },
-    select: { id: true },
-  });
-
-  // Team-less members are admin-only and org-scoped: compute them only when the
-  // request names an org AND the caller administers it.
-  const orgId = req.nextUrl.searchParams.get("orgId");
-  // The teamless list AND the pending-approval count are both admin-only and
-  // scoped to the named org — gate them behind one membership check.
-  const adminScoped = (async () => {
-    if (!orgId) return { teamless: [], approvalCount: 0 };
-    const membership = await prisma.orgMembership.findUnique({
-      where: { userId_orgId: { userId: user.id, orgId } },
-      select: { isAdmin: true },
-    });
-    if (!membership?.isAdmin) return { teamless: [], approvalCount: 0 };
-    const [teamless, approvalCount] = await Promise.all([
-      teamlessMembers(orgId),
-      pendingApprovalCount(orgId),
-    ]);
-    return { teamless, approvalCount };
-  })();
-
-  const [swapCount, availability, admin] = await Promise.all([
-    swapBadgeCount(user.id),
-    availabilityStatus(user.id),
-    adminScoped,
-  ]);
+  const [swapCount, availability, hasAnyRole, teamless, approvalsByOrg] = found.data;
 
   return NextResponse.json({
     swapCount,
     availability,
     needsRoles: !hasAnyRole,
-    teamless: admin.teamless,
-    approvalCount: admin.approvalCount,
+    teamless,
+    // The named org's pending approvals; 0 for an org I don't administer, which
+    // is never in the list.
+    approvalCount: (orgId && approvalsByOrg[orgId]) || 0,
+    // Every org I administer → its pending approvals: the app's Admin badge
+    // and icon count them all (as each push's aps.badge does), and its org
+    // picker marks which org they're in.
+    approvalsByOrg,
   });
+}
+
+/** An org's team-less members, for the people who administer it; else none. */
+async function teamlessIfAdmin(userId: string, orgId: string) {
+  const membership = await prisma.orgMembership.findUnique({
+    where: { userId_orgId: { userId, orgId } },
+    select: { isAdmin: true },
+  });
+  return membership?.isAdmin ? teamlessMembers(orgId) : [];
 }

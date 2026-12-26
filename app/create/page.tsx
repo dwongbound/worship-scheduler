@@ -1,7 +1,9 @@
 "use client";
 // Create tab (admins only): define weekly set templates, run the
 // auto-scheduler, and see who has finished entering availability.
+import LoadFailed from "@/components/common/LoadFailed";
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import AttentionDot from "@/components/common/AttentionDot";
@@ -17,12 +19,12 @@ import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { useOnceTrue } from "@/components/useOnceTrue";
 import TemplateModal from "@/components/TemplateModal";
 import GenerateModal, {
   type GenerateOptions,
   type TemplateColors,
 } from "@/components/GenerateModal";
-import StagedScheduleModal from "@/components/StagedScheduleModal";
 import DraftsModal from "@/components/DraftsModal";
 import type { DraftSummary } from "@/lib/drafts";
 import {
@@ -51,7 +53,10 @@ import {
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
 import { requestAudienceFor } from "@/lib/availabilityTargets";
 import { fetchSlackStatus } from "@/lib/slackStatus";
+import { useCreateScreen } from "@/components/assistant/screens/create";
 import { useOrgs } from "@/components/OrgProvider";
+import { useAiReady } from "@/components/useAiReady";
+import AiIcon from "@/components/common/AiIcon";
 import type {
   ApiAdminUser,
   ApiAvailabilityRequest,
@@ -60,6 +65,13 @@ import type {
   StagedPlan,
   StagedSet,
 } from "@/lib/types";
+
+// The review workspace is the biggest thing this page can open and most visits
+// never do, so its code waits until a schedule is about to be generated or
+// reopened (`workspaceNeeded`).
+const StagedScheduleModal = dynamic(
+  () => import("@/components/StagedScheduleModal")
+);
 
 // Max rows the Recurring table shows per page.
 const TEMPLATES_PER_PAGE = 4;
@@ -162,6 +174,10 @@ function CreateView() {
   const [generateOpen, setGenerateOpen] = useState(false);
   // A generate run is in flight: the review workspace is open on its skeleton.
   const [generating, setGenerating] = useState(false);
+  // The options, a draft or a link to one is open, so the workspace comes next.
+  const workspaceNeeded = useOnceTrue(
+    generateOpen || draftsOpen || !!linkedDraftSlug || !!stagedPlan
+  );
   // Identifies the current run, so a result that arrives after the user closed
   // the workspace (or started another run) is discarded instead of applied.
   const generateRun = useRef(0);
@@ -178,6 +194,7 @@ function CreateView() {
   // Everything on this page operates on ONE org: the navbar switcher's admin
   // selection. Every admin API call names it via the x-org-id header.
   const { adminOrgId, isAdminAny } = useOrgs();
+  const aiReady = useAiReady(adminOrgId);
 
   // Whether this org has Slack connected — gates the "Remind on Slack" button
   // (a reminder DMs members through the org's bot, so it's useless without one).
@@ -359,20 +376,34 @@ function CreateView() {
   }, [linkedDraftSlug, adminOrgId, drafts, draftsLoaded, openDraft]);
 
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const reload = useCallback(async () => {
     if (!adminOrgId) return;
     const init = { headers: orgHeaders(adminOrgId) };
-    // Resolve to [] on any error so the page always renders instead of
-    // hanging on the loading screen forever when an endpoint fails.
+    // A list that fails to load comes back empty, so the page still renders,
+    // and `failed` is what says the emptiness isn't real.
+    let failed = false;
+    const onFail = () => {
+      failed = true;
+    };
     const [tpl, us, reqs, tms] = await Promise.all([
-      fetchJsonArray<ApiSetTemplate>("/api/admin/templates", init),
-      fetchJsonArray<ApiAdminUser>("/api/admin/users", init),
+      fetchJsonArray<ApiSetTemplate>("/api/admin/templates", init, onFail),
+      fetchJsonArray<ApiAdminUser>("/api/admin/users", init, onFail),
       fetchJsonArray<ApiAvailabilityRequest>(
         "/api/admin/availability-request",
-        init
+        init,
+        onFail
       ),
-      fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`),
+      fetchJsonArray<ApiTeam>(`/api/teams?orgId=${adminOrgId}`, undefined, onFail),
     ]);
+    setLoadFailed(failed);
+    if (failed) {
+      setTemplates((shown) => shown ?? tpl);
+      setUsers((shown) => shown ?? us);
+      setRequests((shown) => shown ?? reqs);
+      setTeams((shown) => shown ?? tms);
+      return;
+    }
     setTemplates(tpl);
     setUsers(us);
     setRequests(reqs);
@@ -396,6 +427,16 @@ function CreateView() {
     reload();
   }, [reload]);
 
+  // What the assistant may see and do here.
+  useCreateScreen({
+    ready: !!(templates && users && requests && teams),
+    templates,
+    requests,
+    typed: !!(reqName || reqStart || reqEnd),
+    generate: (dates) => generate(dates, {}),
+    refresh: reload,
+  });
+
   // Full-page loader only for the initial load — never for mutations.
   usePageLoading(
     status === "loading" ||
@@ -407,7 +448,7 @@ function CreateView() {
   if (status === "loading") return null;
   // Non-admins never see the tab in the navbar, but guard direct visits too.
   if (!isAdminAny) {
-    return <p className="text-gray-500">You need admin access for this page.</p>;
+    return <p className="text-gray-500 dark:text-gray-400">You need admin access for this page.</p>;
   }
 
   async function removeTemplate(id: string) {
@@ -712,6 +753,7 @@ function CreateView() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Create Sets</h1>
+      {loadFailed && <LoadFailed onRetry={reload} />}
 
       {/* ── Recurring sets (weekly templates) ───────────────────────── */}
       <section>
@@ -744,6 +786,7 @@ function CreateView() {
                     : undefined
                 }
               >
+                {aiReady && <AiIcon />}
                 Generate New Schedule
               </Button>
               {/* Only when there's something to open: an empty Drafts list is a
@@ -768,16 +811,16 @@ function CreateView() {
           )}
           {/* A failed run reports here, next to the button that started it. */}
           {generateResult && !generateOpen && (
-            <p className="mb-3 text-sm font-medium text-indigo-600 dark:text-indigo-400">
+            <p className="mb-3 text-sm font-medium text-indigo-700 dark:text-indigo-400">
               {generateResult}
             </p>
           )}
           {templates.length === 0 ? (
-            <p className="text-sm text-gray-500">No templates yet.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">No templates yet.</p>
           ) : (
             // Same table styling as the "Availability status" card below.
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-gray-200 text-gray-500 dark:border-gray-700">
+              <thead className="border-b border-gray-200 text-gray-500 dark:text-gray-400 dark:border-gray-700">
                 <tr>
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Time</th>
@@ -832,7 +875,7 @@ function CreateView() {
                             )
                             .join(" · ")}
                           className="ml-1.5 cursor-help rounded border border-indigo-200 bg-indigo-50 px-1
-                            py-0.5 align-middle font-mono text-[11px] font-semibold text-indigo-600
+                            py-0.5 align-middle font-mono text-[11px] font-semibold text-indigo-700
                             dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
                         >
                           {practiceCountBadge((t.practices ?? []).length)}
@@ -849,7 +892,7 @@ function CreateView() {
                         variant="ghost"
                         // Indigo the way Delete beside it is red — the app's
                         // accent (same as the Edit action beside it).
-                        className="text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                        className="text-indigo-700 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                         onClick={() => {
                           setEditingTemplate(t);
                           setTemplateModalOpen(true);
@@ -860,8 +903,7 @@ function CreateView() {
                       </Button>
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                        variant="dangerGhost"
                         onClick={() => removeTemplate(t.id)}
                         disabled={busyTemplateId === t.id}
                       >
@@ -957,7 +999,7 @@ function CreateView() {
                   </span>
                   <button
                     type="button"
-                    className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    className="text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-400"
                     onClick={() =>
                       setReqTeamIds(
                         reqTeamIds.length === teams.length
@@ -1006,7 +1048,7 @@ function CreateView() {
             </Button>
           </div>
           {reqResult && (
-            <p className="mt-3 text-sm font-medium text-indigo-600 dark:text-indigo-400">
+            <p className="mt-3 text-sm font-medium text-indigo-700 dark:text-indigo-400">
               {reqResult}
             </p>
           )}
@@ -1037,7 +1079,7 @@ function CreateView() {
                 {/* Deletes whichever request the dropdown below is showing. */}
                 <Button
                   size="sm"
-                  variant="danger"
+                  variant="dangerOutline"
                   title="Delete this availability request"
                   onClick={() => {
                     setDeleteResult("");
@@ -1077,7 +1119,7 @@ function CreateView() {
               </Select>
               {/* Who this request went out to — the table below lists exactly
                   those people. */}
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 Asked:{" "}
                 {selectedRequestTeams.length > 0
                   ? selectedRequestTeams.map((t) => t.name).join(", ")
@@ -1092,13 +1134,13 @@ function CreateView() {
             </div>
           )}
           {requests.length === 0 ? (
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               No availability requests yet.
             </p>
           ) : (
             <div className="max-h-[16rem] overflow-y-scroll rounded-md">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 z-10 border-b border-gray-200 bg-white text-gray-500 dark:border-gray-700 dark:bg-gray-800">
+                <thead className="sticky top-0 z-10 border-b border-gray-200 bg-white text-gray-500 dark:text-gray-400 dark:border-gray-700 dark:bg-gray-800">
                   <tr>
                     <th className="py-2 pr-4">Name</th>
                     <th className="py-2">Status</th>
@@ -1141,7 +1183,7 @@ function CreateView() {
                       >
                         <td
                           className={`py-2 pr-4 font-medium ${
-                            paused ? "text-gray-400 dark:text-gray-500" : ""
+                            paused ? "text-gray-500 dark:text-gray-400" : ""
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5">
@@ -1187,6 +1229,7 @@ function CreateView() {
         error={generateResult}
         onGenerate={generate}
         onClose={() => setGenerateOpen(false)}
+        aiReady={aiReady === true}
       />
 
       <Modal
@@ -1196,7 +1239,7 @@ function CreateView() {
       >
         {selectedUser && selectedRequest && (
           <div className="space-y-3">
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               {requestLabel(selectedRequest)}
             </p>
             {/* Their own words first: a note usually explains the blocks below
@@ -1216,7 +1259,7 @@ function CreateView() {
             )}
             {Boolean(selectedResponse?.completedAt) ? (
               visibleUnavailability.length === 0 ? (
-                <p className="text-sm text-gray-500">
+                <p className="text-sm text-gray-500 dark:text-gray-400">
                   They haven&apos;t entered any unavailability blocks for this range.
                 </p>
               ) : (
@@ -1239,7 +1282,7 @@ function CreateView() {
                       >
                         <div>{formatUnavailability(entry)}</div>
                         {entry.note && (
-                          <div className="mt-1 text-xs text-gray-500">
+                          <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                             {entry.note}
                           </div>
                         )}
@@ -1249,7 +1292,7 @@ function CreateView() {
                 </>
               )
             ) : (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
                 They haven&apos;t submitted availability for this time range yet.
               </p>
             )}
@@ -1338,6 +1381,7 @@ function CreateView() {
         open={templateModalOpen}
         template={editingTemplate}
         teams={teams}
+        users={users}
         onClose={() => {
           setTemplateModalOpen(false);
           setEditingTemplate(null);
@@ -1345,27 +1389,29 @@ function CreateView() {
         onCreated={reload}
       />
 
-      <StagedScheduleModal
-        plan={stagedPlan}
-        colors={planColors}
-        users={users}
-        teams={teams}
-        busy={busyAction === "apply"}
-        onApply={applyPlan}
-        onSaveDraft={saveDraft}
-        openedDraft={openedDraft}
-        loading={generating}
-        drafts={drafts}
-        onDeleteDraft={deleteDraft}
-        onClose={() => {
-          if (generating) cancelGenerate();
-          setStagedPlan(null);
-          // The next preview is its own thing — don't keep writing into the
-          // draft this one came from.
-          setOpenedDraft(null);
-          setDraftParam(null);
-        }}
-      />
+      {workspaceNeeded && (
+        <StagedScheduleModal
+          plan={stagedPlan}
+          colors={planColors}
+          users={users}
+          teams={teams}
+          busy={busyAction === "apply"}
+          onApply={applyPlan}
+          onSaveDraft={saveDraft}
+          openedDraft={openedDraft}
+          loading={generating}
+          drafts={drafts}
+          onDeleteDraft={deleteDraft}
+          onClose={() => {
+            if (generating) cancelGenerate();
+            setStagedPlan(null);
+            // The next preview is its own thing — don't keep writing into the
+            // draft this one came from.
+            setOpenedDraft(null);
+            setDraftParam(null);
+          }}
+        />
+      )}
 
       <DraftsModal
         open={draftsOpen}
