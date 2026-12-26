@@ -31,6 +31,7 @@ final class AppModel {
     let saved = store.load()
     let live = saved.flatMap { $0.isExpired() ? nil : $0 }
     if saved != nil && live == nil { store.clear() }
+    if let live { store.remember(live) }
     self.session = live
     // The guided tour opens by itself for someone new (Tour.firstRun). On the
     // first launch of a build with the tour, whoever is already signed in is
@@ -121,6 +122,8 @@ final class AppModel {
     }
     pendingDestination = nil
     openSetID = nil
+    orgsLoad?.cancel()
+    orgsLoad = nil
     store.clear()
     session = nil
     myOrgs = []
@@ -241,7 +244,7 @@ final class AppModel {
   /// The org an admin screen should load, fetching the list first if this
   /// is the first admin screen to ask.
   func currentAdminOrgID() async -> String? {
-    if adminOrgs == nil { await refreshAdminOrgs() }
+    if adminOrgs == nil { await loadOrgs() }
     return adminOrgID
   }
 
@@ -249,31 +252,51 @@ final class AppModel {
   /// failure: a badge is a hint, and each tab shows its own errors.
   func refreshBadges() async {
     guard session != nil, let badges = try? await api.notifications(orgId: adminOrgID) else { return }
-    swapBadge = badges.swapCount
-    availabilityBadge = badges.availabilityOwed
-    if adminOrgID != nil { pendingApprovals = badges.approvalCount }
-    approvalsByOrg = badges.approvalsByOrg
+    // Only what changed: this runs as a tab swipe lands, and setting a value,
+    // even to itself, re-runs every view that reads it.
+    if swapBadge != badges.swapCount { swapBadge = badges.swapCount }
+    if availabilityBadge != badges.availabilityOwed { availabilityBadge = badges.availabilityOwed }
+    if adminOrgID != nil, pendingApprovals != badges.approvalCount { pendingApprovals = badges.approvalCount }
+    if approvalsByOrg != badges.approvalsByOrg { approvalsByOrg = badges.approvalsByOrg }
     // Even when nothing changed: a push may have left the icon on another number.
     PushCenter.shared.setIconBadge(appBadge)
   }
 
-  /// Refreshes the org list (and with it the org's look). A failure keeps
-  /// what we had: the admin tabs show their own errors when their own loads
-  /// fail.
+  /// Refreshes the org list after something changed it, and the Admin tab's
+  /// badge with it.
   func refreshAdminOrgs() async {
+    guard await fetchOrgs(), let orgId = adminOrgID else { return }
+    pendingApprovals = (try? await api.approvals(orgId: orgId).count) ?? pendingApprovals
+  }
+
+  /// The org list at launch. The tab strip and the first admin page both ask
+  /// for it in the same moment: they share one request. (The badges come from
+  /// `refreshBadges`, and the Approvals page counts its own.)
+  func loadOrgs() async {
+    if let orgsLoad { return await orgsLoad.value }
+    let load = Task { _ = await fetchOrgs() }
+    orgsLoad = load
+    await load.value
+    if orgsLoad == load { orgsLoad = nil }
+  }
+  @ObservationIgnored private var orgsLoad: Task<Void, Never>?
+
+  /// Fetches the org list (and with it the org's look). A failure keeps what
+  /// we had: the admin tabs show their own errors when their own loads fail.
+  private func fetchOrgs() async -> Bool {
     do {
       let me = try await api.me()
-      myOrgs = me.memberships
+      // Signed out meanwhile: this answer is the last person's.
+      guard !Task.isCancelled else { return false }
+      if myOrgs != me.memberships { myOrgs = me.memberships }
       applyBranding()
       let orgs = me.adminOrgs
-      adminOrgs = orgs
+      if adminOrgs != orgs { adminOrgs = orgs }
       if !orgs.contains(where: { $0.orgId == adminOrgID }) { adminOrgID = orgs.first?.orgId }
-      // The tab's badge, before anyone opens the tab.
-      if let orgId = adminOrgID {
-        pendingApprovals = (try? await api.approvals(orgId: orgId).count) ?? pendingApprovals
-      }
+      return true
     } catch {
       _ = handle(error)
+      return false
     }
   }
 
