@@ -8,6 +8,7 @@ import TapWorshipKit
 /// The set-time form saves on Save.
 struct ChatsView: View {
   @Environment(AppModel.self) private var model
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   @State private var users: [ApiAdminUser] = []
   @State private var templates: [ApiSetTemplate] = []
@@ -106,7 +107,11 @@ struct ChatsView: View {
           WeekdayTile(dayOfWeek: template.dayOfWeek)
           VStack(alignment: .leading, spacing: 4) {
             Text(template.label).font(TW.headline).foregroundStyle(.primary)
-            HStack(spacing: 6) {
+            // Side by side, until big text would squeeze the team pill.
+            let line = typeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+              : AnyLayout(HStackLayout(spacing: 6))
+            line {
               Text(GroupChats.timeRange(template))
                 .font(TW.footnote)
                 .foregroundStyle(.secondary)

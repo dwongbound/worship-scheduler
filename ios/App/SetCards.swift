@@ -106,6 +106,9 @@ struct TeamPill: View {
   var body: some View {
     Text(text)
       .font(TW.caption.weight(.medium))
+      // A capsule tag is one line: wrapped, it became a lozenge of 2–3 lines.
+      .lineLimit(1)
+      .minimumScaleFactor(0.8)
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
       .foregroundStyle(.secondary)
