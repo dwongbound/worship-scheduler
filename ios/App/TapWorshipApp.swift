@@ -83,7 +83,10 @@ struct RootView: View {
           .transition(.opacity)
       }
     }
-    .animation(.smooth, value: model.session?.user.memberships.count ?? -1)
+    // Under the sign-in cover the swap is instant: a cross-fade there can
+    // outlast the cover while the tabs first draw, and the sign-in page would
+    // show through.
+    .animation(model.signingIn ? nil : .smooth, value: model.session?.user.memberships.count ?? -1)
   }
 }
 
@@ -208,9 +211,10 @@ struct MainTabView: View {
     }
     // First the tour (once, for someone new), then the one-time "turn on
     // notifications" ask, a moment after the first signed-in screen settles
-    // — never at launch, never twice, never over the tour.
-    .task(id: model.launchSettled) {
-      guard model.launchSettled else { return }
+    // (and the sign-in cover has gone) — never at launch, never twice, never
+    // over the tour.
+    .task(id: model.launchSettled && !model.signingIn) {
+      guard model.launchSettled, !model.signingIn else { return }
       try? await Task.sleep(for: .seconds(0.8))
       guard !Task.isCancelled, !openTourIfNew() else { return }
       await askForPushIfNeeded()

@@ -73,8 +73,8 @@ final class AppModel {
     signingInSince = .now
     signInTask = Task {
       await work()
-      // Signed in: hold the loader while the app replaces the sign-in page
-      // underneath, or that page would show through as the loader fades.
+      // Signed in: hold the loader while the app's first screen draws
+      // underneath, so it fades onto a finished page.
       if session != nil { try? await Task.sleep(for: .milliseconds(500)) }
       signingInSince = nil
       signInTask = nil
