@@ -23,6 +23,22 @@ function zonedFormatter(timeZone: string): Intl.DateTimeFormat {
   return fmt;
 }
 
+export interface ZonedParts {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly ymd: number;
+  readonly weekday: number; // 0 = Sunday, matching Date#getDay
+  readonly minuteOfDay: number;
+}
+
+// Answers already worked out, per timezone, by instant. Formatting a date is
+// the slowest thing the scheduler does, and it asks about the same few hundred
+// days over and over. The answer for an instant never changes, so the only
+// limit needed is on memory: past ZONED_CACHE_MAX the zone starts afresh.
+const ZONED_CACHE_MAX = 20_000;
+const ZONED_CACHE = new Map<string, Map<number, ZonedParts>>();
+
 /**
  * What an instant reads as ON THE WALL CLOCK of a given timezone — the app's
  * by default.
@@ -38,21 +54,20 @@ function zonedFormatter(timeZone: string): Intl.DateTimeFormat {
 export function zonedParts(
   value: Date,
   timeZone: string = APP_TZ
-): {
-  year: number;
-  month: number;
-  day: number;
-  ymd: number;
-  weekday: number; // 0 = Sunday, matching Date#getDay
-  minuteOfDay: number;
-} {
+): ZonedParts {
+  let cache = ZONED_CACHE.get(timeZone);
+  if (!cache) ZONED_CACHE.set(timeZone, (cache = new Map()));
+  const at = value.getTime();
+  const known = cache.get(at);
+  if (known) return known;
+
   const parts = zonedFormatter(timeZone).formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((p) => p.type === type)?.value ?? 0);
   const year = part("year");
   const month = part("month");
   const day = part("day");
-  return {
+  const zoned: ZonedParts = {
     year,
     month,
     day,
@@ -62,6 +77,9 @@ export function zonedParts(
     weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay(),
     minuteOfDay: part("hour") * 60 + part("minute"),
   };
+  if (cache.size >= ZONED_CACHE_MAX) cache.clear();
+  cache.set(at, zoned);
+  return zoned;
 }
 
 /**

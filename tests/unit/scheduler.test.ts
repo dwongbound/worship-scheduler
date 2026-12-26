@@ -48,6 +48,31 @@ function weeklySets(n: number): SchedulerSet[] {
 const who = (result: { setId: string; userId: string }[], setId: string) =>
   result.filter((a) => a.setId === setId).map((a) => a.userId);
 
+describe("isUserAvailable — a list asked about more than once", () => {
+  const tuesdayEvenings = (userId: string): UnavailabilityRule => ({
+    userId,
+    type: "RECURRING",
+    dayOfWeek: 2,
+    startMinute: 18 * 60,
+    endMinute: 21 * 60,
+  });
+
+  it("only reads the rules about the person asked about", () => {
+    const rules = [tuesdayEvenings("u1"), tuesdayEvenings("u3")];
+    const free = ["u1", "u2", "u3"].map((id) => isUserAvailable(id, tuesdaySet, rules));
+    expect(free).toEqual([false, true, false]);
+  });
+
+  it("notices a rule added to or taken off the same list", () => {
+    const rules = [tuesdayEvenings("u1")];
+    expect(isUserAvailable("u2", tuesdaySet, rules)).toBe(true);
+    rules.push(tuesdayEvenings("u2"));
+    expect(isUserAvailable("u2", tuesdaySet, rules)).toBe(false);
+    rules.pop();
+    expect(isUserAvailable("u2", tuesdaySet, rules)).toBe(true);
+  });
+});
+
 describe("isUserAvailable — timezone", () => {
   // The real bug this guards: a "Friday 7PM" recurring set, materialized by
   // the server in church time, is Saturday 10AM on a UTC+8 admin's clock. Read
