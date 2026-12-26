@@ -44,7 +44,7 @@ export default function LoadingScreen() {
       role="status"
       aria-label="Loading"
       className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-4
-        bg-gray-50 px-6 dark:bg-gray-900"
+        bg-white px-6 dark:bg-gray-900"
     >
       {/* The one moving thing; still when the person asked for less motion.
           An org's own icon stays its own; the default look gets the wheel,

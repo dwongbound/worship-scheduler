@@ -28,7 +28,7 @@ export default function Toggle({
       disabled={disabled}
       title={title}
       onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+      className="touch-area inline-flex items-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
     >
       {/* Track: indigo when on, gray when off. */}
       <span

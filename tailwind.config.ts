@@ -78,6 +78,13 @@ const config: Config = {
           "0%": { strokeDashoffset: "24" },
           "100%": { strokeDashoffset: "0" },
         },
+        // A dialog arriving (common/Modal.tsx): its backdrop fades, its panel
+        // fades and settles. One short move, no overshoot.
+        "fade-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        "dialog-in": {
+          "0%": { opacity: "0", transform: "translateY(0.5rem) scale(0.985)" },
+          "100%": { opacity: "1", transform: "none" },
+        },
         // A toast rising into place (components/common/Toast.tsx).
         "toast-in": {
           "0%": { opacity: "0", transform: "translateY(0.5rem)" },
@@ -99,6 +106,8 @@ const config: Config = {
         breathe: "breathe 2.4s ease-in-out infinite",
         wheel: "wheel 2.4s infinite",
         "check-draw": "check-draw 0.4s ease-out forwards",
+        "fade-in": "fade-in 0.14s ease-out",
+        "dialog-in": "dialog-in 0.16s ease-out",
         "toast-in": "toast-in 0.2s ease-out",
         "flash-fade": "flash-fade 1.2s ease-out forwards",
       },
