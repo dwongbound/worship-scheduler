@@ -41,6 +41,20 @@ extension Color {
   /// the asset catalog.
   static var twAccent: Color { Color(uiColor: Brand.accentUIColor) }
 
+  /// A status colour (green, orange, red…) as text on its own pale pill. Dark
+  /// mode keeps it as is; light mode darkens it, since system green or orange
+  /// on a 15% wash of itself reads at about 2:1 and fails as small text.
+  static func pillText(_ tint: Color) -> Color {
+    let base = UIColor(tint)
+    return Color(uiColor: UIColor { traits in
+      let c = base.resolvedColor(with: traits)
+      guard traits.userInterfaceStyle != .dark else { return c }
+      var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+      guard c.getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return c }
+      return UIColor(hue: h, saturation: s, brightness: b * 0.62, alpha: a)
+    })
+  }
+
   init(light: UInt32, dark: UInt32) {
     self.init(UIColor { traits in
       UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)

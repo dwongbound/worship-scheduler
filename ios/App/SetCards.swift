@@ -136,7 +136,7 @@ struct SeatChip: View {
     .font(TW.caption.weight(.semibold))
     .padding(.horizontal, 8)
     .padding(.vertical, 3)
-    .foregroundStyle(StatusPill.tint(status))
+    .foregroundStyle(Color.pillText(StatusPill.tint(status)))
     .background(StatusPill.tint(status).opacity(0.15), in: Capsule())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(role), \(MySets.statusLabel(status))")

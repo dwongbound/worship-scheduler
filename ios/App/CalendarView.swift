@@ -296,7 +296,7 @@ struct SetStatusPill: View {
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .foregroundStyle(tint)
+      .foregroundStyle(Color.pillText(tint))
       .background(tint.opacity(0.15), in: Capsule())
       .accessibilityLabel(status.label)
   }
