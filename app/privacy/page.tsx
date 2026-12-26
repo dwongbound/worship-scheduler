@@ -5,10 +5,11 @@ import type { Metadata } from "next";
 import LegalPage, { Section } from "@/components/LegalPage";
 import { aiSettings } from "@/lib/aiProviders";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
+import { APP_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · Rotaly",
-  description: "What Rotaly stores about you, why, and how to have it deleted.",
+  title: `Privacy Policy · ${APP_NAME}`,
+  description: `What ${APP_NAME} stores about you, why, and how to have it deleted.`,
 };
 
 // Read per request, not baked in at build: the page names the AI company this
@@ -21,14 +22,14 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      intro="Rotaly is scheduling software for teams that serve on a rota. The
+      intro={`${APP_NAME} is scheduling software for teams that serve on a rota. The
         organization you belong to runs it for its own teams, and this page explains what
-        the app stores about you, why it needs it, and how to have it removed."
+        the app stores about you, why it needs it, and how to have it removed.`}
     >
       <Section title="Who holds your information">
         <p>
-          Each organization decides who is on its teams and who administers it.
-          Rotaly stores that information on the organization&rsquo;s behalf.
+          Each organization decides who is on its teams and who administers it.{" "}
+          {APP_NAME} stores that information on the organization&rsquo;s behalf.
           Your organization&rsquo;s administrators can see
           everything in their own organization; they cannot see other organizations.
         </p>
@@ -91,7 +92,7 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Rotaly&rsquo;s use of information received from Google APIs follows
+          {APP_NAME}&rsquo;s use of information received from Google APIs follows
           Google&rsquo;s{" "}
           <a
             href="https://developers.google.com/terms/api-services-user-data-policy"

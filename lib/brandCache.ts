@@ -39,7 +39,7 @@ export function parseRememberedLook(raw: string | null): RememberedLook | null {
 /**
  * The name the loading screen shows: the one remembered, unless that is the
  * product's own name. A device that has never signed in, or one that
- * remembered "Rotaly" before org names were stored, shows no name at all.
+ * remembered the default before org names were stored, shows no name at all.
  */
 export function rememberedName(look: RememberedLook | null): string | null {
   if (!look || look.appName === DEFAULT_LOOK.appName) return null;

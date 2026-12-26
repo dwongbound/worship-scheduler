@@ -321,6 +321,7 @@ struct PausesTabSwipe: ViewModifier {
 struct OwnsSideSwipe: ViewModifier {
   @Environment(AppModel.self) private var model
   @Environment(\.appTab) private var tab
+  @Environment(\.adminPage) private var section
   let swipe: RowSwipe
   let enabled: Bool
   @State private var id = UUID().uuidString
@@ -329,7 +330,7 @@ struct OwnsSideSwipe: ViewModifier {
     content
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
         guard enabled, let tab else { model.sideSwipeZones[id] = nil; return }
-        model.sideSwipeZones[id] = (tab, frame, swipe)
+        model.sideSwipeZones[id] = (tab, section, frame, swipe)
       }
       .onDisappear { model.sideSwipeZones[id] = nil }
   }
@@ -338,6 +339,8 @@ struct OwnsSideSwipe: ViewModifier {
 extension EnvironmentValues {
   /// Which tab a view lives in (nil outside the tab bar, e.g. in a sheet).
   @Entry var appTab: AppTab? = nil
+  /// Which Admin section a view lives in (nil outside Admin).
+  @Entry var adminPage: AdminSection? = nil
   /// How tall the floating tab bar is: lists leave that much room at their
   /// end, and a page's + buttons sit just above it.
   @Entry var tabBarHeight: CGFloat = 0

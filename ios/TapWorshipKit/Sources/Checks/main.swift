@@ -1225,6 +1225,10 @@ do {
 }
 
 section("tab swipe")
+check("tab swipe: a quick 110-point flick carries past the flick distance; a slow nudge doesn't",
+      TabSwipe.step(translation: CGSize(width: -110, height: 3), predicted: TabSwipe.predictedEnd(translation: CGSize(width: -110, height: 3), velocity: CGSize(width: -3500, height: 0))) == 1
+        && TabSwipe.step(translation: CGSize(width: 30, height: 0), predicted: TabSwipe.predictedEnd(translation: CGSize(width: 30, height: 0), velocity: CGSize(width: 200, height: 0))) == nil)
+check("tab swipe: a touch still at rest predicts where it is", TabSwipe.predictedEnd(translation: CGSize(width: 40, height: -5), velocity: .zero) == CGSize(width: 40, height: -5))
 check("tab swipe: a level start is a swipe, a steep one a scroll, at once",
       TabSwipe.isSideways(CGSize(width: -12, height: 3)) == true && TabSwipe.isSideways(CGSize(width: 3, height: 12)) == false)
 check("tab swipe: a slanted start waits, then goes to whichever is ahead",

@@ -3,6 +3,7 @@
 // Declared here (not in the route) because a route.ts may only export Next's
 // own handlers, and the unit test pins the list.
 import type { McpTool } from "./mcp";
+import { APP_NAME } from "./brand";
 
 /** The snapshot's sections (lib/agentSnapshot.ts), one tool each. */
 export const AGENT_SECTIONS = ["mySets", "schedule", "covers", "availability"] as const;
@@ -133,7 +134,7 @@ export function agentToolsFor(canWrite: boolean): McpTool[] {
 }
 
 const READ_ONLY_INSTRUCTIONS =
-  "Access to one person's view of Rotaly (tapworship.com), the app their church uses to schedule worship teams: " +
+  `Access to one person's view of ${APP_NAME} (tapworship.com), the app their church uses to schedule worship teams: ` +
   "the sets they are playing, their orgs' upcoming schedule with rosters, songs and practices, covers they could take, and their availability requests. " +
   "Times are ISO instants; show them in the church's time zone (America/Los_Angeles) unless told otherwise. ";
 

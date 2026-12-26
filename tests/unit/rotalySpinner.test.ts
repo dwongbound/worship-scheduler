@@ -77,6 +77,23 @@ describe("RotalySpinner", () => {
     expect(theme.animation.wheel).toBe("wheel 2.4s infinite");
   });
 
+  it("the full-screen wheel is drawn oversized and scaled back in every step", () => {
+    const markup = renderToStaticMarkup(createElement(RotalySpinner, { look: "brand", className: "h-20 w-20" }));
+    // The box has the size asked for; the drawing inside it turns.
+    expect(markup).toMatch(/^<span class="relative block h-20 w-20"><svg/);
+    expect(markup).toContain("wheel-sharp motion-safe:animate-wheel-click");
+    expect(renderToStaticMarkup(createElement(RotalySpinner, { look: "brand", spinning: false }))).not.toContain("animate-");
+    const theme = config.theme?.extend as { keyframes: Record<string, Record<string, { transform: string }>> };
+    // A step without the scale would flash the wheel at its drawn size.
+    expect(Object.values(theme.keyframes["wheel-click"]).map((step) => step.transform)).toEqual(
+      [0, 90, 180, 270, 360].map((d) => `rotate(${d}deg) scale(calc(1 / var(--wheel-oversize)))`)
+    );
+    // Standing still (reduced motion) it needs the same scale from the sheet.
+    expect(read("app", "globals.css")).toMatch(
+      /\.wheel-sharp \{[^}]*--wheel-oversize: 2;[^}]*transform: scale\(calc\(1 \/ var\(--wheel-oversize\)\)\)/
+    );
+  });
+
   it("the splash keeps an org's own icon, and shows the wheel only for the default look", () => {
     expect(splashIcon({ ...DEFAULT_LOOK, appIcon: "sunrise" })).toBe("sunrise");
     expect(splashIcon(DEFAULT_LOOK)).toBeNull();

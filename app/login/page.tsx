@@ -323,7 +323,7 @@ function LoginForm() {
             <Logo className="h-12 w-12" />
           </div>
           <h1 className="mb-2 flex justify-center">
-            <Wordmark className="h-8 w-auto" />
+            <Wordmark className="text-2xl" />
           </h1>
           <p className="mb-6 text-center text-sm text-gray-500 dark:text-gray-400">
             {mode === "signin" ? "Sign in to your account" : "Create your account"}

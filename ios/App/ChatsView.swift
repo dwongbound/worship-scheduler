@@ -103,7 +103,8 @@ struct ChatsView: View {
 
   private func templateCard(_ template: ApiSetTemplate) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Button { editing = .edit(template) } label: {
+      // Not when a tab swipe just landed here (see RequestsView's cards).
+      Button { if !model.justSwiped { editing = .edit(template) } } label: {
         HStack(spacing: 12) {
           WeekdayTile(dayOfWeek: template.dayOfWeek)
           VStack(alignment: .leading, spacing: 4) {

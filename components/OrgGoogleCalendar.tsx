@@ -14,6 +14,7 @@ import Button from "@/components/common/Button";
 import InfoTooltip from "@/components/common/InfoTooltip";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
+import { APP_NAME } from "@/lib/brand";
 
 // What GET /api/google-calendar/status says about one org (admins only).
 type GcalStatus = {
@@ -152,7 +153,7 @@ export default function OrgGoogleCalendar({
             </div>
           ) : (
             <p className="text-gray-500 dark:text-gray-400">
-              Calendar: {status.calendarName ?? "the Rotaly calendar"}
+              Calendar: {status.calendarName ?? `the ${APP_NAME} calendar`}
               {!mine && status.connectedByName && (
                 <>
                   {" "}
@@ -216,7 +217,7 @@ export default function OrgGoogleCalendar({
             emails each person a cancellation for the old invite and a new invite, and anyone
             who&rsquo;d accepted needs to accept again.
           </p>
-          <p>Your other events on that calendar are never shown in Rotaly or changed.</p>
+          <p>Your other events on that calendar are never shown in {APP_NAME} or changed.</p>
           {pickerError && <p className="text-red-600 dark:text-red-400">{pickerError}</p>}
         </div>
       </Modal>

@@ -353,7 +353,7 @@ struct AdminView: View {
         let width = proxy.size.width
         HStack(spacing: 0) {
           ForEach(AdminSection.allCases) { section in
-            page(section).frame(width: width)
+            page(section).frame(width: width).environment(\.adminPage, section)
           }
         }
         .frame(width: width, alignment: .leading)

@@ -1,24 +1,12 @@
-import Image from "next/image";
-import ink from "@/assets/rotaly/rotaly-wordmark-ink.svg";
-import white from "@/assets/rotaly/rotaly-wordmark-white.svg";
+import { APP_NAME } from "@/lib/brand";
 
-// The word "rotaly" with the wheel for its o, outlined from Bricolage
-// Grotesque (assets/rotaly), so no font is loaded for it. Ink on light, white
-// on dark: two images and the theme shows one. Size it by HEIGHT
-// (`className="h-7 w-auto"`); the width follows the artwork.
+// The product's name beside or under the mark, as plain text in the page's own
+// typeface. Size it with a text class (`className="text-lg"`).
 
-export default function Wordmark({
-  className = "h-7 w-auto",
-  title = "Rotaly",
-}: {
-  className?: string;
-  title?: string;
-}) {
-  const common = { width: 278, height: 100, unoptimized: true, priority: true } as const;
+export default function Wordmark({ className = "text-lg" }: { className?: string }) {
   return (
-    <>
-      <Image src={ink} alt={title} {...common} className={`${className} dark:hidden`} />
-      <Image src={white} alt={title} {...common} className={`${className} hidden dark:block`} />
-    </>
+    <span className={`font-bold tracking-tight text-gray-900 dark:text-gray-100 ${className}`}>
+      {APP_NAME}
+    </span>
   );
 }

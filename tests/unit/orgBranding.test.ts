@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { APP_NAME } from "@/lib/brand";
+import { BRAND_MARK_PATH } from "@/lib/brandMark";
 import {
   APP_ICONS,
   DEFAULT_APP_ICON,
@@ -88,19 +90,31 @@ describe("the icon catalog matches what ships", () => {
   });
 });
 
-// The Rotaly artwork (assets/rotaly) is what ships: the web mark, favicon and
-// apple icon read it, and the iPhone app's primary icon is its ink tile.
-describe("the Rotaly mark is what ships", () => {
-  it("points the web logo and icon routes at assets/rotaly files that exist", () => {
+// One name and one mark, everywhere on the web (lib/brand.ts).
+describe("the product's name and mark", () => {
+  it("draws the logo and the icon routes from the same master", () => {
     const logo = readFileSync(path.join(root, "components/Logo.tsx"), "utf8");
-    const brand = readFileSync(path.join(root, "lib/brandMark.ts"), "utf8");
-    expect(logo).toContain("@/assets/rotaly/");
-    const files = [...brand.matchAll(/_FILE = "([^"]+)"/g)].map((m) => m[1]);
-    expect(files.length).toBe(2);
-    for (const file of files) expect(existsSync(path.join(root, "assets/rotaly", file)), file).toBe(true);
+    expect(existsSync(path.join(root, BRAND_MARK_PATH))).toBe(true);
+    expect(logo).toContain(`from "@/${BRAND_MARK_PATH}"`);
   });
 
-  it("keeps Classic tw as the default icon, with the Rotaly ink tile as an option", () => {
+  // A name typed by hand is one a rename misses. Comments may say what they like.
+  it("is spelled only in lib/brand.ts", () => {
+    const typed: string[] = [];
+    for (const dir of ["app", "components", "lib"]) {
+      for (const file of readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })) {
+        const name = path.join(dir, file);
+        if (!/\.tsx?$/.test(file) || name.startsWith("lib/generated") || name === "lib/brand.ts") continue;
+        readFileSync(path.join(root, name), "utf8").split("\n").forEach((line, i) => {
+          if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return;
+          if (/\b(Rotaly|TapWorship)\b/.test(line)) typed.push(`${name}:${i + 1}`);
+        });
+      }
+    }
+    expect(typed).toEqual([]);
+  });
+
+  it("keeps Classic tw as the default icon, with the ink wheel as an option", () => {
     const sets = path.join(root, "ios/App/Assets.xcassets");
     const ink = readFileSync(path.join(sets, "AppIcon-ink.appiconset/AppIcon-ink-1024.png"));
     expect(ink.equals(readFileSync(path.join(root, "assets/rotaly/rotaly-icon-ink-1024.png")))).toBe(true);
@@ -139,7 +153,7 @@ describe("an uncustomised org looks as it always did", () => {
     const logo = readFileSync(path.join(root, "components/Logo.tsx"), "utf8");
     const navbar = readFileSync(path.join(root, "components/Navbar.tsx"), "utf8");
     expect(logo).toContain('from "@/assets/tw-logo-master.png"');
-    expect(logo).toMatch(/icon === DEFAULT_APP_ICON[\s\S]*src=\{classic\}/);
+    expect(logo).toMatch(/icon !== DEFAULT_APP_ICON[\s\S]*src=\{classic\}/);
     expect(navbar).toContain("icon={logoIcon ?? DEFAULT_APP_ICON}");
   });
 
@@ -160,7 +174,7 @@ describe("an uncustomised org looks as it always did", () => {
     expect(orgBranding({ appIcon: null, brandColor: null })).toEqual({
       appIcon: "classic",
       brandColor: DEFAULT_BRAND_COLOR,
-      appName: "Rotaly",
+      appName: APP_NAME,
       loadingMessage: "\"Let's give a clap offering!\" — Joe Lee",
     });
   });
@@ -171,7 +185,7 @@ describe("the loading screen's name and message", () => {
     expect(parseBrandText("", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
     expect(parseBrandText("   ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
     expect(parseBrandText(null, APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
-    expect(parseBrandText(" Rotaly ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
+    expect(parseBrandText(` ${APP_NAME} `, APP_NAME_MAX, DEFAULT_APP_NAME)).toBeNull();
   });
   it("tidies a real name and refuses one too long or not text", () => {
     expect(parseBrandText("  Grace   Worship ", APP_NAME_MAX, DEFAULT_APP_NAME)).toBe("Grace Worship");

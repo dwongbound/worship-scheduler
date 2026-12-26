@@ -6,6 +6,8 @@
 // copy: the label is its title, the rest is its body with the markup taken
 // off, and the message's first link says which screen a tap should open.
 
+import { APP_NAME } from "../brand";
+
 export type PushMessage = {
   title: string;
   body: string;
@@ -44,7 +46,7 @@ export function pushFromChatText(text: string): PushMessage {
 
   // "🙈 *Cover Requested:* rest" → title "🙈 Cover Requested", body "rest".
   const lead = text.match(/^(\S+\s+)?\*([^*\n]+?):?\*\s*/);
-  let title = "Rotaly";
+  let title = APP_NAME;
   let rest = text;
   if (lead) {
     title = `${lead[1] ?? ""}${lead[2]}`.trim();

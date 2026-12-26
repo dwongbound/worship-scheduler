@@ -63,12 +63,13 @@ Playwright (e2e) · Docker.
 - **Loaders:** `RotalySpinner` (the wordmark's wheel turning in quarter
   steps: `look="brand"` ink with the coloured quarter in the org's accent
   (`accent`, `wheelAccent`; amber when no org is known) for a full screen,
+  drawn oversized so it stays sharp while turning (`.wheel-sharp`),
   `look="tint"` in the
   text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
   (3 jumping dots for in-place refreshes — keep content mounted so data
   doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon
   breathing if it picked one, else the wheel turning, then the active org's
-  name (its chosen app name, else the org's own; never "Rotaly"), with NO
+  name (its chosen app name, else the org's own; never the product's), with NO
   line under it, remembered per device with the accent and cleared on sign
   out. `Org.loadingMessage` is still a column and the API still reads and
   writes it for older iPhone builds, but nothing shows it and Customize no
@@ -76,16 +77,17 @@ Playwright (e2e) · Docker.
   keyframes (`jump`, `wheel`, …) live in `tailwind.config.ts`. The iPhone app
   has the same wheel: every `ProgressView()` is it (`RotalyProgressStyle`),
   and `RotalyLoader` is the full-screen one.
-- **Branding:** the product is **Rotaly** (the domain is still tapworship.com).
-  The artwork lives in `assets/rotaly/` (source only, never served; see its
-  README): the wordmark, the wheel mark and four 1024 icon colourways. The web
-  reads it directly — `Logo.tsx` (rounded ink tile), `Wordmark.tsx`, and the
-  favicon/apple-icon generators via `lib/brandMark.ts`. The iPhone app's
-  primary (default) home-screen icon is still the old "tw" (Classic tw,
-  `assets/tw-logo-master.png`, Dylan 2026-12-20); the Rotaly ink/paper/teal/
-  amber tiles are alternate icons an org or member can pick
-  (`lib/orgBranding.ts` APP_ICONS ⇄ `Branding.icons` ⇄ `ios/project.yml`,
-  pinned by `tests/unit/orgBranding.test.ts`).
+- **Branding:** the web's name for the product is `APP_NAME` in `lib/brand.ts`,
+  the ONLY place it is spelled (pinned by `tests/unit/orgBranding.test.ts`).
+  It is **TapWorship** until a new name is chosen (Dylan 2026-12-26: Rotaly
+  clashes with another rota app, so prod never takes that name). A rename =
+  that line, the image `Logo.tsx` imports, and `BRAND_MARK_PATH`/`BRAND_MARK_BG`
+  in `lib/brandMark.ts` (favicon, apple icon). Both read
+  `assets/tw-logo-master.png` today; `Wordmark.tsx` draws the name as text.
+  The wheel stays as the loading spinner and as four optional icons an org or
+  member can pick ("Wheel …", artwork in `assets/rotaly/`;
+  `lib/orgBranding.ts` APP_ICONS ⇄ `Branding.icons` ⇄ `ios/project.yml`). The
+  iPhone app still says Rotaly: it changes with the next build.
 - Prefer extending `components/common/` over one-off styling. API routes
   check the session; admin routes re-check `isAdmin` against the db.
 - **Commit messages:** a succinct one-line subject, then a blank line, then a

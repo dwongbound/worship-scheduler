@@ -4,11 +4,14 @@
 // same thing (ios/App/RotalyLaunch.swift).
 //
 // `look="brand"` is the logo's own ink and amber (white and amber on dark),
-// for a full-screen loader. Pass `accent` (an org's colour) and the amber
-// quarter wears that instead (Dylan 2026-12-21: "their emphasis color"),
-// lightened on a dark page the way the site's accent is. `look="tint"` draws it in the text colour around
-// it (`currentColor`) with one quarter solid and the rest faint, for a
-// spinner inside a button, a row or a badge.
+// for a full-screen loader. That one is big enough to show soft edges, so it
+// is drawn oversized and scaled back down (`.wheel-sharp`, app/globals.css),
+// and each turn runs a touch past its corner and clicks back. Pass `accent`
+// (an org's colour) and the amber quarter wears that instead (Dylan
+// 2026-12-21: "their emphasis color"), lightened on a dark page the way the
+// site's accent is. `look="tint"` draws it in the text colour around it
+// (`currentColor`) with one quarter solid and the rest faint, for a spinner
+// inside a button, a row or a badge.
 //
 // Size it with `className` (`h-5 w-5`). It stays still for someone who asked
 // for less motion, and when `spinning` is false (the pull-to-refresh mark
@@ -61,13 +64,13 @@ export default function RotalySpinner({
     return lit ? "fill-current" : "fill-current opacity-30";
   }
 
-  return (
+  const svg = (motion: string) => (
     <svg
       // A square around the wheel's middle, so it turns on the spot.
       viewBox="26.6 -543.5 560 560"
       aria-hidden
-      className={`${className} ${spinning ? "motion-safe:animate-wheel" : ""}`}
-      style={{ ...tintVars, ...style }}
+      className={motion}
+      style={look === "brand" ? tintVars : style}
     >
       {/* The artwork is drawn four times larger and shifted; same numbers as
           the source file's own group. */}
@@ -78,4 +81,14 @@ export default function RotalySpinner({
       </g>
     </svg>
   );
+
+  if (look === "brand") {
+    // The box keeps the size asked for; the oversized drawing turns inside it.
+    return (
+      <span className={`relative block ${className}`} style={style}>
+        {svg(`wheel-sharp ${spinning ? "motion-safe:animate-wheel-click" : ""}`)}
+      </span>
+    );
+  }
+  return svg(`${className} ${spinning ? "motion-safe:animate-wheel" : ""}`);
 }

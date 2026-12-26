@@ -338,3 +338,26 @@ body:has([role="dialog"]) .assistant-panel {
     transition: none;
   }
 }
+
+/* The full-screen loading wheel (RotalySpinner, `look="brand"`). A browser
+   draws a turning element once and then rotates that picture, which softens
+   its edges. So the wheel is drawn several times too big and scaled back down
+   (here, and in every step of the `wheel-click` keyframes): the picture has
+   detail to spare. Twice is plenty on an ordinary screen, where more turns
+   jagged; a sharper screen needs four. */
+.wheel-sharp {
+  --wheel-oversize: 2;
+  position: absolute;
+  top: calc((1 - var(--wheel-oversize)) * 50%);
+  left: calc((1 - var(--wheel-oversize)) * 50%);
+  width: calc(var(--wheel-oversize) * 100%);
+  height: calc(var(--wheel-oversize) * 100%);
+  max-width: none;
+  transform: scale(calc(1 / var(--wheel-oversize)));
+  will-change: transform;
+}
+@media (min-resolution: 1.5dppx) {
+  .wheel-sharp {
+    --wheel-oversize: 4;
+  }
+}
