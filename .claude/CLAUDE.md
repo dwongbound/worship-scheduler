@@ -67,7 +67,10 @@ Playwright (e2e) · Docker.
   `look="tint"` in the
   text colour for inline; the pull-to-refresh mark is one), `LoadingDots`
   (3 jumping dots for in-place refreshes — keep content mounted so data
-  doesn't flash), `LoadingScreen` (full-screen splash: the org's own icon
+  doesn't flash), `LoadingScreen` (full-screen splash;
+  its `LOADER` constant picks the look: `"tapestry"`, the pre-wheel equalizer
+  splash in `TapestryLoadingScreen`, is back for now, Dylan 2026-12-26;
+  `"wheel"` is the org's own icon
   breathing if it picked one, else the wheel turning, then the active org's
   name (its chosen app name, else the org's own; never the product's), with NO
   line under it, remembered per device with the accent and cleared on sign
