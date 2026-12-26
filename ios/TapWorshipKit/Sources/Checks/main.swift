@@ -308,6 +308,16 @@ let sections = TeamList.byTeam(people, teams: [band, youth])
 check("sections by team, teamless last", sections.map(\.title) == ["Band", "Youth", "On no team"])
 check("someone on two teams shows in both", sections[0].members.count == 2 && sections[1].members.map(\.id) == ["u2"])
 check("empty teams are dropped", TeamList.byTeam([people[2]], teams: [band]).map(\.title) == ["On no team"])
+// Team row tags: three tags 30/40/50 wide, "+1"/"+2"/"+3" 20 wide, 4 apart.
+let tagW: [Double] = [30, 40, 50], plusW: [Double] = [20, 20, 20]
+func shown(_ w: Double?) -> Int { TeamList.tagsShown(tagWidths: tagW, plusWidths: plusW, spacing: 4, available: w) }
+check("tags: all fit, no +N", shown(128) == 3 && shown(nil) == 3)
+check("tags: one short folds the last into +1", shown(127) == 2 && TeamList.tagRowWidth(2, tagWidths: tagW, plusWidths: plusW, spacing: 4) == 98)
+check("tags: fold as far as needed", shown(98) == 2 && shown(97) == 1 && shown(54) == 1)
+check("tags: nothing fits = just +all", shown(53) == 0 && shown(0) == 0
+      && TeamList.tagRowWidth(0, tagWidths: tagW, plusWidths: plusW, spacing: 4) == 20)
+check("tags: one tag fits or becomes +1", TeamList.tagsShown(tagWidths: [30], plusWidths: [20], spacing: 4, available: 29) == 0
+      && TeamList.tagsShown(tagWidths: [30], plusWidths: [20], spacing: 4, available: 30) == 1)
 check("inactive everywhere", people[0].isInactiveEverywhere && !people[1].isInactiveEverywhere && !people[2].isInactiveEverywhere)
 
 do {

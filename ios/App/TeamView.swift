@@ -237,19 +237,74 @@ struct MemberRow: View {
 }
 
 /// As many tags as fit on the rest of the line, then "+N" for the others.
+///
+/// A Layout, not a ViewThatFits over every "first n tags, then +N" row
+/// (2026-12-25): ViewThatFits built all k+1 candidate rows each time a row
+/// was sized, about half the cost of sizing a Team row as search results
+/// came and went. Here each tag and each possible "+N" exists once; the ones
+/// not used are laid out at zero size. Folds at the same widths
+/// (`TeamList.tagsShown`).
 private struct FoldingTags: View {
   let tags: [(text: String, tint: Color)]
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      ForEach(Array((0...tags.count).reversed()), id: \.self) { shown in
-        HStack(spacing: 4) {
-          ForEach(0..<shown, id: \.self) { MemberTag(tags[$0].text, tint: tags[$0].tint) }
-          if shown < tags.count { MemberTag("+\(tags.count - shown)", tint: .secondary) }
-        }
-        .fixedSize()
-      }
+    FoldingTagsLayout(count: tags.count) {
+      ForEach(tags.indices, id: \.self) { MemberTag(tags[$0].text, tint: tags[$0].tint).collapsible() }
+      ForEach(1..<(tags.count + 1), id: \.self) { MemberTag("+\($0)", tint: .secondary).collapsible() }
     }
+    // Every role, read once: the hidden tags and spare "+N"s are still in the
+    // view tree, so VoiceOver gets the whole list rather than a "+2".
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(tags.map(\.text).joined(separator: ", "))
+  }
+}
+
+/// Subviews: `count` tags, then "+1" … "+count". Shows the tags that fit and
+/// the one "+N" for the rest, side by side 4pt apart, centred vertically
+/// (the HStack it replaced); everything else gets zero size.
+private struct FoldingTagsLayout: Layout {
+  let count: Int
+  private let spacing: CGFloat = 4
+
+  /// The subviews on show at this width, left to right.
+  private func shown(_ width: CGFloat?, _ sizes: [CGSize]) -> [Int] {
+    let n = TeamList.tagsShown(
+      tagWidths: sizes.prefix(count).map { Double($0.width) },
+      plusWidths: sizes.dropFirst(count).map { Double($0.width) },
+      spacing: Double(spacing), available: width.map(Double.init)
+    )
+    return Array(0..<n) + (n < count ? [count + (count - n) - 1] : [])
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let on = shown(proposal.width, sizes)
+    let width = on.reduce(0) { $0 + sizes[$1].width } + spacing * CGFloat(max(on.count - 1, 0))
+    return CGSize(width: width, height: on.map { sizes[$0].height }.max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let on = shown(proposal.width, sizes)
+    var x = bounds.minX
+    for index in subviews.indices {
+      if on.contains(index) { continue }
+      subviews[index].place(at: bounds.origin, proposal: .zero)
+    }
+    for index in on {
+      subviews[index].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[index]))
+      x += sizes[index].width + spacing
+    }
+  }
+}
+
+private extension View {
+  /// Its own natural size when measured or shown; nothing at all when laid
+  /// out at zero, which is how FoldingTagsLayout hides what it doesn't use.
+  func collapsible() -> some View {
+    fixedSize()
+      .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+      .clipped()
   }
 }
 
