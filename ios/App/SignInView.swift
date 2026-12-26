@@ -10,7 +10,6 @@ struct SignInView: View {
 
   @State private var username = ""
   @State private var password = ""
-  @State private var busy = false
   @State private var errorMessage: String?
   @State private var errorTick = 0
   @FocusState private var focus: Field?
@@ -18,7 +17,7 @@ struct SignInView: View {
   private enum Field { case username, password }
 
   private var canSubmit: Bool {
-    !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !busy
+    !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !model.signingIn
   }
 
   var body: some View {
@@ -47,14 +46,7 @@ struct SignInView: View {
       }
 
       Section {
-        Button(action: submitPassword) {
-          ZStack {
-            // The label keeps its space while the spinner shows, so the
-            // button never changes size mid-press.
-            Text("Sign in").opacity(busy ? 0 : 1)
-            if busy { ProgressView().tint(.white).accessibilityLabel("Signing in") }
-          }
-        }
+        Button("Sign in", action: submitPassword)
         .buttonStyle(ActionButtonStyle(kind: .primary))
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
@@ -77,12 +69,11 @@ struct SignInView: View {
     guard canSubmit else { return }
     focus = nil
     errorMessage = nil
-    busy = true
-    Task {
-      defer { busy = false }
+    model.runSignIn {
       do {
         try await model.signIn(username: username.trimmingCharacters(in: .whitespaces), password: password)
       } catch {
+        guard !Task.isCancelled else { return }
         password = ""
         errorMessage = (error as? APIError)?.message ?? APIError.network("").message
         errorTick += 1
@@ -101,12 +92,9 @@ struct SocialSignInButtons: View {
   @Environment(\.webAuthenticationSession) private var webAuthSession
   @Environment(\.colorScheme) private var colorScheme
 
-  @State private var busy: Provider?
   @State private var errorMessage: String?
   @State private var errorTick = 0
   @State private var conflict: PendingConflict?
-
-  private enum Provider { case apple, google }
 
   /// A sign-in waiting on "is that you?", kept so "Not me" can retry with
   /// the same token instead of sending the person through the sheet again.
@@ -125,20 +113,16 @@ struct SocialSignInButtons: View {
           runGoogle(clientID: clientID)
         } label: {
           HStack(spacing: 10) {
-            if busy == .google {
-              ProgressView()
-            } else {
-              // Google's own "G", as its branding guidelines require.
-              Image("GoogleG")
-                .resizable()
-                .frame(width: 18, height: 18)
-                .accessibilityHidden(true)
-            }
+            // Google's own "G", as its branding guidelines require.
+            Image("GoogleG")
+              .resizable()
+              .frame(width: 18, height: 18)
+              .accessibilityHidden(true)
             Text("Sign in with Google")
           }
         }
         .buttonStyle(ActionButtonStyle(kind: .google))
-        .disabled(busy != nil)
+        .disabled(model.signingIn)
       }
 
       SignInWithAppleButton(.signIn) { request in
@@ -153,8 +137,7 @@ struct SocialSignInButtons: View {
       .id(colorScheme)
       .frame(height: ActionButtonStyle.height)
       .clipShape(Capsule())
-      .disabled(busy != nil)
-      .opacity(busy == .apple ? 0.5 : 1)
+      .disabled(model.signingIn)
 
       if let errorMessage {
         Label(errorMessage, systemImage: "exclamationmark.circle")
@@ -173,7 +156,7 @@ struct SocialSignInButtons: View {
       Button("It's me, I'll sign in with that account") { conflict = nil }
       Button("Not me, create my account") {
         conflict = nil
-        Task { await finishSocial(pending.provider, pending.idToken, name: pending.name, allowDuplicateName: true) }
+        model.runSignIn { await finishSocial(pending.provider, pending.idToken, name: pending.name, allowDuplicateName: true) }
       }
     } message: { pending in
       let first = pending.accounts.first
@@ -199,25 +182,24 @@ struct SocialSignInButtons: View {
       let name = credential.fullName.flatMap {
         PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
       }.flatMap { $0.isEmpty ? nil : $0 }
-      busy = .apple
-      Task {
-        await finishSocial(.apple, idToken, name: name)
-        busy = nil
-      }
+      model.runSignIn { await finishSocial(.apple, idToken, name: name) }
     }
   }
 
   private func runGoogle(clientID: String) {
     errorMessage = nil
-    busy = .google
-    Task {
-      defer { busy = nil }
+    // The loader waits behind Google's sheet, so closing it never flashes
+    // this page before the app opens.
+    model.runSignIn {
       do {
-        switch try await GoogleSignIn.run(using: webAuthSession, clientID: clientID) {
+        switch try await GoogleSignIn.run(
+          using: webAuthSession, clientID: clientID, returned: { model.restartSignInWait() }
+        ) {
         case .cancelled: return
         case .idToken(let idToken): await finishSocial(.google, idToken, name: nil)
         }
       } catch {
+        guard !Task.isCancelled else { return }
         show(APIError.server(status: 0, message: "Google sign-in didn't finish. Try again."))
       }
     }
@@ -230,6 +212,7 @@ struct SocialSignInButtons: View {
     } catch APIError.nameConflicts(let accounts) {
       conflict = PendingConflict(provider: provider, idToken: idToken, name: name, accounts: accounts)
     } catch {
+      guard !Task.isCancelled else { return }
       show(error)
     }
   }

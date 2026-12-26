@@ -17,8 +17,13 @@ enum GoogleSignIn {
 
   enum Failure: Error { case notConfigured, failed }
 
+  /// `returned` is called once Google's sheet has given its answer.
   @MainActor
-  static func run(using session: WebAuthenticationSession, clientID: String) async throws -> Outcome {
+  static func run(
+    using session: WebAuthenticationSession,
+    clientID: String,
+    returned: @MainActor () -> Void
+  ) async throws -> Outcome {
     let verifier = randomURLSafe(byteCount: 32)
     let challenge = GoogleOAuth.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
     let state = randomURLSafe(byteCount: 16)
@@ -36,6 +41,7 @@ enum GoogleSignIn {
     } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
       return .cancelled
     }
+    returned()
 
     switch GoogleOAuth.readCallback(callback, expectedState: state) {
     case .cancelled: return .cancelled

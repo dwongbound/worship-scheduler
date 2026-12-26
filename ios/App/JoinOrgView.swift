@@ -88,7 +88,10 @@ struct JoinOrgView: View {
       .animation(.default, value: errorMessage)
       .sensoryFeedback(.error, trigger: errorTick)
       .sensoryFeedback(.success, trigger: scanned)
-      .onAppear { focused = true }
+      // Sign up passes through here under the full-screen loader: no
+      // keyboard until that has gone.
+      .onAppear { focused = !model.signingIn }
+      .onChange(of: model.signingIn) { _, signingIn in if !signingIn { focused = true } }
     }
   }
 

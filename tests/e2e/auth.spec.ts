@@ -17,6 +17,46 @@ test("rejects a bad password", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("signing in shows the full-screen loader, and a wrong password brings the form back", async ({
+  page,
+}) => {
+  // Hold the server's answer, so what the wait looks like can be read.
+  let answer = () => {};
+  const held = () => new Promise<void>((resolve) => (answer = resolve));
+  let wait = held();
+  await page.route("**/api/auth/callback/credentials*", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  const loader = page.getByRole("status", { name: "Loading" });
+  await page.goto("/login");
+  await page.getByLabel("Username / Email").fill("bob");
+  await page.getByLabel("Password").fill("wrong-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(loader).toBeVisible();
+  answer();
+  await expect(page.getByText("Invalid username or password.")).toBeVisible();
+  await expect(loader).toHaveCount(0);
+  await expect(page.getByLabel("Username / Email")).toHaveValue("bob");
+
+  wait = held();
+  await page.getByLabel("Password").fill("password123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(loader).toBeVisible();
+  answer();
+  await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+});
+
+test("a sign-in that never reaches the server says so on the form", async ({ page }) => {
+  await page.route("**/api/auth/callback/credentials*", (route) => route.abort());
+  await page.goto("/login");
+  await page.getByLabel("Username / Email").fill("bob");
+  await page.getByLabel("Password").fill("password123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Couldn't reach the server. Try again.")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+});
+
 test("signs in with valid credentials and lands on the calendar", async ({ page }) => {
   await login(page, "bob");
   await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
