@@ -95,6 +95,12 @@ struct MainTabView: View {
   @Environment(\.scenePhase) private var scenePhase
   // Opens on My Schedule even though Calendar sits first in the bar.
   @State private var selection: AppTab = .mySets
+  /// Availabilities has a form bar riding above the tab bar, and its + sits
+  /// above that; the sparkle rises with it so the two stay level and the
+  /// sparkle never covers the bar.
+  private var assistantLift: CGFloat {
+    selection == .availability ? TabBarMetrics.ridingHeight(false) + TabBarMetrics.gap : 0
+  }
 
   /// The tabs in bar order — the web navbar's order (Calendar, My Schedule,
   /// Availability), Admin only for someone who is one.
@@ -135,7 +141,8 @@ struct MainTabView: View {
       // (Dylan 2026-12-25, option A). It fades with the page it serves.
       AssistantButton()
         .padding(.leading, 20)
-        .padding(.bottom, 104)
+        .padding(.bottom, 104 + assistantLift)
+        .animation(.smooth(duration: 0.3), value: assistantLift)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       AppTabBar(items: tabItems, selection: $selection, compact: model.tabBarCompact)
         // Redrawn in the new colour when the org's accent changes.
