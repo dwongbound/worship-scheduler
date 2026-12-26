@@ -6,6 +6,10 @@ import TapWorshipKit
 /// "NOV / 22" in a soft teal tile, leading a set's card.
 struct DateTile: View {
   let date: Date
+  // Grows with the text inside it (2026-12-25): a fixed 52×60 clipped the
+  // day number at the larger Dynamic Type sizes. Same size at the default.
+  @ScaledMetric(relativeTo: .title2) private var width: CGFloat = 52
+  @ScaledMetric(relativeTo: .title2) private var height: CGFloat = 60
 
   private func part(_ style: Date.FormatStyle) -> String {
     var s = style
@@ -25,7 +29,7 @@ struct DateTile: View {
         .font(TW.caption2)
         .foregroundStyle(.secondary)
     }
-    .frame(width: 52, height: 60)
+    .frame(width: width, height: height)
     .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     .accessibilityHidden(true)
   }

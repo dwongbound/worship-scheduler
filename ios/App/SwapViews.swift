@@ -312,6 +312,10 @@ struct SwapTradeCard: View {
   /// The "With … · role" line, left off where a headline already says it.
   var showsWith = true
 
+  /// The date tiles' width (DateTile scales with Dynamic Type), so the
+  /// arrow stays centred under them.
+  @ScaledMetric(relativeTo: .title2) private var tileWidth: CGFloat = 52
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       side(giveUp, caption: "You give", tint: .secondary)
@@ -322,7 +326,7 @@ struct SwapTradeCard: View {
           .foregroundStyle(Color.twAccent)
           .frame(width: 28, height: 28)
           .background(Circle().fill(Color.twAccentSoft))
-          .frame(width: 52)
+          .frame(width: tileWidth)
         Rectangle().fill(Color.twBorder).frame(height: 1)
       }
       .padding(.vertical, 6)
