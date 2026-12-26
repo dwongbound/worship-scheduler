@@ -2,7 +2,11 @@
 // Full-screen loading splash shown while the app boots or a route loads.
 // Wired into app/loading.tsx so Next.js shows it during route-level Suspense.
 //
-// One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
+// TWO looks, and LOADER below picks the one that shows. "tapestry" is the
+// splash from before the wheel (TapestryLoadingScreen), back "for now" (Dylan
+// 2026-12-26). To return to the wheel, set LOADER to "wheel".
+//
+// The wheel: one calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
 // and red pulsing name were "too much going on"): the org's own icon
 // breathing gently if it picked one, otherwise the wheel turning
 // (RotalySpinner; its one coloured quarter is the org's accent, "their
@@ -18,6 +22,9 @@ import { useMemo, useSyncExternalStore } from "react";
 import { parseRememberedLook, readRememberedLookRaw, rememberedName } from "@/lib/brandCache";
 import { DEFAULT_LOOK, ROTALY_ICONS } from "@/lib/orgBranding";
 import RotalySpinner from "./RotalySpinner";
+import TapestryLoadingScreen from "./TapestryLoadingScreen";
+
+const LOADER = "tapestry" as "tapestry" | "wheel";
 
 // The store never changes while a splash is up, so there's nothing to listen to.
 const noSubscribe = () => () => {};
@@ -29,7 +36,9 @@ export function splashIcon(look: { appIcon: string }): string | null {
   return look.appIcon;
 }
 
-export default function LoadingScreen() {
+export default LOADER === "wheel" ? WheelLoadingScreen : TapestryLoadingScreen;
+
+export function WheelLoadingScreen() {
   // The server (and hydration) render the defaults; the browser reads what it
   // remembered. Raw string as the snapshot, so it's stable between renders.
   const raw = useSyncExternalStore(noSubscribe, readRememberedLookRaw, () => null);

@@ -115,7 +115,7 @@ Variables). It wins over `use-env` and must be https.
 
 | Screen | |
 |---|---|
-| Sign in | `SignInView` — the two fields, keyboard Next/Go, errors inline |
+| Sign in | `SignInView` — the two fields, keyboard Next/Go, errors inline. Every way in (password, Google, Apple, Sign up) waits under `SigningInCover`, the full-screen wheel at the root, run by `AppModel.runSignIn`; it offers Back after 8 s |
 | My Schedule | `MySetsView` — upcoming sets, "Needs your answer" first; swipe right to confirm; a set's page has Confirm · Request cover (with a note) · Cancel cover · Swap with someone. On top: **Swap requests** someone sent me (Accept / Decline) and **Cover needed** in a role I play (Take it, which asks first / Not me, with an optional note) |
 | Swap picker | `SwapPickerSheet` — the sets I could trade a seat for, paged; each row carries the web's warnings (red: a seat someone already holds; amber: said they can't; grey: inactive), then a last look with a note before it sends |
 | Calendar | `CalendarView` — a month grid with a dot per set in its status colour and a tint on days I'm on; the selected day's sets underneath; a set's page has the roster in the team's role order with open seats, the MD mark, guest teams, songs, practices and notes. Read-only: rosters are edited on the web |

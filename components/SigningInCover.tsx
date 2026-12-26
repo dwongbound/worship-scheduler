@@ -1,7 +1,7 @@
 "use client";
-// The full-screen loading wheel over /login while a sign-in is on its way out:
-// from the press on "Continue with Google" (or an accepted password) until the
-// next page replaces this one.
+// The full-screen loader over /login while a sign-in is on its way out:
+// from the press on any of its buttons until the next page replaces this one,
+// or an error brings the form back. The iPhone app's is ios/App/SigningInCover.swift.
 //
 // It matters most for the home-screen web app on an iPhone. There Google opens
 // in a sheet ON TOP of /login, and when the sheet closes /login is what's
