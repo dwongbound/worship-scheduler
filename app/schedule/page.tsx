@@ -17,6 +17,7 @@
 // out of the same blocks section 2 manages, so separating them would mean
 // flipping back and forth to answer confidently. Blocks are global to the
 // person — they apply to every org and every request.
+import LoadFailed from "@/components/common/LoadFailed";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import AvailabilityWeekView from "@/components/AvailabilityWeekView";
@@ -36,6 +37,7 @@ import { usePageLoading } from "@/components/LoadingProvider";
 import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import Modal from "@/components/common/Modal";
+import Segmented from "@/components/common/Segmented";
 import Select from "@/components/common/Select";
 import { AVAILABILITY_CHANGED_EVENT } from "@/components/Navbar";
 import {
@@ -144,17 +146,6 @@ function blockKindClass(active: boolean): string {
     active
       ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
       : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200"
-  }`;
-}
-
-// One half of the Requests "Todo / All" switch. Same bordered-box-with-
-// dividers shape as the weekday strip below, so the page has one segmented
-// look rather than a second style of small filter.
-function requestTabClass(active: boolean): string {
-  return `flex items-center gap-1.5 border-l border-gray-300 px-3 py-1.5 text-sm font-medium transition-colors first:border-l-0 dark:border-gray-600 ${
-    active
-      ? "bg-indigo-600 text-white"
-      : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
   }`;
 }
 
@@ -369,12 +360,15 @@ export default function SchedulePage() {
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
   }, []);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const reload = useCallback(async () => {
-    // On any error, fall back to empty state so the page renders instead of
-    // hanging on the loader forever.
+    // On any error, keep what's shown (or an empty page, never the loader
+    // forever) and say so: a blank calendar would read as "nothing blocked".
     try {
       const res = await fetch("/api/availability");
-      const data = res.ok ? await res.json() : {};
+      if (!res.ok) throw new Error("availability failed");
+      const data = await res.json();
+      setLoadFailed(false);
       const fresh: MyAvailability = {
         entries: data.entries ?? [],
         requests: data.requests ?? [],
@@ -392,9 +386,10 @@ export default function SchedulePage() {
       // Whatever is picked already stays picked.
       setSelectedRequestId((prev) => prev || firstOwed(fresh));
     } catch {
-      setEntries([]);
-      setRequests([]);
-      setResponses([]);
+      setLoadFailed(true);
+      setEntries((shown) => shown ?? []);
+      setRequests((shown) => shown ?? []);
+      setResponses((shown) => shown ?? []);
     }
   }, [cacheKey]);
 
@@ -734,7 +729,7 @@ export default function SchedulePage() {
             <strong>{rangeEnd!.toLocaleDateString()}</strong>
           </>
         )}
-        {entry.note && <span className="text-gray-500"> — {entry.note}</span>}
+        {entry.note && <span className="text-gray-500 dark:text-gray-400"> — {entry.note}</span>}
       </>
     );
   }
@@ -779,6 +774,7 @@ export default function SchedulePage() {
 
   return (
     <div className="space-y-6">
+      {loadFailed && <LoadFailed onRetry={reload} />}
       {/* ── 1. What you've been asked for ─────────────────────────────────
           The job that brings people here is "do I owe anyone an answer?", so
           it's the first thing on the page — one card per request, across every
@@ -808,51 +804,34 @@ export default function SchedulePage() {
           </div>
           {/* Todo / All, with counts so the filter says what it's hiding. */}
           {requests.length > 0 && (
-            <div className="ml-auto inline-flex overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600">
-              {(
-                [
-                  { key: "todo", label: "Todo", count: todoRequests.length },
-                  { key: "all", label: "All", count: requests.length },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  aria-pressed={requestFilter === tab.key}
-                  onClick={() => setRequestFilter(tab.key)}
-                  className={requestTabClass(requestFilter === tab.key)}
-                >
-                  {tab.label}
-                  <span
-                    className={`rounded-full px-1.5 text-xs ${
-                      requestFilter === tab.key
-                        ? "bg-white/20"
-                        : "bg-gray-200 dark:bg-gray-700"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Segmented
+              className="ml-auto"
+              label="Which requests"
+              value={requestFilter}
+              onChange={setRequestFilter}
+              options={[
+                { value: "todo", label: "Todo", count: todoRequests.length },
+                { value: "all", label: "All", count: requests.length },
+              ]}
+            />
           )}
         </div>
 
         {requests.length === 0 ? (
           <Card>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               No one has asked for your availability yet. You can still block
               out any dates below.
             </p>
           </Card>
         ) : visibleRequests.length === 0 ? (
           <Card>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               You&apos;re all caught up — every request has been answered.{" "}
               <button
                 type="button"
                 onClick={() => setRequestFilter("all")}
-                className="rounded text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
+                className="rounded text-indigo-700 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
               >
                 Show all requests
               </button>
@@ -941,7 +920,7 @@ export default function SchedulePage() {
                                 e.stopPropagation();
                                 setSelectedRequestId("");
                               }}
-                              className="rounded text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
+                              className="rounded text-indigo-700 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200"
                             >
                               Show all dates
                             </button>
@@ -1050,27 +1029,16 @@ export default function SchedulePage() {
           <InfoTooltip text="Blocks here apply to every org and every request. Click or drag the calendar to block whole days; use the form for a repeating block or a specific time window." />
           {/* Month = which days; Week = which hours, drawn like a calendar
               app's week. Same blocks either way. */}
-          <div
-            role="group"
-            aria-label="Calendar view"
-            className="ml-auto inline-flex rounded-lg border border-gray-200 p-0.5 text-sm dark:border-gray-700"
-          >
-            {(["month", "week"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className={`min-h-9 rounded-md px-3 font-medium transition-colors ${
-                  view === v
-                    ? "bg-indigo-600 text-white"
-                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-                }`}
-              >
-                {v === "month" ? "Month" : "Week"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            className="ml-auto"
+            label="Calendar view"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "month", label: "Month" },
+              { value: "week", label: "Week" },
+            ]}
+          />
         </div>
         {notice && (
           <div data-testid="import-notice">
@@ -1096,7 +1064,7 @@ export default function SchedulePage() {
                       onClick={() => setSelectedRequestId("")}
                       aria-label="Show all dates"
                       title="Show all dates"
-                      className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full text-indigo-600 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
+                      className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full text-indigo-700 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
                     >
                       <svg
                         viewBox="0 0 14 14"
@@ -1308,7 +1276,7 @@ export default function SchedulePage() {
                       </p>
                     )}
                     {blockNote && (
-                      <p className="text-sm text-indigo-600 dark:text-indigo-400">
+                      <p className="text-sm text-indigo-700 dark:text-indigo-400">
                         {blockNote}
                       </p>
                     )}
@@ -1364,7 +1332,7 @@ export default function SchedulePage() {
                       </p>
                     )}
                     {blockNote && (
-                      <p className="text-sm text-indigo-600 dark:text-indigo-400">
+                      <p className="text-sm text-indigo-700 dark:text-indigo-400">
                         {blockNote}
                       </p>
                     )}
@@ -1398,7 +1366,7 @@ export default function SchedulePage() {
           <div className="min-w-0">
           <Card className="max-h-[26rem] overflow-y-auto">
             {listEntries.length === 0 ? (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
                 Nothing blocked yet — you&rsquo;re available anytime.
               </p>
             ) : (
@@ -1426,7 +1394,7 @@ export default function SchedulePage() {
                         <span>
                           {entryText(entry)}
                           {req && (
-                            <span className="text-gray-500">
+                            <span className="text-gray-500 dark:text-gray-400">
                               {" "}
                               — {requestLabel(req)}
                             </span>
@@ -1435,7 +1403,7 @@ export default function SchedulePage() {
                       </span>
                       <Button
                         size="sm"
-                        variant="danger"
+                        variant="dangerGhost"
                         className="shrink-0"
                         onClick={() => remove(entry.id)}
                         // An optimistic (not-yet-saved) block has no real DB row
