@@ -12,6 +12,7 @@ import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
 import Modal from "@/components/common/Modal";
 import { DELETE_CONFIRM_PHRASE, confirmationMatches } from "@/lib/accountDeletion";
+import { APP_NAME } from "@/lib/brand";
 
 export default function DeleteAccount() {
   const [open, setOpen] = useState(false);
@@ -49,7 +50,7 @@ export default function DeleteAccount() {
     <Card>
       <h2 className="mb-1 text-lg font-semibold">Delete account</h2>
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-        Permanently delete your Rotaly account and everything on it.
+        Permanently delete your {APP_NAME} account and everything on it.
       </p>
       <Button type="button" variant="dangerOutline" onClick={() => setOpen(true)}>
         Delete account

@@ -9,6 +9,7 @@
 // plain text, because Google renders a description as text (a few tags at
 // most) and every other calendar client shows it raw.
 import { orderedRoles, roleLabel, type TeamRoleDef } from "./teamRoles";
+import { APP_NAME } from "./brand";
 
 /** The set fields the event is built from. */
 export interface CalendarSet {
@@ -137,7 +138,7 @@ export function eventDescription(
       lines.push(`${i + 1}. ${song.title}${song.key ? ` (${song.key})` : ""}`);
     });
   }
-  lines.push("", `Open this set in Rotaly: ${link}`);
+  lines.push("", `Open this set in ${APP_NAME}: ${link}`);
   return lines.join("\n");
 }
 

@@ -52,7 +52,7 @@ describe("pushFromChatText", () => {
   });
 
   it("falls back to the app's name and no link", () => {
-    expect(pushFromChatText("hello")).toEqual({ title: "Rotaly", body: "hello", path: null });
+    expect(pushFromChatText("hello")).toEqual({ title: "TapWorship", body: "hello", path: null });
   });
 
   it("strips markup without eating snake_case words", () => {

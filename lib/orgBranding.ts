@@ -12,6 +12,7 @@
 // The accent colour has no such limit: it's any "#rrggbb", applied live.
 
 import { normalizeHex } from "./colors";
+import { APP_NAME } from "./brand";
 
 export interface AppIconDef {
   key: string;
@@ -21,14 +22,14 @@ export interface AppIconDef {
 /**
  * The icons the iPhone app ships, in picker order: the original "tw" (the
  * default, and the app's own primary icon, so also what null means) and the
- * Rotaly wheel in its four colourways (assets/rotaly).
+ * wheel in its four colourways (assets/rotaly).
  */
 export const APP_ICONS: readonly AppIconDef[] = [
   { key: "classic", label: "Classic tw" },
-  { key: "ink", label: "Rotaly" },
-  { key: "paper", label: "Rotaly paper" },
-  { key: "teal", label: "Rotaly teal" },
-  { key: "amber", label: "Rotaly amber" },
+  { key: "ink", label: "Wheel" },
+  { key: "paper", label: "Wheel paper" },
+  { key: "teal", label: "Wheel teal" },
+  { key: "amber", label: "Wheel amber" },
 ];
 
 export const DEFAULT_APP_ICON = "classic";
@@ -53,7 +54,7 @@ export const BRAND_COLOR_PRESETS: readonly string[] = [
  * app's name for itself. Null = this default. The web loading screen never
  * shows the default: it shows the org's name instead (`loadingName`).
  */
-export const DEFAULT_APP_NAME = "Rotaly";
+export const DEFAULT_APP_NAME = APP_NAME;
 export const APP_NAME_MAX = 24;
 
 /** The line under the name on the web splash. Null = this default. */
@@ -73,8 +74,8 @@ export function parseBrandText(raw: unknown, max: number, fallback: string): str
   return text.length > max ? undefined : text;
 }
 
-/** The icons that ARE the Rotaly mark, in other colours: the loading screen
- *  shows the Rotaly wheel for these, as for the default (Branding.rotalyIcons). */
+/** The icons that are the wheel, in other colours: the loading screen
+ *  shows the turning wheel for these, as for the default (Branding.rotalyIcons). */
 export const ROTALY_ICONS: readonly string[] = ["ink", "paper", "teal", "amber"];
 
 export function isAppIcon(key: unknown): key is string {
@@ -125,7 +126,7 @@ export function orgBranding(org: {
 
 /**
  * The name the loading screen shows for an org: the app name it chose in
- * Customize, else the org's own name (Dylan 2026-12-21: never "Rotaly"
+ * Customize, else the org's own name (Dylan 2026-12-21: never the product's
  * there, the active org's name instead). Null when there is no org.
  */
 export function loadingName(org: { name: string; appName?: string | null } | null): string | null {
@@ -142,7 +143,7 @@ export const DEFAULT_LOOK: OrgLook = orgBranding({ appIcon: null, brandColor: nu
  * Which org's icon the navbar shows as its logo: the org I'm viewing, else
  * the org the admin tabs are on, else my first org. "All orgs" has no one
  * org, so it falls through the same way. Null until my orgs have loaded (the
- * navbar keeps the Rotaly mark meanwhile, rather than flashing a default).
+ * navbar shows the default meanwhile).
  */
 export function navbarIcon(
   orgs: readonly { id: string; appIcon?: string }[] | null,

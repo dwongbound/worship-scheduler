@@ -4,12 +4,12 @@
 //
 // One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
 // and red pulsing name were "too much going on"): the org's own icon
-// breathing gently if it picked one, otherwise the Rotaly wheel turning
+// breathing gently if it picked one, otherwise the wheel turning
 // (RotalySpinner; its one coloured quarter is the org's accent, "their
 // emphasis color"), then the active org's name, with no line under it
 // (Dylan 2026-12-22: "Dont add a subline anymore"). The
 // name is the app name the org chose in Org settings → Customize, else the
-// org's own name, never "Rotaly" (Dylan 2026-12-21); all are as this device
+// org's own name, never the product's (Dylan 2026-12-21); all are as this device
 // last saw them (lib/brandCache.ts), because the splash shows before anything
 // has loaded. Nothing remembered (a first visit) = the wheel in the logo's
 // amber and no name.
@@ -23,7 +23,7 @@ import RotalySpinner from "./RotalySpinner";
 const noSubscribe = () => () => {};
 
 /** The org's own splash icon, or null for the wheel: the default look and
- *  the Rotaly icons (the wheel in other colours) get the wheel. */
+ *  the wheel icons get the wheel. */
 export function splashIcon(look: { appIcon: string }): string | null {
   if (look.appIcon === DEFAULT_LOOK.appIcon || ROTALY_ICONS.includes(look.appIcon)) return null;
   return look.appIcon;

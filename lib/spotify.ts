@@ -16,6 +16,7 @@
 import crypto from "crypto";
 import { prisma } from "./prisma";
 import { encryptSecret, decryptSecret } from "./crypto";
+import { APP_NAME } from "./brand";
 
 const ACCOUNTS = "https://accounts.spotify.com";
 const API = "https://api.spotify.com/v1";
@@ -372,7 +373,7 @@ export async function createOrSyncSetPlaylist(
         name,
         public: false, // required: a collaborative playlist must be private
         collaborative: true, // the whole team can edit it from the link
-        description: "Auto-created by Rotaly.",
+        description: `Auto-created by ${APP_NAME}.`,
       }
     );
     if (!created?.id) {

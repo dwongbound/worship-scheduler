@@ -1,14 +1,15 @@
 import type { MetadataRoute } from "next";
 import { THEME_COLORS } from "@/lib/theme";
+import { APP_NAME } from "@/lib/brand";
 
 // Web app manifest — lets phones install the site as a home-screen app
 // (iOS "Add to Home Screen", Android "Install app"). Next.js serves this
 // at /manifest.webmanifest and links it from every page automatically.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Rotaly",
+    name: APP_NAME,
     // Label under the home-screen icon (keep it short or iOS truncates it).
-    short_name: "Rotaly",
+    short_name: APP_NAME,
     description: "Schedule worship teams, cover sets, and manage availability.",
     start_url: "/",
     // Open without browser chrome, like a native app.

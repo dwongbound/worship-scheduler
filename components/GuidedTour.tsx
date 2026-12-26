@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { usePathname, useRouter } from "next/navigation";
 import Button from "./common/Button";
 import { APP_TOUR_KEY, hasSeenTour, markTourSeen } from "@/lib/tourSeen";
+import { APP_NAME } from "@/lib/brand";
 
 const TIP_WIDTH = 320;
 
@@ -33,7 +34,7 @@ type Step = {
 // order should end it knowing how a set gets from "proposed" to "yours".
 const COMMON_STEPS: Step[] = [
   {
-    title: "Welcome to Rotaly",
+    title: `Welcome to ${APP_NAME}`,
     body: "Plan worship teams, track who's free, and hand sets off when you can't make one. Here's how a set gets from an admin's plan onto your calendar.",
   },
   {
