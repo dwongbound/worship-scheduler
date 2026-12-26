@@ -55,7 +55,9 @@ struct OrgNotificationsView: View {
     prefs = nil
     error = nil
     do {
-      prefs = try await model.api.orgNotifications(orgId: orgId).notificationPrefs ?? [:]
+      let fresh = try await model.api.orgNotifications(orgId: orgId).notificationPrefs ?? [:]
+      // The switches slide to their saved positions instead of jumping.
+      withAnimation(.smooth) { prefs = fresh }
     } catch {
       self.error = model.handle(error)
     }
@@ -70,7 +72,8 @@ struct OrgNotificationsView: View {
       do {
         try await model.api.setOrgNotification(orgId: orgId, key: key, on: on)
       } catch {
-        prefs = before
+        // Slides back, so it's clear the change didn't stick.
+        withAnimation(.smooth) { prefs = before }
         self.error = model.handle(error)
       }
     }

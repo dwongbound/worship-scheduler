@@ -254,8 +254,11 @@ struct PushSettingsView: View {
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
         Task {
-          status = await PushCenter.shared.status()
-          badgesOff = await PushCenter.shared.badgesOff()
+          let fresh = await PushCenter.shared.status()
+          let off = await PushCenter.shared.badgesOff()
+          // Back from iOS Settings, the row and its footer change: slide
+          // them, don't swap them.
+          withAnimation(.smooth) { status = fresh; badgesOff = off }
           await PushCenter.shared.refresh()
         }
       }
@@ -266,7 +269,9 @@ struct PushSettingsView: View {
     status = await PushCenter.shared.status()
     badgesOff = await PushCenter.shared.badgesOff()
     do {
-      prefs = try await model.api.pushPrefs().prefs
+      let fresh = try await model.api.pushPrefs().prefs
+      // The switches slide to their saved positions instead of jumping.
+      withAnimation(.smooth) { prefs = fresh }
     } catch {
       // A server without push yet: every switch reads on, and stays put.
       if case APIError.server(status: 404, _) = error {
@@ -285,7 +290,8 @@ struct PushSettingsView: View {
       do {
         try await model.api.setPushPref(key: key, on: on)
       } catch {
-        prefs = before
+        // Slides back, so it's clear the change didn't stick.
+        withAnimation(.smooth) { prefs = before }
         self.error = model.handle(error)
       }
     }

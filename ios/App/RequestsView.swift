@@ -60,6 +60,8 @@ struct RequestsView: View {
         }
       }
     }
+    // A failed load fades in like a loaded one, rather than popping.
+    .animation(Motion.phase, value: phase)
     .adminHeaderInset()
     .background(Color.twPage)
     .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
@@ -84,6 +86,8 @@ struct RequestsView: View {
         Spacer()
         Text("\(done)/\(total)")
           .font(TW.subheadline.weight(.semibold).monospacedDigit())
+          // Rolls when a refresh brings in new answers.
+          .contentTransition(.numericText())
           .foregroundStyle(done == total && total > 0 ? Color.green : .secondary)
       }
       ProgressBar(value: total == 0 ? 0 : Double(done) / Double(total))

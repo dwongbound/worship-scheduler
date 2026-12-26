@@ -24,12 +24,7 @@ struct AccountView: View {
           } label: {
             HStack(spacing: 12) {
               let name = model.session?.user.name ?? "Profile"
-              Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-                .font(TW.headline)
-                .foregroundStyle(Color.twAccent)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.twAccentSoft))
-                .accessibilityHidden(true)
+              InitialsAvatar(name: name, size: 44, font: TW.headline)
               VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(TW.headline)
                 if let email = model.session?.user.email {

@@ -117,7 +117,8 @@ struct RosterEditorSheet: View {
           list
         } else if let loadError {
           BrandedEmpty(title: "Couldn't load the team", systemImage: "wifi.exclamationmark", message: loadError) {
-            Button("Try again") { Task { await load() } }
+            Button("Try Again") { Task { await load() } }
+              .buttonStyle(.borderedProminent)
           }
         } else {
           RotalyLoader(label: "Loading the team")

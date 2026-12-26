@@ -41,6 +41,20 @@ extension Color {
   /// the asset catalog.
   static var twAccent: Color { Color(uiColor: Brand.accentUIColor) }
 
+  /// A status colour (green, orange, red…) as text on its own pale pill. Dark
+  /// mode keeps it as is; light mode darkens it, since system green or orange
+  /// on a 15% wash of itself reads at about 2:1 and fails as small text.
+  static func pillText(_ tint: Color) -> Color {
+    let base = UIColor(tint)
+    return Color(uiColor: UIColor { traits in
+      let c = base.resolvedColor(with: traits)
+      guard traits.userInterfaceStyle != .dark else { return c }
+      var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+      guard c.getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return c }
+      return UIColor(hue: h, saturation: s, brightness: b * 0.62, alpha: a)
+    })
+  }
+
   init(light: UInt32, dark: UInt32) {
     self.init(UIColor { traits in
       UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
@@ -105,4 +119,14 @@ private struct ClearsTabBar: ViewModifier {
   func body(content: Content) -> some View {
     content.contentMargins(.bottom, barHeight + extra, for: .scrollContent)
   }
+}
+
+/// The app's shared animation curves (2026-12-25), so a screen loading on
+/// one tab settles the same way it does on the next. Each page used to spell
+/// these out itself, and the same intent drifted between 0.3 and 0.35s.
+enum Motion {
+  /// A loaded screen replacing its skeleton or spinner: a calm cross-fade.
+  static let reveal = Animation.easeInOut(duration: 0.35)
+  /// A screen's phase changing (loading → loaded → failed) under `.animation`.
+  static let phase = Animation.smooth(duration: 0.3)
 }

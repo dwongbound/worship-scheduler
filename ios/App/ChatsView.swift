@@ -8,6 +8,7 @@ import TapWorshipKit
 /// The set-time form saves on Save.
 struct ChatsView: View {
   @Environment(AppModel.self) private var model
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   @State private var users: [ApiAdminUser] = []
   @State private var templates: [ApiSetTemplate] = []
@@ -77,6 +78,8 @@ struct ChatsView: View {
         }
       }
     }
+    // A failed load fades in like a loaded one, rather than popping.
+    .animation(Motion.phase, value: phase)
     .adminHeaderInset()
     .background(Color.twPage)
     .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
@@ -104,7 +107,11 @@ struct ChatsView: View {
           WeekdayTile(dayOfWeek: template.dayOfWeek)
           VStack(alignment: .leading, spacing: 4) {
             Text(template.label).font(TW.headline).foregroundStyle(.primary)
-            HStack(spacing: 6) {
+            // Side by side, until big text would squeeze the team pill.
+            let line = typeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+              : AnyLayout(HStackLayout(spacing: 6))
+            line {
               Text(GroupChats.timeRange(template))
                 .font(TW.footnote)
                 .foregroundStyle(.secondary)
@@ -173,12 +180,12 @@ private struct WeekdayTile: View {
   var body: some View {
     let names = Availability.dayNames
     let name = names.indices.contains(dayOfWeek) ? names[dayOfWeek] : ""
-    Text(String(name.prefix(3)).uppercased())
-      .font(TW.caption.weight(.bold))
-      .foregroundStyle(Color.twAccent)
-      .frame(width: 44, height: 44)
-      .background(Color.twAccentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .accessibilityHidden(true)
+    AccentTile(width: 44, height: 44, relativeTo: .caption) {
+      Text(String(name.prefix(3)).uppercased())
+        .font(TW.caption.weight(.bold))
+        .foregroundStyle(Color.twAccent)
+    }
+    .tileTypeCap()
   }
 }
 
@@ -248,11 +255,7 @@ struct AddChatPeopleSheet: View {
       List(matches) { person in
         Button { add(person) } label: {
           HStack(spacing: 10) {
-            Text(TeamList.initials(person.name))
-              .font(TW.caption.weight(.semibold))
-              .foregroundStyle(Color.twAccent)
-              .frame(width: 30, height: 30)
-              .background(Circle().fill(Color.twAccentSoft))
+            InitialsAvatar(name: person.name)
             Text(person.name).foregroundStyle(.primary)
             Spacer()
             if person.slackConnected == false { MemberTag("No Slack", tint: .secondary) }

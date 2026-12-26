@@ -39,7 +39,8 @@ struct ProfileView: View {
         form(profile).loadedContent()
       } else if let loadError {
         BrandedEmpty(title: "Couldn't load your profile", systemImage: "wifi.exclamationmark", message: loadError) {
-          Button("Try again") { Task { await load() } }
+          Button("Try Again") { Task { await load() } }
+            .buttonStyle(.borderedProminent)
         }
       } else {
         // The profile's own shape, greyed and shimmering, while it loads.
@@ -280,11 +281,12 @@ struct ProfileView: View {
     loadError = nil
     do {
       let fresh = try await model.api.profile()
-      withAnimation(.easeInOut(duration: 0.35)) { profile = fresh }
+      withAnimation(Motion.reveal) { profile = fresh }
       name = fresh.name ?? ""
       email = fresh.email ?? ""
     } catch {
-      loadError = model.handle(error)
+      // Fades in over the skeleton, like a loaded profile does.
+      withAnimation(Motion.reveal) { loadError = model.handle(error) }
     }
   }
 
