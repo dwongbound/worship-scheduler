@@ -2,21 +2,16 @@
 // need them). POST /api/teams — an org admin creates a team in the org named
 // by the x-org-id header (the Team page's "Add team" form).
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
-import { requireOrgAdmin, resolveOrgScope } from "@/lib/org";
+import { getScopedUser, requireOrgAdmin } from "@/lib/org";
 import { prisma } from "@/lib/prisma";
 import { TEAM_ROLE_FIELDS, seedTeamRoles } from "@/lib/teamRoleStore";
 
 export async function GET(req: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
+  const viewer = await getScopedUser(req.nextUrl.searchParams.get("orgId"));
+  if (!viewer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const scope = await resolveOrgScope(
-    user.id,
-    req.nextUrl.searchParams.get("orgId")
-  );
+  const { scope } = viewer;
 
   // Oldest-first so the first (usually broadest) team is the forms' default.
   const teams = await prisma.team.findMany({

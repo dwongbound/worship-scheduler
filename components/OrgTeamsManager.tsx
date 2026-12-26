@@ -22,7 +22,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
   const [teamBusy, setTeamBusy] = useState(false);
   const [teamError, setTeamError] = useState("");
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
-  const [memberQuery, setMemberQuery] = useState("");
   const [confirmingTeamId, setConfirmingTeamId] = useState<string | null>(null);
 
   const loadTeams = useCallback(() => {
@@ -162,7 +161,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
               type="button"
               onClick={() => {
                 setOpenTeamId(team.id);
-                setMemberQuery("");
                 setConfirmingTeamId(null);
               }}
               className="flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-sm
@@ -241,8 +239,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
       <TeamMembersModal
         team={teams?.find((t) => t.id === openTeamId) ?? null}
         users={users ?? []}
-        query={memberQuery}
-        onQueryChange={setMemberQuery}
         busy={teamBusy}
         confirmingDelete={confirmingTeamId === openTeamId}
         onConfirmDelete={(confirming) =>
@@ -256,7 +252,6 @@ export default function OrgTeamsManager({ orgId }: { orgId: string }) {
             ...user.teams,
             { id: team.id, name: team.name, roles: [], active: true },
           ]);
-          setMemberQuery(""); // clear so they can type the next name
         }}
         onRemove={(user, team) =>
           patchUserTeams(

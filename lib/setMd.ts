@@ -42,33 +42,27 @@ export async function loadForMD(setId: string) {
 }
 
 /**
- * Drop the set's MD if that person is no longer an eligible assignee (e.g. their
- * MD-capable slot was reassigned away or removed).
+ * Put a set's MD right after an admin's roster save. Two rules, read against
+ * the finished roster:
+ *   • an MD who is no longer an eligible assignee (their MD-capable slot was
+ *     reassigned away or removed) is dropped;
+ *   • a required-MD set left without one takes the first of the people JUST
+ *     seated who can lead — manual-scheduling parity with auto-schedule, which
+ *     fills the MD itself. A valid MD is left alone, so a deliberate manual
+ *     pick is never overridden.
  */
-export async function clearStaleMD(setId: string) {
+export async function settleMDAfterSave(setId: string, seatedUserIds: string[]) {
   const data = await loadForMD(setId);
-  if (!data || !data.set.mdUserId) return;
-  if (!isValidMD(data.set.mdUserId, data.roster)) {
-    await prisma.set.update({ where: { id: setId }, data: { mdUserId: null } });
-  }
-}
+  if (!data) return;
+  const { set, roster } = data;
+  if (isValidMD(set.mdUserId, roster)) return;
 
-/**
- * When a required-MD set has no valid MD yet and the person just assigned is now
- * an eligible MD, make them the MD automatically — manual-scheduling parity with
- * auto-schedule, which fills the MD itself. A set that already has a valid MD is
- * left alone, so a deliberate manual pick is never overridden.
- */
-export async function promoteMDIfEmpty(setId: string, assignedUserId: string) {
-  const data = await loadForMD(setId);
-  if (!data || !data.set.requiresMD) return;
-  if (isValidMD(data.set.mdUserId, data.roster)) return;
-  if (eligibleMDIds(data.roster).includes(assignedUserId)) {
-    await prisma.set.update({
-      where: { id: setId },
-      data: { mdUserId: assignedUserId },
-    });
-  }
+  const eligible = eligibleMDIds(roster);
+  const next = set.requiresMD
+    ? seatedUserIds.find((id) => eligible.includes(id)) ?? null
+    : null;
+  if (next === set.mdUserId) return;
+  await prisma.set.update({ where: { id: setId }, data: { mdUserId: next } });
 }
 
 /**

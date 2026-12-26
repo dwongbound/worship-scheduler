@@ -39,6 +39,7 @@ import StatusBadge from "@/components/StatusBadge";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
 import { ORGS_CHANGED_EVENT, useOrgs } from "@/components/OrgProvider";
 import { fetchJsonArray, orgHeaders } from "@/lib/api";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import Select from "@/components/common/Select";
 import { SET_MANAGER_HORIZONS } from "@/lib/constants";
 import { formatDay, formatTime, toYmd } from "@/lib/dates";
@@ -74,11 +75,36 @@ export default function SetManagerPage() {
   );
 }
 
+/** Everything the page draws, as the server last answered it. */
+interface MySchedule {
+  mine: ApiMyAssignment[];
+  openSwaps: ApiSwapRequest[];
+  allSets: ApiSet[];
+  incoming: ApiIncomingSwap[];
+}
+
 function SetManagerView() {
-  const [mine, setMine] = useState<ApiMyAssignment[] | null>(null);
-  const [openSwaps, setOpenSwaps] = useState<ApiSwapRequest[] | null>(null);
+  const { data: session } = useSession();
+  // Navbar org switcher: "all" or one org — filters both sections.
+  const { orgs, viewOrgId, isAdminOf } = useOrgs();
+  const searchParams = useSearchParams();
+  // Coming back to this tab starts from what it last showed, while the lists
+  // are asked for again. Not when a link names a set: whether it's on the page
+  // has to be judged on the real answer.
+  const cacheKey = pageKey("/set-manager", session?.user?.id, viewOrgId);
+  const [lastShown] = useState(() =>
+    searchParams.has(SET_PARAM) ? undefined : keptPage<MySchedule>(cacheKey)
+  );
+  const [mine, setMine] = useState<ApiMyAssignment[] | null>(
+    lastShown?.mine ?? null
+  );
+  const [openSwaps, setOpenSwaps] = useState<ApiSwapRequest[] | null>(
+    lastShown?.openSwaps ?? null
+  );
   // Targeted trades awaiting MY accept/reject (shown under Covers / Swaps).
-  const [incoming, setIncoming] = useState<ApiIncomingSwap[] | null>(null);
+  const [incoming, setIncoming] = useState<ApiIncomingSwap[] | null>(
+    lastShown?.incoming ?? null
+  );
   // The assignment I'm offering in the swap picker (null = picker closed).
   // The assignment whose "Request cover" reason modal is open, or null.
   const [coverForId, setCoverForId] = useState<string | null>(null);
@@ -88,7 +114,9 @@ function SetManagerView() {
   // Full sets (with rosters) for the "Details" modal — the /api/assignments and
   // /api/swaps payloads omit assignments, so we fetch the sets alongside them
   // and look one up by id when a Details button is clicked.
-  const [allSets, setAllSets] = useState<ApiSet[] | null>(null);
+  const [allSets, setAllSets] = useState<ApiSet[] | null>(
+    lastShown?.allSets ?? null
+  );
   // The set whose roster modal is open (its id), or null. Opened by a row's
   // "Details" button and nothing else — unlike the calendar, a link into THIS
   // tab points at a row, not at a modal (see below). adminUsersByOrg feeds the
@@ -99,7 +127,6 @@ function SetManagerView() {
   // on the calendar is the button ON that row (take a cover, accept a swap,
   // confirm a spot). `linkError` explains a link we can't honour; the refs
   // below keep the lookup and the scroll to once each.
-  const searchParams = useSearchParams();
   const linkedSetId = searchParams.get(SET_PARAM);
   const [linkError, setLinkError] = useState("");
   const [highlightSetId, setHighlightSetId] = useState<string | null>(null);
@@ -142,11 +169,8 @@ function SetManagerView() {
     kind: DeclineKind;
     proposer: string;
   } | null>(null);
-  // Navbar org switcher: "all" or one org — filters both sections. Rows show
-  // an org chip while several orgs are mixed together.
-  const { orgs, viewOrgId, isAdminOf } = useOrgs();
-  const { data: session } = useSession();
   const myId = session?.user?.id;
+  // Rows show an org chip while several orgs are mixed together.
   const showOrgChips = viewOrgId === "all" && (orgs?.length ?? 0) > 1;
 
   const reload = useCallback(async () => {
@@ -173,13 +197,19 @@ function SetManagerView() {
         `/api/swaps/proposals/incoming${orgParam}`
       ),
     ]);
-    setMine(mineData);
-    setOpenSwaps(swapsData);
-    setAllSets(setsData);
-    setIncoming(incomingData);
+    keepPage<MySchedule>(cacheKey, {
+      mine: mineData,
+      openSwaps: swapsData,
+      allSets: setsData,
+      incoming: incomingData,
+    });
+    setMine((shown) => unlessSame(shown, mineData));
+    setOpenSwaps((shown) => unlessSame(shown, swapsData));
+    setAllSets((shown) => unlessSame(shown, setsData));
+    setIncoming((shown) => unlessSame(shown, incomingData));
     // Nudge the navbar to refresh its red dot.
     window.dispatchEvent(new Event(SWAPS_CHANGED_EVENT));
-  }, [orgs, viewOrgId, horizonEnd]);
+  }, [orgs, viewOrgId, horizonEnd, cacheKey]);
 
   // Accept or reject a targeted swap proposed to me. `note` is the optional
   // reason typed into the decline modal; it only ever rides along with a

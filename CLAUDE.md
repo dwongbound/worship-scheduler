@@ -380,7 +380,7 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   across orgs), and `.../availability` (GET — who of the set's roster is free
   for THIS practice, its own endpoint because the detail modal shows practices
   with no availability at all and this is fetched only when one is clicked).
-  A set's practices ride along in `SET_INCLUDE`, since the detail modal is the
+  A set's practices ride along in `loadSets`, since the detail modal is the
   only place they're shown.
 - Teams: `teams` (GET any user, POST admin), `teams/[id]` (DELETE admin).
 - Google Calendar: `google-calendar/import` — a MEMBER's import, now three
@@ -924,15 +924,19 @@ visitor — vercel/next.js#63121), which is why it's in the middleware.
   `Assignment.pendingCoverFromUserId`; accepted swap → the SwapProposal). Feeds
   `pendingFromUser` on the wire and the MD rules, so a pending cover can't
   unseat a set's MD before an admin approves it.
-- `setPayload.ts` — `SET_INCLUDE` + `withPendingOwners()`: the one prisma shape
-  both `GET /api/sets` and `GET /api/sets/[id]` return.
+- `setPayload.ts` — `loadSets(where)`: the one read behind both `GET /api/sets`
+  and `GET /api/sets/[id]`; teams and people are read beside the sets, not
+  nested in them. ✅tested
 - `postLogin.ts` — surviving the login door: `safeInternalPath()` (only in-app
   paths are ever redirected to — a `?callbackUrl` is attacker-controllable ✅tested)
   plus a short-lived per-tab stash (`remember`/`peek`/`clearPostLogin`) for the
   two places that param can't reach: Google's duplicate-name bounce back through
   /login, and the /join gate a brand-new account passes through. So a set link
   followed while signed out still opens that set afterwards.
-- `auth.ts` — `authOptions`, `getSessionUser()` (cookie, then bearer),
+- `auth.ts` — `authOptions`, `getSessionUser()` (cookie, then bearer; checks the
+  account still exists), `loadForSessionUser(load)` (the same, with a read-only
+  route's own query run alongside that check; `org.ts getScopedUser` adds the
+  org scope), `readSessionToken()` (NO db check), ✅tested
   `verifyCredentials()` (the ONE username/password check, both doors).
 - `accountDeletion.ts` — `DELETE_CONFIRM_PHRASE`, `confirmationMatches`,
   `strandedOrgs` (sole admin of an org with others = refused). ✅tested

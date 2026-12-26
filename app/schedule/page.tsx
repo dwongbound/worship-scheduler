@@ -31,7 +31,9 @@ import DateSelect, { toYmd } from "@/components/common/DateSelect";
 import InfoTooltip from "@/components/common/InfoTooltip";
 import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
+import { useSession } from "next-auth/react";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
@@ -60,6 +62,23 @@ import type { ApiAvailabilityRequest, ApiUnavailability } from "@/lib/types";
 // My completion status for one request. The row persists once touched:
 // completedAt = null means currently marked "not submitted"; `edited` is true
 // once it's been re-submitted after an unsubmit.
+/** Everything the page draws, as GET /api/availability last answered it. */
+interface MyAvailability {
+  entries: ApiUnavailability[];
+  requests: ApiAvailabilityRequest[];
+  responses: AvailabilityResponse[];
+  googleImport: boolean;
+}
+
+/** The first request that still owes an answer, or "" when none does. */
+function firstOwed(data: MyAvailability): string {
+  const owed = data.requests.find(
+    (r) =>
+      !data.responses.some((x) => x.requestId === r.id && x.completedAt)
+  );
+  return owed?.id ?? "";
+}
+
 interface AvailabilityResponse {
   requestId: string;
   completedAt: string | null;
@@ -245,11 +264,24 @@ function TimeWindowPicker({
 }
 
 export default function SchedulePage() {
-  const [entries, setEntries] = useState<ApiUnavailability[] | null>(null);
-  const [requests, setRequests] = useState<ApiAvailabilityRequest[]>([]);
-  const [responses, setResponses] = useState<AvailabilityResponse[]>([]);
+  // Coming back to this tab starts from what it last showed, while it is asked
+  // for again. Availability isn't split by org, so neither is what's kept.
+  const { data: session } = useSession();
+  const cacheKey = pageKey("/schedule", session?.user?.id, "all");
+  const [lastShown] = useState(() => keptPage<MyAvailability>(cacheKey));
+  const [entries, setEntries] = useState<ApiUnavailability[] | null>(
+    lastShown?.entries ?? null
+  );
+  const [requests, setRequests] = useState<ApiAvailabilityRequest[]>(
+    lastShown?.requests ?? []
+  );
+  const [responses, setResponses] = useState<AvailabilityResponse[]>(
+    lastShown?.responses ?? []
+  );
   // The TimeRange the specific-blocks section is currently focused on.
-  const [selectedRequestId, setSelectedRequestId] = useState<string>("");
+  const [selectedRequestId, setSelectedRequestId] = useState<string>(
+    lastShown ? firstOwed(lastShown) : ""
+  );
   // Which requests the list shows. "todo" is the default because this section
   // is a to-do list first — once you've answered a request it's history, and
   // leaving it in the list only makes the ones you still owe harder to find.
@@ -300,7 +332,9 @@ export default function SchedulePage() {
   // import from Google Calendar is checked against the real calendar.
   const [view, setView] = useState<"month" | "week">("month");
   // Whether this deployment offers "Import from Google Calendar" at all.
-  const [googleImport, setGoogleImport] = useState(false);
+  const [googleImport, setGoogleImport] = useState(
+    lastShown?.googleImport ?? false
+  );
   // What the last import did, shown once it's done.
   const [notice, setNotice] = useState<ReturnType<typeof importNotice>>(null);
   // Which request's import modal is open. The import is a screen now — pick
@@ -341,28 +375,28 @@ export default function SchedulePage() {
     try {
       const res = await fetch("/api/availability");
       const data = res.ok ? await res.json() : {};
-      setEntries(data.entries ?? []);
-      const reqs: ApiAvailabilityRequest[] = data.requests ?? [];
-      setRequests(reqs);
-      const resps: AvailabilityResponse[] = data.responses ?? [];
-      setResponses(resps);
-      setGoogleImport(!!data.googleImport);
+      const fresh: MyAvailability = {
+        entries: data.entries ?? [],
+        requests: data.requests ?? [],
+        responses: data.responses ?? [],
+        googleImport: !!data.googleImport,
+      };
+      keepPage(cacheKey, fresh);
+      setEntries((shown) => unlessSame(shown, fresh.entries));
+      setRequests((shown) => unlessSame(shown, fresh.requests));
+      setResponses((shown) => unlessSame(shown, fresh.responses));
+      setGoogleImport(fresh.googleImport);
       // Open on the first request that still owes an answer — that's what
       // someone came here to do. Everything already sent (or nothing asked)
       // means no filter at all: the calendar shows the whole picture.
-      setSelectedRequestId((prev) => {
-        if (prev) return prev; // keep whatever the user picked
-        const owed = reqs.find(
-          (r) => !resps.some((x) => x.requestId === r.id && x.completedAt)
-        );
-        return owed?.id ?? "";
-      });
+      // Whatever is picked already stays picked.
+      setSelectedRequestId((prev) => prev || firstOwed(fresh));
     } catch {
       setEntries([]);
       setRequests([]);
       setResponses([]);
     }
-  }, []);
+  }, [cacheKey]);
 
   useEffect(() => {
     reload();

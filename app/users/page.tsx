@@ -120,8 +120,7 @@ function UsersPageInner() {
   >({});
 
   // Team management modal (same one Org settings uses): which team is open, the
-  // "add member" query, the delete-confirm target, and a busy flag while a
-  // delete request is in flight.
+  // delete-confirm target, and a busy flag while a delete request is in flight.
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
   // The pending admin-rights change awaiting confirmation (null = no modal).
   const [adminConfirm, setAdminConfirm] = useState<{
@@ -162,7 +161,6 @@ function UsersPageInner() {
   // `enabled`: dry-run reports every org as able to send, which would put the
   // button on orgs that have never connected a workspace.
   const [orgSlackInstalled, setOrgSlackInstalled] = useState(false);
-  const [memberQuery, setMemberQuery] = useState("");
   const [confirmingTeamId, setConfirmingTeamId] = useState<string | null>(null);
   const [teamBusy, setTeamBusy] = useState(false);
 
@@ -789,7 +787,6 @@ function UsersPageInner() {
                     type="button"
                     onClick={() => {
                       setOpenTeamId(team.id);
-                      setMemberQuery("");
                       setConfirmingTeamId(null);
                     }}
                     className="-mx-1 rounded px-1 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
@@ -1195,8 +1192,6 @@ function UsersPageInner() {
       <TeamMembersModal
         team={teams.find((t) => t.id === openTeamId) ?? null}
         users={users}
-        query={memberQuery}
-        onQueryChange={setMemberQuery}
         busy={teamBusy}
         confirmingDelete={confirmingTeamId === openTeamId}
         onConfirmDelete={(confirming) =>
@@ -1211,7 +1206,6 @@ function UsersPageInner() {
         { id: team.id, name: team.name, roles: [], active: true },
       ],
           });
-          setMemberQuery(""); // clear so they can type the next name
         }}
         onRemove={(user, team) =>
           patchUser(user.id, {

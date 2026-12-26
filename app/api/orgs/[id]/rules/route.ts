@@ -105,11 +105,11 @@ export async function GET(
   // back with its save so a save built on a stale copy is refused rather than
   // reverting another admin's edits. These rules are ORG-wide, so two admins
   // are always editing the same list.
-  return NextResponse.json({
-    rules: list,
-    version: await orgRulesVersion(id),
-    options: await ruleEditorOptions(id),
-  });
+  const [version, options] = await Promise.all([
+    orgRulesVersion(id),
+    ruleEditorOptions(id),
+  ]);
+  return NextResponse.json({ rules: list, version, options });
 }
 
 export async function PUT(

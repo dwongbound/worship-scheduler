@@ -24,8 +24,6 @@ const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 0];
 export default function TeamMembersModal({
   team,
   users,
-  query,
-  onQueryChange,
   busy,
   confirmingDelete,
   onConfirmDelete,
@@ -38,8 +36,6 @@ export default function TeamMembersModal({
 }: {
   team: ApiTeam | null; // null = closed
   users: ApiAdminUser[];
-  query: string;
-  onQueryChange: (q: string) => void;
   busy: boolean;
   confirmingDelete: boolean;
   onConfirmDelete: (confirming: boolean) => void;
@@ -53,6 +49,10 @@ export default function TeamMembersModal({
   onSaved: () => void; // parent refetch after the channel id changes
   onClose: () => void;
 }) {
+  // What's typed in "Add member". Kept in here rather than by the page, which
+  // would redraw every member's card for each letter.
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [team?.id]);
   // Slack channel input (seeded from the team when a modal opens) + the
   // outcome of the last save/send, shown inline next to the buttons.
   const [channelId, setChannelId] = useState("");
@@ -270,7 +270,7 @@ export default function TeamMembersModal({
         <Input
           label="Add member"
           value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Start typing a name…"
         />
         {trimmed && (
@@ -284,7 +284,14 @@ export default function TeamMembersModal({
                   className="flex items-center justify-between gap-2 rounded-md border border-gray-200 px-3 py-1.5 text-sm dark:border-gray-700"
                 >
                   <span>{u.name}</span>
-                  <Button size="sm" onClick={() => onAdd(u, team)} disabled={busy}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      onAdd(u, team);
+                      setQuery(""); // so they can type the next name
+                    }}
+                    disabled={busy}
+                  >
                     Add
                   </Button>
                 </li>
