@@ -82,6 +82,7 @@ import {
 import { eligibleMDIds } from "./md";
 import { APP_TZ } from "./appTz";
 import { zonedParts } from "./dates";
+import type { ApiUnavailability } from "./types";
 import {
   periodKey,
   resolveRoleBehavior,
@@ -172,6 +173,29 @@ export interface UnavailabilityRule {
   // RECURRING only: dates ("YYYY-MM-DD") the weekly pattern skips, one per day
   // freed on the availability calendar.
   exceptDates?: string[] | null;
+}
+
+/**
+ * Everyone's blocks as the API sends them (GET /api/admin/users), as the rules
+ * `isUserAvailable` reads. One spelling for the browser: the schedule review
+ * and the set editor each listed the fields by hand and left out `exceptDates`,
+ * so a day someone had freed still read as blocked there.
+ */
+export function availabilityRules(
+  users: { id: string; unavailability: ApiUnavailability[] }[]
+): UnavailabilityRule[] {
+  return users.flatMap((u) =>
+    u.unavailability.map((r) => ({
+      userId: u.id,
+      type: r.type,
+      dayOfWeek: r.dayOfWeek,
+      startMinute: r.startMinute,
+      endMinute: r.endMinute,
+      startDate: r.startDate ? new Date(r.startDate) : null,
+      endDate: r.endDate ? new Date(r.endDate) : null,
+      exceptDates: r.exceptDates,
+    }))
+  );
 }
 
 export interface ProposedAssignment {
