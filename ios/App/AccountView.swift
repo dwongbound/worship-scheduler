@@ -89,6 +89,12 @@ struct AccountView: View {
           }
         }
 
+        // Apple asks for the privacy policy inside the app (guideline 5.1.1).
+        Section {
+          LegalLink(title: "Privacy", icon: "hand.raised", path: "privacy")
+          LegalLink(title: "Terms", icon: "doc.text", path: "terms")
+        }
+
         // Plain List rows: a List row is already at least 44pt, so an extra
         // minHeight frame here only made these two rows taller than the rest.
         Section {
@@ -118,6 +124,20 @@ struct AccountView: View {
       .sheet(isPresented: $joining) { Group {
         JoinAnotherOrgSheet { joinedName = $0 }
       }.backdropFocus() }
+    }
+  }
+}
+
+/// A Settings row that opens one of the website's public legal pages.
+private struct LegalLink: View {
+  let title: String
+  let icon: String
+  /// The page on the website, e.g. "privacy".
+  let path: String
+
+  var body: some View {
+    Link(destination: AppConfig.baseURL.appending(path: path)) {
+      Label(title, systemImage: icon).foregroundStyle(Color.primary)
     }
   }
 }
