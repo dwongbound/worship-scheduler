@@ -20,6 +20,10 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `next dev`. CI runs it against a PRODUCTION build instead:
   `npm run e2e:build && E2E_PROD=1 npm run test:e2e` (same locally to
   reproduce CI; rebuild after changing code)
+  CI splits it into seven jobs that run at once (`.github/workflows/e2e.yml`),
+  so every spec FILE must pass alone on a freshly seeded db. One file:
+  `npm run test:e2e -- tests/e2e/swaps.spec.ts --project=chromium`. Two suites
+  at once: give the second its own `E2E_PORT`, `DATABASE_URL`, `NEXTAUTH_URL`.
 - All-in-container: `docker compose --profile test up --abort-on-container-exit`
 - `npm run typecheck` · `db:push` · `db:seed` (WIPES + reseeds) · `db:studio`
 - Seeding is destructive and NEVER automatic — `--profile dev up` doesn't seed,

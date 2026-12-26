@@ -7,17 +7,21 @@
 // app on port 3100 with env/test.env automatically.
 import { defineConfig, devices } from "@playwright/test";
 
+// Another port (E2E_PORT, with its own DATABASE_URL) runs a second copy beside
+// this one: the suites never share a server or a database.
+const baseURL = `http://localhost:${process.env.E2E_PORT ?? 3100}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
   // Tests share one database, so run serially to keep state predictable.
   fullyParallel: false,
   workers: 1,
-  // A couple of specs are occasionally flaky under container load (a slow
-  // generate/render can blow the default 30s test timeout). Retry rather than
-  // fail the whole suite on a transient miss; a genuinely broken test still
-  // fails all its attempts.
-  retries: 2,
+  // One retry in CI, none locally. A test that needs it is reported as flaky
+  // (an annotation on the PR, with its trace kept), so it gets fixed rather
+  // than quietly retried; a broken one fails both times.
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   // Locally the e2e server is `next dev` (JIT), so the FIRST request to a route
   // compiles it on demand — occasionally pushing a first-touch content assertion
   // past the 5s default even on a healthy run. Give assertions more headroom so
@@ -25,7 +29,7 @@ export default defineConfig({
   // fails after the timeout). CI runs a production build instead (see webServer).
   expect: { timeout: 10_000 },
   use: {
-    baseURL: "http://localhost:3100",
+    baseURL,
     trace: "retain-on-failure",
   },
   // Projects by layout. `mobile.spec.ts` is the phone-width pass and
@@ -86,7 +90,7 @@ export default defineConfig({
   // (lib/urlParam.ts) is now tested as shipped.
   webServer: {
     command: process.env.E2E_PROD ? "npm run e2e:server:prod" : "npm run e2e:server",
-    url: "http://localhost:3100/login",
+    url: `${baseURL}/login`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

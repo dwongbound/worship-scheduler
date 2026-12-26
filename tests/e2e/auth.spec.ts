@@ -330,8 +330,11 @@ test("the home page's sections arrive as you scroll, and all of them arrive", as
   // The roster card's rows stagger in from the card's own reveal rather than
   // one of their own — so they are the rows most easily left hidden, which is
   // an empty card beside the headline.
-  await expect(page.getByText("Lena Okafor")).toHaveCSS("opacity", "1");
-  await expect(page.getByText("Nobody yet")).toHaveCSS("opacity", "1");
+  // Inside <main>: while the page streams in, a hidden second copy of it can
+  // still be in the document.
+  const main = page.getByRole("main");
+  await expect(main.getByText("Lena Okafor")).toHaveCSS("opacity", "1");
+  await expect(main.getByText("Nobody yet")).toHaveCSS("opacity", "1");
 
   // Every revealed block on the page, once it has been scrolled past.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
