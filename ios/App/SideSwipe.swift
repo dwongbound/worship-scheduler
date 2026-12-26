@@ -95,6 +95,12 @@ final class SideSwipeRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
   private func translation(_ p: CGPoint) -> CGSize { CGSize(width: p.x - start.x, height: p.y - start.y) }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    // A second finger landing mid-swipe is left out: a swipe under way can't
+    // fail, only end, and giving up here left the page stuck part way across.
+    if state == .began || state == .changed {
+      touches.forEach { ignore($0, for: event) }
+      return
+    }
     guard (event.allTouches?.count ?? touches.count) == 1, let p = point(touches),
           let area, area.convert(area.bounds, to: nil).contains(p)
     else { state = .failed; return }
