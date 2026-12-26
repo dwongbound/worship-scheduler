@@ -31,6 +31,8 @@ struct SigningInCover: View {
           }
         }
         .transition(.opacity)
+        // Called after the fade, however long the app's first draw holds it up.
+        .onDisappear { if !model.signingIn { model.signInCoverShowing = false } }
       }
     }
     // The logo's amber throughout: it would change colour as the session lands.

@@ -213,8 +213,8 @@ struct MainTabView: View {
     // notifications" ask, a moment after the first signed-in screen settles
     // (and the sign-in cover has gone) — never at launch, never twice, never
     // over the tour.
-    .task(id: model.launchSettled && !model.signingIn) {
-      guard model.launchSettled, !model.signingIn else { return }
+    .task(id: model.launchSettled && !model.signInCoverShowing) {
+      guard model.launchSettled, !model.signInCoverShowing else { return }
       try? await Task.sleep(for: .seconds(0.8))
       guard !Task.isCancelled, !openTourIfNew() else { return }
       await askForPushIfNeeded()

@@ -65,12 +65,16 @@ final class AppModel {
   private(set) var signingInSince: Date?
   var signingIn: Bool { signingInSince != nil }
   private var signInTask: Task<Void, Never>?
+  /// The loader is still on screen, its fade out included. Longer than
+  /// `signingIn`: SigningInCover clears it once it has really gone.
+  var signInCoverShowing = false
 
   /// Runs a sign-in (or sign-up) under the full-screen loader. `work` shows
   /// its own errors on the form, which is back the moment it returns.
   func runSignIn(_ work: @escaping @MainActor () async -> Void) {
     guard !signingIn else { return }
     signingInSince = .now
+    signInCoverShowing = true
     signInTask = Task {
       await work()
       // Signed in: hold the loader while the app's first screen draws
