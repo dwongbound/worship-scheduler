@@ -106,6 +106,11 @@ struct CalendarView: View {
             let ymd = SetCalendar.ymd(date, calendar: calendar)
             dayCell(date, ymd: ymd, sets: byDay[ymd] ?? [])
           }
+          // Drawn on the GPU (2026-12-25): changing month or day animates
+          // every number in the grid, and drawn the default way each frame of
+          // that crossfade re-rasterised the whole grid's text on the main
+          // thread (CGDrawingLayer, about a third of a month change).
+          .drawingGroup()
           .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
           // The month title, Today and seven columns share a phone's width.
           .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -182,7 +187,9 @@ struct CalendarView: View {
       }
     } header: {
       if let date = SetCalendar.date(ymd: selected, calendar: calendar) {
-        Text(date, format: .dateTime.weekday(.wide).month(.wide).day())
+        // A plain string: Text(date, format:) builds an attributed string
+        // on every tap, and this header changes with every tap.
+        Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
       }
     }
   }
@@ -225,9 +232,14 @@ struct CalendarView: View {
     if loaded[key] == nil { phase = .loading }
     do {
       let fresh = try await model.api.sets(from: start, to: end, calendar: calendar)
-      withAnimation(.easeInOut(duration: 0.35)) {
-        loaded[key] = fresh
-        phase = .loaded
+      // A month already fetched (the one either side, usually) comes back
+      // the same: writing it again redrew the whole page a second time
+      // after every month change, for nothing.
+      if loaded[key] != fresh || phase != .loaded {
+        withAnimation(.easeInOut(duration: 0.35)) {
+          loaded[key] = fresh
+          phase = .loaded
+        }
       }
       // The months either side, quietly, so flipping to them is instant.
       for step in [-1, 1] {

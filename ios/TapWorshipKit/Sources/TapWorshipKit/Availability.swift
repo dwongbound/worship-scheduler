@@ -361,7 +361,14 @@ public enum Availability {
   /// Whether the phone shows a 24-hour clock (Settings › General › Date &
   /// Time, or a region that uses one): every hand-built time follows it,
   /// like the system's own formatters do.
-  public static var phoneUses24Hour: Bool {
+  ///
+  /// Remembered (2026-12-25): asking builds an ICU pattern generator, which
+  /// showed in the tab-swipe profile, and every grid and row asked again on
+  /// every draw. Forgotten when the phone's locale or clock setting changes.
+  public static var phoneUses24Hour: Bool { HourCycleCache.shared.uses24Hour }
+
+  /// The answer `phoneUses24Hour` remembers, worked out the slow way.
+  public static func readPhoneUses24Hour() -> Bool {
     !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "a").contains("a")
   }
 
@@ -489,5 +496,37 @@ extension Availability {
     // The year once, at the end; both when the range crosses New Year.
     if y1 != y2 { return "\(symbols[a - 1]) \(y1) – \(symbols[b - 1]) \(y2)" }
     return a == b ? "\(symbols[a - 1]) \(y2)" : "\(symbols[a - 1]) – \(symbols[b - 1]) \(y2)"
+  }
+}
+
+/// Holds `Availability.phoneUses24Hour` until the locale changes. Turning the
+/// 24-hour switch on in Settings posts the same notification as a region
+/// change, so one observer covers both.
+final class HourCycleCache: @unchecked Sendable {
+  static let shared = HourCycleCache()
+
+  private let lock = NSLock()
+  private var cached: Bool?
+  private var observer: NSObjectProtocol?
+
+  private init() {
+    observer = NotificationCenter.default.addObserver(
+      forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
+    ) { [weak self] _ in self?.forget() }
+  }
+
+  var uses24Hour: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached { return cached }
+    let fresh = Availability.readPhoneUses24Hour()
+    cached = fresh
+    return fresh
+  }
+
+  func forget() {
+    lock.lock()
+    cached = nil
+    lock.unlock()
   }
 }

@@ -576,6 +576,29 @@ public enum TeamList {
   public static func initials(_ name: String) -> String {
     name.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()
   }
+
+  /// How many of a row's tags show in `available` width, the rest folding
+  /// into one "+N": the most that fit with their "+N", or none (just "+all")
+  /// when even that doesn't. nil width = all of them. `tagWidths[i]` is tag
+  /// i's width; `plusWidths[m - 1]` is "+m"'s. The rule ViewThatFits applied
+  /// over every "first n tags, then +N" row, kept so the Layout that replaced
+  /// it (2026-12-25) folds at exactly the same widths.
+  public static func tagsShown(tagWidths: [Double], plusWidths: [Double], spacing: Double, available: Double?) -> Int {
+    let count = tagWidths.count
+    guard let available else { return count }
+    for shown in stride(from: count, to: 0, by: -1)
+    where tagRowWidth(shown, tagWidths: tagWidths, plusWidths: plusWidths, spacing: spacing) <= available {
+      return shown
+    }
+    return 0
+  }
+
+  /// The width of the row showing the first `shown` tags, then "+N" for the rest.
+  public static func tagRowWidth(_ shown: Int, tagWidths: [Double], plusWidths: [Double], spacing: Double) -> Double {
+    let rest = tagWidths.count - shown
+    let widths = tagWidths.prefix(shown) + (rest > 0 ? [plusWidths[rest - 1]] : [])
+    return widths.reduce(0, +) + spacing * Double(max(widths.count - 1, 0))
+  }
 }
 
 extension APIClient {

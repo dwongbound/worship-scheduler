@@ -119,6 +119,28 @@ func checkSameAnswers() {
     "1582-10-10T00:00:00.000Z", "0001-01-01T00:00:00.000Z",
   ].allSatisfy { TapWorship.parseISO8601($0) == old($0) })
 
+  // Kept answers (2026-12-25) against asking afresh every time.
+  check("the remembered 24-hour answer is the phone's", Availability.phoneUses24Hour == Availability.readPhoneUses24Hour())
+  NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+  check("and still is after a locale change", Availability.phoneUses24Hour == Availability.readPhoneUses24Hour())
+  var sameRanges = true
+  for (zone, locale) in [("America/Los_Angeles", "en_US"), ("Asia/Tokyo", "ja_JP"), ("America/Los_Angeles", "fr_FR"), ("Asia/Tokyo", "en_US")] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: zone)!
+    calendar.locale = Locale(identifier: locale)
+    let fresh = AvailabilityRequests.freshRangeFormatter(calendar)
+    for i in 0..<40 {
+      let start = Date(timeIntervalSince1970: 1_790_000_000 + Double(i) * 700_000)
+      let end = start.addingTimeInterval(Double(i % 4) * 2_000_000)
+      let iso = ISO8601DateFormatter()
+      let json = #"{"id":"r","startDate":"\#(iso.string(from: start))","endDate":"\#(iso.string(from: end))","createdAt":"\#(iso.string(from: start))"}"#
+      guard let r = try? TapWorship.makeDecoder().decode(ApiAdminRequest.self, from: Data(json.utf8)) else { sameRanges = false; continue }
+      let a = fresh.string(from: start), b = fresh.string(from: end)
+      sameRanges = sameRanges && AvailabilityRequests.range(r, calendar: calendar) == (a == b ? a : "\(a) – \(b)")
+    }
+  }
+  check("request ranges match a new formatter's, across zones and languages", sameRanges)
+
   check("clock words match the old format strings", (0...1440).allSatisfy { m in
     let h = m % 1440 / 60, min = m % 60, h12 = h % 12 == 0 ? 12 : h % 12, half = h < 12 ? "AM" : "PM"
     return Availability.timeLabel(m, twentyFourHour: true) == String(format: "%02d:%02d", h, min)
