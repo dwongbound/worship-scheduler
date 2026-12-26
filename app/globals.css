@@ -233,9 +233,14 @@ input[type="number"]::-webkit-outer-spin-button {
   max-height: var(--most);
   height: auto;
   interpolate-size: allow-keywords;
+  right: 1.5rem;
   transition:
-    translate 0.3s ease-out,
+    right 0.3s ease-out,
     height 0.25s ease-out;
+}
+/* Stepped aside from what it just pointed at: as far from the other edge. */
+[data-assistant="left"] .assistant-panel {
+  right: calc(100% - 25.5rem);
 }
 /* Only as tall as its examples until there is something to read. After that
    its height stays put, so an answer can stream in without moving anything. */
@@ -247,10 +252,13 @@ input[type="number"]::-webkit-outer-spin-button {
    narrower the same way. 27.5rem = the panel and a gap on each side. */
 @media (min-width: 1280px) {
   div:has(> [role="dialog"]) {
-    transition: padding-right 0.25s ease-out;
+    transition: padding 0.25s ease-out;
   }
-  body:has([data-assistant="open"]) div:has(> [role="dialog"]) {
+  body:has([data-assistant="right"]) div:has(> [role="dialog"]) {
     padding-right: 27.5rem;
+  }
+  body:has([data-assistant="left"]) div:has(> [role="dialog"]) {
+    padding-left: 27.5rem;
   }
 }
 /* Full-size dialogs (`h-full`) keep their buttons along the bottom edge: what
@@ -266,11 +274,11 @@ body:has([role="dialog"].h-full) .assistant-launcher {
 }
 
 /* What the assistant is pointing at. An outline rather than a shadow, so it
-   lies on top of whatever ring the thing already wears. */
+   lies on top of whatever ring the thing already wears, and drawn inside its
+   edge, where a calendar cell can't cut it off. */
 [data-pointed] {
   outline: 3px solid var(--color-amber-500);
-  outline-offset: 2px;
-  border-radius: 0.5rem;
+  outline-offset: -3px;
   animation: pointed 0.9s ease-in-out 2;
 }
 @keyframes pointed {

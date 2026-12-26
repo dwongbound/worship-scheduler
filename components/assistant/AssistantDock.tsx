@@ -47,6 +47,7 @@ export default function AssistantDock({ userId }: { userId: string }) {
       goTo: (path) => {
         // The same as pressing its tab: a page seen before draws at once.
         if (!hasKeptPage(path)) beginNavigation();
+        setOnLeft(false);
         router.push(path);
       },
       setOrg: (orgId) => {
@@ -91,9 +92,10 @@ export default function AssistantDock({ userId }: { userId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, openPanel, close]);
 
+  const side = onLeft ? "left" : "right";
   const keys = useMemo(() => (isMac() ? "⌘ /" : "Ctrl /"), []);
   return (
-    <div data-assistant={open ? "open" : "closed"} className="hidden lg:block">
+    <div data-assistant={open ? side : "closed"} className="hidden lg:block">
       {open ? (
         <Panel
           chat={chat}
@@ -101,7 +103,7 @@ export default function AssistantDock({ userId }: { userId: string }) {
           page={page}
           isAdmin={isAdminAny}
           onClose={close}
-          className={`${LAYER} ${onLeft ? "-translate-x-[calc(100vw-100%-3rem)]" : ""}`}
+          className={LAYER}
         />
       ) : (
         <button

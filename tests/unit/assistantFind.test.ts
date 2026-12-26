@@ -24,6 +24,7 @@ describe("findChoice", () => {
   it("matches a key, a label or part of one", () => {
     expect(findChoice(views, "12")[1]).toBe("Next year");
     expect(findChoice(views, "year")[0]).toBe("12");
+    expect(findChoice(views, "the next year view")[0]).toBe("12");
   });
   it("names the choices when there's no such one", () => {
     expect(() => findChoice(views, "decade")).toThrow("Next 3 months, Next year");

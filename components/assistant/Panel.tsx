@@ -68,7 +68,7 @@ export default function Panel({ chat, input, page, isAdmin, onClose, className }
       ref={panel}
       aria-label="Assistant"
       onKeyDown={onKeyDown}
-      className={`assistant-panel ${messages.length > 0 ? "assistant-talking" : ""} fixed right-6 flex w-96 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl motion-safe:animate-toast-in dark:border-gray-700 dark:bg-gray-800 ${className}`}
+      className={`assistant-panel ${messages.length > 0 ? "assistant-talking" : ""} fixed flex w-96 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl motion-safe:animate-toast-in dark:border-gray-700 dark:bg-gray-800 ${className}`}
     >
       <header className="flex items-center gap-2 border-b border-gray-200 py-1.5 pl-4 pr-2 dark:border-gray-700">
         <AiIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />

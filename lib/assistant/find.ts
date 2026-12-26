@@ -15,7 +15,7 @@ export function findPerson<P extends { id: string; name: string }>(people: P[], 
   throw new CantMove(`More than one person here is called ${text.trim()}.`);
 }
 
-/** The choice meant, by its key, its label or the start of either. */
+/** The choice meant, by its key, its label, part of one or a few words more. */
 export function findChoice<K extends string>(
   choices: readonly (readonly [key: K, label: string])[],
   text: string
@@ -23,7 +23,8 @@ export function findChoice<K extends string>(
   const want = plain(text);
   const found =
     choices.find(([key, label]) => plain(key) === want || plain(label) === want) ??
-    choices.find(([key, label]) => plain(key).startsWith(want) || plain(label).includes(want));
+    choices.find(([key, label]) => plain(key).startsWith(want) || plain(label).includes(want)) ??
+    choices.find(([, label]) => want.includes(plain(label)));
   if (!want || !found) {
     throw new CantMove(`Pick one of: ${choices.map(([, label]) => label).join(", ")}.`);
   }

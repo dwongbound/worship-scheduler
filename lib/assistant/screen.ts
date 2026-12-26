@@ -329,8 +329,13 @@ async function goTo(page: AppPage, tab: string | undefined, shell: Shell): Promi
   }, PAGE_MS);
   if (!there) throw new CantMove(`${target.title} didn't open in time.`);
   if (!tab || !there.handlers.view) return `Opened ${target.title}`;
-  const said = await there.handlers.view({ do: "view", view: tab });
-  return said ? `Opened ${target.title} · ${said}` : `Opened ${target.title}`;
+  try {
+    return `Opened ${target.title} · ${await there.handlers.view({ do: "view", view: tab })}`;
+  } catch (err) {
+    // The page did open, so say so: only the tab wasn't there.
+    if (!(err instanceof CantMove)) throw err;
+    return `Opened ${target.title}. There's no "${tab}" on it`;
+  }
 }
 
 /**

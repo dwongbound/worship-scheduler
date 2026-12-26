@@ -25,7 +25,7 @@ export default function ScrollToTopButton() {
       type="button"
       aria-label="Scroll to top"
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] z-40 hidden h-11 w-11 items-center justify-center rounded-full bg-gray-700/90 text-gray-100 shadow-lg ring-1 ring-black/10 transition-opacity hover:bg-gray-700 dark:bg-gray-700/80 dark:text-gray-100 dark:ring-white/10 dark:hover:bg-gray-600 sm:flex lg:[body:has([data-assistant])_&]:bottom-20 lg:[body:has([data-assistant=open])_&]:hidden ${
+      className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-[max(1.5rem,env(safe-area-inset-right))] z-40 hidden h-11 w-11 items-center justify-center rounded-full bg-gray-700/90 text-gray-100 shadow-lg ring-1 ring-black/10 transition-opacity hover:bg-gray-700 dark:bg-gray-700/80 dark:text-gray-100 dark:ring-white/10 dark:hover:bg-gray-600 sm:flex lg:[body:has([data-assistant])_&]:bottom-20 lg:[body:has([data-assistant=right])_&]:hidden ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
