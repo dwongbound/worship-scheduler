@@ -247,7 +247,7 @@ export default function SetFormFields({
                 : resolveTeamCapacities(catalog, null),
             })
           }
-          className="text-sm font-medium text-indigo-600 hover:underline disabled:opacity-60 dark:text-indigo-400"
+          className="text-sm font-medium text-indigo-700 hover:underline disabled:opacity-60 dark:text-indigo-400"
         >
           {customizing ? "Use default team shape" : "Customize team shape"}
         </button>

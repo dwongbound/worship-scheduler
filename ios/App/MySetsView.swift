@@ -1,7 +1,7 @@
 import SwiftUI
 import TapWorshipKit
 
-/// The sets I'm on, soonest first — the phone's version of the web's My Sets.
+/// The sets I'm on, soonest first — the phone's version of the web's My Schedule.
 /// Sets that still need my answer get their own section on top, which is the
 /// web's "Unconfirmed first" sort made the default: on a phone, that's the
 /// reason to open the app. Above those sit the things other people are
@@ -26,14 +26,26 @@ struct MySetsView: View {
 
   enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  private var needsAnswer: [MySets.SetGroup] { groups.filter(\.needsAttention) }
-  private var upcoming: [MySets.SetGroup] { groups.filter { !$0.needsAttention } }
+  /// Narrowed to the org picked in the chip row (All = every org).
+  private var shown: [MySets.SetGroup] {
+    groups.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var shownCovers: [ApiOpenCover] {
+    covers.filter { OrgFilter.shows(orgId: $0.set.org?.id, selected: model.viewOrgID) }
+  }
+  private var needsAnswer: [MySets.SetGroup] { shown.filter(\.needsAttention) }
+  private var upcoming: [MySets.SetGroup] { shown.filter { !$0.needsAttention } }
+
+  /// The set pages pushed over the list, so the assistant can open one.
+  @State private var path: [MySets.SetGroup] = []
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
-        .pageHeader("My Sets") { EmptyView() }
+        .animation(Motion.phase, value: phase)
+        .pageHeader("My Schedule") { EmptyView() }
+        // All / one org (OrgMenu.swift); nothing when I'm in one org.
+        .toolbar { OrgMenuToolbarItem() }
         .navigationDestination(for: MySets.SetGroup.self) { group in
           SetSeatsView(
             groupID: group.id, groups: groups, act: act,
@@ -42,8 +54,10 @@ struct MySetsView: View {
             withdrawSwap: withdraw
           )
           .pausesTabSwipe()
+          .assistantSet { assistantSet(group.id) }
         }
         .refreshable { await load() }
+        .assistantScreen(.mySchedule) { assistantSay() }
         .task { if phase == .loading { await load() } }
         .sheet(item: $coverFor) { seat in Group {
           RequestCoverSheet(seat: seat) { reason in
@@ -100,7 +114,7 @@ struct MySetsView: View {
     default:
       if groups.isEmpty && covers.isEmpty && proposals.isEmpty {
         BrandedEmpty(title: "No upcoming sets", systemImage: "calendar", message: model.session?.user.hasNoOrg == true
-               ? "You're not in an org yet. Join one with its key on tapworship.com."
+               ? "You're not in an org yet. Join one with its key in Account."
                : "When you're scheduled on a set, it shows up here.")
       } else {
         list.loadedContent()
@@ -124,9 +138,9 @@ struct MySetsView: View {
           Text("An admin approves after you accept.")
         }
       }
-      if !covers.isEmpty {
+      if !shownCovers.isEmpty {
         Section {
-          ForEach(covers) { cover in
+          ForEach(shownCovers) { cover in
             OpenCoverRow(
               cover: cover,
               busy: busyID == cover.id,
@@ -154,7 +168,7 @@ struct MySetsView: View {
                     .tint(.green)
                 }
               }
-              .ownsSideSwipe(!model.readOnly)
+              .ownsSideSwipe(.leading, enabled: !model.readOnly)
           }
           // The web's "Confirm all": one tap for every pending seat, offered
           // once there's more than one to answer.
@@ -206,7 +220,7 @@ struct MySetsView: View {
         covers = freshCovers
         proposals = freshAsks
       }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }
@@ -269,6 +283,46 @@ struct MySetsView: View {
       actionError = model.handle(error)
     }
     await load()
+  }
+}
+
+// MARK: Assistant
+
+extension MySetsView {
+  /// What My Schedule tells the assistant: my sets (with their ids, so it can
+  /// open one here), open covers and swaps waiting on me.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase != .loading },
+      about: {
+        let seats = shown.reduce(0) { $0 + $1.seats.count }
+        return [
+          "My Schedule lists the person's own upcoming sets (\(seats) seats), open covers and swap requests.",
+          "\(needsAnswer.count) sets need an answer; \(shownCovers.count) covers are open; \(proposals.count) swap requests wait.",
+        ] + shown.prefix(8).map { "Set: \($0.set.label ?? "Set"), \(AssistantWords.day($0.set.startsAt)) [set:\($0.set.id)]." }
+      },
+      moves: [
+        "open-set": { action in
+          guard case .openSet(let id) = action, let group = shown.first(where: { $0.id == id }) else {
+            throw AssistantMoveError(message: "That set isn't listed here.")
+          }
+          path = [group]
+          return "Opened \(group.set.label ?? "the set")"
+        },
+      ],
+      refresh: { await load() }
+    )
+  }
+
+  /// My seats on one set, pushed over the list.
+  private func assistantSet(_ id: String) -> AssistantScreen {
+    AssistantScreen(
+      about: {
+        guard let group = groups.first(where: { $0.id == id }) else { return ["A set is open [set:\(id)]."] }
+        return ["A set is open: \(group.set.label ?? "Set"), \(AssistantWords.day(group.set.startsAt)) [set:\(id)], with the person's own seats on it."]
+      },
+      moves: ["close": { _ in path = []; return "Closed it" }]
+    )
   }
 }
 
@@ -336,12 +390,12 @@ struct StatusPill: View {
       .font(TW.caption.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
-      .foregroundStyle(tint)
+      .foregroundStyle(Color.pillText(tint))
       .background(tint.opacity(0.15), in: Capsule())
   }
 }
 
-/// A set's detail, opened from My Sets: my seats on it first, with Confirm,
+/// A set's detail, opened from My Schedule: my seats on it first, with Confirm,
 /// Request cover and Swap as real buttons, then the whole set as the Calendar
 /// shows it (who else is on, the songs, the practices) so nobody has to go
 /// and find it there (Dylan 2026-12-11).
@@ -356,7 +410,7 @@ struct SetSeatsView: View {
 
   @State private var busy: String?
   @State private var confirmCancel: ApiMyAssignment?
-  /// The whole set (roster, songs, practices). My Sets only carries my own
+  /// The whole set (roster, songs, practices). My Schedule only carries my own
   /// seats, so this is fetched when the page opens.
   @State private var full: ApiSet?
 
@@ -389,7 +443,7 @@ struct SetSeatsView: View {
                   Button { run(seat, .confirm) } label: {
                     seatButtonLabel("Confirm", systemImage: "checkmark", spinning: busy == seat.id)
                   }
-                  .buttonStyle(.borderedProminent)
+                  .buttonStyle(FilledButtonStyle())
                 }
                 HStack(spacing: 8) {
                 if actions.contains(.requestSwap) {
@@ -463,6 +517,7 @@ struct SetSeatsView: View {
               }
             }
           }
+          SetTeamSection(set: full, isAdmin: model.isAdmin(of: full.org?.id))
           let practices = (full.practices ?? []).sorted { $0.startsAt < $1.startsAt }
           if !practices.isEmpty {
             Section("Practices") {
@@ -573,23 +628,12 @@ struct RequestCoverSheet: View {
 }.twList()
       .navigationTitle("Request cover")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if sending {
-            ProgressView()
-          } else {
-            Button("Send") {
-              sending = true
-              Task {
-                let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                await submit(trimmed.isEmpty ? nil : trimmed)
-                dismiss()
-              }
-            }
-          }
+      .sheetChrome(close: { dismiss() }, action: "Send", busy: sending) {
+        sending = true
+        Task {
+          let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+          await submit(trimmed.isEmpty ? nil : trimmed)
+          dismiss()
         }
       }
       .interactiveDismissDisabled(sending)
@@ -599,29 +643,29 @@ struct RequestCoverSheet: View {
   }
 }
 
-#Preview("My Sets") {
+#Preview("My Schedule") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
 }
 
-#Preview("My Sets · dark, largest text") {
+#Preview("My Schedule · dark, largest text") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true))
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility5)
 }
 
-#Preview("My Sets · covers and swaps") {
+#Preview("My Schedule · covers and swaps") {
   MySetsView()
     .environment(AppModel.fullPreview())
 }
 
-#Preview("My Sets · empty") {
+#Preview("My Schedule · empty") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, assignments: []))
 }
 
-#Preview("My Sets · offline") {
+#Preview("My Schedule · offline") {
   MySetsView()
     .environment(AppModel.preview(signedIn: true, failWith: URLError(.notConnectedToInternet)))
 }

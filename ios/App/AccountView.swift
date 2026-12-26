@@ -1,12 +1,13 @@
 import SwiftUI
 import TapWorshipKit
 
-/// Who's signed in, and the way out. Everything else about an account still
-/// lives on the web's /profile for now — linked rather than half-copied.
+/// Who's signed in (opening Profile), joining another org, the app's look,
+/// and the way out.
 struct AccountView: View {
   @Environment(AppModel.self) private var model
   @State private var confirmSignOut = false
   @State private var deleting = false
+  @State private var touring = false
   @State private var joining = false
   @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
   @State private var joinedName: String?
@@ -23,12 +24,7 @@ struct AccountView: View {
           } label: {
             HStack(spacing: 12) {
               let name = model.session?.user.name ?? "Profile"
-              Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-                .font(TW.headline)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.twAccentSoft))
-                .accessibilityHidden(true)
+              InitialsAvatar(name: name, size: 44, font: TW.headline)
               VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(TW.headline)
                 if let email = model.session?.user.email {
@@ -69,16 +65,29 @@ struct AccountView: View {
           }
         }
         Section {
-          Picker("Appearance", selection: $theme) {
-            ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+          NavigationLink {
+            PushSettingsView().pausesTabSwipe()
+          } label: {
+            Label("Notifications", systemImage: "bell")
           }
-          .pickerStyle(.segmented)
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets())
-        } header: {
-          Text("Appearance")
-        } footer: {
-          EmptyView()
+          NavigationLink {
+            ProfileView(preferences: true).pausesTabSwipe()
+          } label: {
+            Label("Preferences", systemImage: "slider.horizontal.3")
+          }
+          // The optional tour (GuidedTourView): only ever opened from here.
+          Button {
+            withoutSystemSlide { touring = true }
+          } label: {
+            Label("Take a tour", systemImage: "sparkles")
+              .foregroundStyle(Color.primary)
+          }
+        }
+
+        // Apple asks for the privacy policy inside the app (guideline 5.1.1).
+        Section {
+          LegalLink(title: "Privacy", icon: "hand.raised", path: "privacy")
+          LegalLink(title: "Terms", icon: "doc.text", path: "terms")
         }
 
         // Plain List rows: a List row is already at least 44pt, so an extra
@@ -86,7 +95,7 @@ struct AccountView: View {
         Section {
           Button("Sign out", role: .destructive) { confirmSignOut = true }
             // On the button, so the dialog points at it rather than the list.
-            .confirmationDialog("Sign out of TapWorship?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            .confirmationDialog("Sign out of \(model.appName)?", isPresented: $confirmSignOut, titleVisibility: .visible) {
               Button("Sign out", role: .destructive) { model.signOut() }
             }
         }
@@ -102,13 +111,28 @@ struct AccountView: View {
 }
       .listStyle(.insetGrouped)
       .twList()
-      .pageHeader("Account") { EmptyView() }
+      .pageHeader("Settings") { EmptyView() }
+      .guidedTour(isPresented: $touring, isAdmin: model.isAdminAnywhere)
       .sheet(isPresented: $deleting) { Group {
         DeleteAccountView()
       }.backdropFocus() }
       .sheet(isPresented: $joining) { Group {
         JoinAnotherOrgSheet { joinedName = $0 }
       }.backdropFocus() }
+    }
+  }
+}
+
+/// A Settings row that opens one of the website's public legal pages.
+private struct LegalLink: View {
+  let title: String
+  let icon: String
+  /// The page on the website, e.g. "privacy".
+  let path: String
+
+  var body: some View {
+    Link(destination: AppConfig.baseURL.appending(path: path)) {
+      Label(title, systemImage: icon).foregroundStyle(Color.primary)
     }
   }
 }
@@ -124,6 +148,8 @@ struct JoinAnotherOrgSheet: View {
   @State private var working = false
   @State private var errorMessage: String?
   @State private var errorTick = 0
+  @State private var mode = JoinMode.enter
+  @State private var scanned = 0
   @FocusState private var focused: Bool
 
   private var trimmed: String { key.trimmingCharacters(in: .whitespaces) }
@@ -131,6 +157,22 @@ struct JoinAnotherOrgSheet: View {
   var body: some View {
     NavigationStack {
       Form { Group {
+        Section {
+          PillSegments(JoinMode.allCases, selection: $mode) { $0.rawValue }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+        }
+        if mode == .scan {
+          Section {
+            JoinKeyScanner { found in
+              key = found
+              scanned += 1
+              mode = .enter
+              Task { await join() }
+            }
+            .listRowInsets(EdgeInsets())
+          }
+        } else {
         Section {
           TextField("Organization key", text: $key)
             .textInputAutocapitalization(.never)
@@ -146,27 +188,18 @@ struct JoinAnotherOrgSheet: View {
             Text("Ask that team's admin for their organization's key.")
           }
         }
+        }
       }
 .listRowBackground(Color.twCard)
 }.twList()
       .navigationTitle("Join another org")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(working)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if working {
-            ProgressView()
-          } else {
-            Button("Join") { Task { await join() } }.disabled(trimmed.isEmpty)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() }, action: "Join", busy: working, actionDisabled: trimmed.isEmpty) { Task { await join() } }
       .sensoryFeedback(.error, trigger: errorTick)
+      .sensoryFeedback(.success, trigger: scanned)
       .onAppear { focused = true }
     }
-    .presentationDetents([.medium])
+    .presentationDetents(mode == .scan ? [.large] : [.medium, .large])
   }
 
   private func join() async {
@@ -267,12 +300,7 @@ struct DeleteAccountView: View {
 }.twList()
       .navigationTitle("Delete account")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }
-            .disabled(working)
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() })
       .animation(.default, value: errorMessage)
       .sensoryFeedback(.error, trigger: errorTick)
       .interactiveDismissDisabled(working)

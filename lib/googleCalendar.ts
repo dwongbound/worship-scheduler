@@ -47,6 +47,7 @@ import {
   splitInviteEmails,
   type CalendarAttendee,
 } from "./calendarEvent";
+import { APP_NAME } from "./brand";
 
 const ACCOUNTS = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -381,7 +382,7 @@ export async function connectOrgFromCode(
     if (!calendarId) {
       const made = await gapi(org, "POST", "/calendars", {
         summary: `${prior.name} worship sets`,
-        description: "Created by TapWorship. Every set is an event here, with its roster invited.",
+        description: `Created by ${APP_NAME}. Every set is an event here, with its roster invited.`,
         timeZone: APP_TZ,
       });
       if (!made?.ok || typeof made.json.id !== "string") {

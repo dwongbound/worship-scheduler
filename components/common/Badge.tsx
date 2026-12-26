@@ -54,7 +54,7 @@ export default function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex items-center rounded-full font-medium ${SIZE_CLASSES[size]} ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full font-medium ${SIZE_CLASSES[size]} ${TONE_CLASSES[tone]}`}
     >
       {children}
     </span>

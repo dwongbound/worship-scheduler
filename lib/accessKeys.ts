@@ -1,6 +1,6 @@
 // Personal access keys, as rules (unit-tested in tests/unit/accessKeys.test.ts).
 // A key lets ONE assistant of a person's own — Jarvis — read what that person
-// can already see in TapWorship, through GET /api/agent and the MCP endpoint
+// can already see in the app, through GET /api/agent and the MCP endpoint
 // POST /api/mcp. A key made "can act for me" may also confirm their sets, ask
 // for cover, withdraw that ask and take someone else's cover, and nothing else.
 // Same design as vff-app's keys (dwongbound/vff-app lib/accessKeys.ts).

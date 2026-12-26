@@ -4,6 +4,7 @@
 
 import { ALL_INSTRUMENTS, type Instrument } from "./constants";
 import { roleLabel } from "./teamRoles";
+import { APP_NAME } from "./brand";
 
 /**
  * The calendar title for a set: its name followed by one "(Role)" per role
@@ -199,14 +200,14 @@ export function escapeIcsText(text: string): string {
  */
 export function buildIcs(
   events: IcsEvent[],
-  calendarName = "TapWorship",
+  calendarName = APP_NAME,
   timeZone: string = appTimeZone()
 ): string {
   const now = new Date();
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//TapWorship//EN",
+    `PRODID:-//${APP_NAME}//EN`,
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
     `X-WR-TIMEZONE:${timeZone}`,
   ];

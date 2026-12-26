@@ -73,12 +73,6 @@ struct TemplateEditor: View {
               .frame(width: 56)
             Text("days before").foregroundStyle(.secondary)
           }
-        } footer: {
-          if draft.slotCapacities != nil {
-            Text(draft.teamId == draft.originalTeamId
-                 ? "Team shape is edited on the web."
-                 : "A new team starts with its default shape.")
-          }
         }
 
         practicesSection
@@ -96,14 +90,12 @@ struct TemplateEditor: View {
         if let template, !readOnly {
           Section {
             Button("Delete Weekly Time", role: .destructive) { confirmDelete = true }
-          } footer: {
-            Text("Sets already made from it stay.")
           }
           .confirmationDialog("Delete \(template.label)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await delete(template) } }
             Button("Close", role: .cancel) {}
           } message: {
-            Text("New schedules won't include it. Sets already made from it stay.")
+            Text("Sets already made from it stay.")
           }
         }
       }
@@ -178,8 +170,6 @@ struct TemplateEditor: View {
     } footer: {
       if case .failure(let e) = TemplatePractices.validate(draft.practices) {
         Text(e.message).foregroundStyle(.red)
-      } else if draft.practices.isEmpty {
-        Text("The weekday is the one in the set's own week (Mon–Sun).")
       }
     }
   }
@@ -199,9 +189,7 @@ struct TemplateEditor: View {
       }
       .padding(.vertical, 4)
     } header: {
-      Text("Also in the chat")
-    } footer: {
-      Text("Dimmed: in every chat already.")
+      Text("Add to every chat:")
     }
   }
 
@@ -213,21 +201,16 @@ struct TemplateEditor: View {
           .foregroundStyle(.red)
           .multilineTextAlignment(.center)
       }
-      Text("Changes apply to sets generated from now on.")
+      Text("Applies to new sets.")
         .font(TW.caption)
         .foregroundStyle(.secondary)
       Button {
-        Task { await save() }
+        if !saving { Task { await save() } }
       } label: {
-        Group {
-          if saving { ProgressView().tint(.white) } else { Text("Save") }
-        }
-        .font(TW.headline)
-        .frame(maxWidth: .infinity, minHeight: 50)
+        if saving { ProgressView().tint(.white).accessibilityLabel("Saving") } else { Text("Save") }
       }
-      .buttonStyle(.borderedProminent)
-      .buttonBorderShape(.capsule)
-      .disabled(saving || draft.problem != nil)
+      .buttonStyle(ActionButtonStyle(kind: .primary))
+      .disabled(draft.problem != nil && !saving)
     }
     .padding(.horizontal, 16)
     .padding(.top, 8)

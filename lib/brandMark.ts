@@ -1,17 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-// The one image in the repo, and how the icon routes read it.
+// How the icon routes read the mark.
 //
-// `assets/tw-logo-master.png` is the ONLY committed copy of the mark. Every
-// size the app serves is derived from it at build time — the favicon and the
-// iOS icon by the two generators in app/, and the Navbar's by next/image from
-// a static import. Committing pre-resized copies instead would mean four
-// files that must be re-exported together and silently disagree when they
-// aren't.
-//
-// Not in public/: public/ is served verbatim, and nothing should be able to
-// fetch a 3000px PNG. It's a build input.
+// `assets/tw-logo-master.png` is the ONLY committed copy. The favicon and the
+// iOS web icon are rendered from it at build time by the two generators in
+// app/, and components/Logo.tsx imports it directly, so nothing has to be
+// re-exported when the artwork changes. Changing the logo = this path, that
+// import, and BRAND_MARK_BG (the name is lib/brand.ts).
 export const BRAND_MARK_PATH = "assets/tw-logo-master.png";
 
 /**
@@ -27,10 +23,7 @@ export async function brandMarkDataUri(): Promise<string> {
 }
 
 /**
- * The disc's own colour, sampled from the master.
- *
- * Only the iOS icon needs it: Apple composites any transparency onto black,
- * so a transparent home-screen icon keeps the white "tw" and loses the disc
- * around it. Filling with the disc's colour makes that square the mark.
+ * The disc's own colour, behind the apple icon: iOS turns transparency black,
+ * which would lose the disc around the white "tw".
  */
 export const BRAND_MARK_BG = "#121212";

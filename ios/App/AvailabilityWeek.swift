@@ -12,6 +12,16 @@ enum AvailabilityMode: String, CaseIterable, Identifiable {
   var id: String { rawValue }
 }
 
+/// Week | Month, small enough to ride in the grid's own header (Dylan
+/// 2026-12-21: the full-width bar crowded the top of Availabilities).
+struct AvailabilityModeSwitch: View {
+  @Binding var mode: AvailabilityMode
+  var body: some View {
+    PillSegments(AvailabilityMode.allCases, selection: $mode.animation(.smooth(duration: 0.25)), compact: true) { $0.rawValue }
+      .fixedSize()
+  }
+}
+
 extension WeekView.Kind {
   var color: Color {
     switch self {
@@ -33,6 +43,10 @@ struct AvailabilityWeekGrid: View {
   let entries: [ApiUnavailability]
   @Binding var weekStart: Date
   let calendar: Calendar
+  /// Something small beside the week's dates (the Week | Month switch).
+  var accessory: AnyView? = nil
+  /// The key under the grid; nil = worked out from what can appear on it.
+  var legend: [WeekView.Kind]? = nil
   let onDay: (Date) -> Void
 
   private let hourHeight: CGFloat = 22
@@ -54,18 +68,35 @@ struct AvailabilityWeekGrid: View {
   }
 
   var body: some View {
+    // Looked up once for the whole grid, not once per day and per hour.
+    let days = self.days
+    let today = self.today
+    let clock = Availability.phoneUses24Hour
     VStack(spacing: 8) {
       HStack {
-        Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-          .accessibilityLabel("Previous week")
+        Button { shift(-1) } label: {
+          Image(systemName: "chevron.left")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Previous week")
         Spacer()
-        Text(title).font(TW.headline)
+        HStack(spacing: 10) {
+          Text(title).font(TW.headline)
+          if let accessory { accessory }
+        }
         Spacer()
-        Button { shift(1) } label: { Image(systemName: "chevron.right") }
-          .accessibilityLabel("Next week")
+        Button { shift(1) } label: {
+          Image(systemName: "chevron.right")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Next week")
       }
       .buttonStyle(.borderless)
-      .padding(.horizontal, 6)
+      // 44pt arrows like the month grid's (MonthGrid.swift), whose padding
+      // they now carry themselves (2026-12-25): the bare glyphs were a
+      // ~12pt target.
 
       // Day headers.
       HStack(spacing: 0) {
@@ -81,7 +112,7 @@ struct AvailabilityWeekGrid: View {
                 .font(TW.subheadline.weight(ymd == today ? .bold : .regular))
                 .foregroundStyle(ymd == today ? Color.white : Color.primary)
                 .frame(width: 28, height: 28)
-                .background { if ymd == today { Circle().fill(Color.accentColor) } }
+                .background { if ymd == today { Circle().fill(Color.twAccent) } }
             }
             .frame(maxWidth: .infinity)
             .opacity(ymd < today ? 0.4 : 1)
@@ -95,7 +126,7 @@ struct AvailabilityWeekGrid: View {
       HStack(alignment: .top, spacing: 0) {
         VStack(alignment: .trailing, spacing: 0) {
           ForEach(0..<hours, id: \.self) { h in
-            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60).replacingOccurrences(of: ":00", with: "") : "")
+            Text(h % 3 == 0 ? Availability.timeLabel(WeekView.viewStart + h * 60, twentyFourHour: clock) : "")
               // A text style, so it grows with the person's text size.
               .font(TW.caption2)
               .lineLimit(1)
@@ -109,7 +140,7 @@ struct AvailabilityWeekGrid: View {
         .padding(.trailing, 4)
 
         ForEach(days, id: \.self) { day in
-          dayColumn(day)
+          dayColumn(day, today: today, twentyFourHour: clock)
         }
       }
       .frame(height: CGFloat(hours) * hourHeight)
@@ -120,23 +151,32 @@ struct AvailabilityWeekGrid: View {
   }
 
   private var legendKinds: [WeekView.Kind] {
+    if let legend { return legend }
     let hasGoogle = entries.contains { $0.fromGoogle == true }
     // In the order they win where they overlap.
     return hasGoogle ? WeekView.priority : [.specific, .recurring]
   }
 
-  private func dayColumn(_ day: Date) -> some View {
+  /// The hour lines of one column as a single path: every third hour
+  /// (`major`) or the rest.
+  private func hourLines(_ width: CGFloat, major: Bool) -> Path {
+    var path = Path()
+    for h in 0..<hours where (h % 3 == 0) == major {
+      path.addRect(CGRect(x: 0, y: CGFloat(h) * hourHeight, width: width, height: 0.5))
+    }
+    return path
+  }
+
+  private func dayColumn(_ day: Date, today: String, twentyFourHour: Bool) -> some View {
     let ymd = SetCalendar.ymd(day, calendar: calendar)
     let blocks = WeekView.clipped(WeekView.dayBlocks(entries, on: ymd, calendar: calendar))
     return GeometryReader { proxy in
       let w = proxy.size.width
       ZStack(alignment: .topLeading) {
-        // Hour lines.
-        ForEach(0..<hours, id: \.self) { h in
-          Rectangle().fill(Color.twBorder.opacity(h % 3 == 0 ? 0.9 : 0.4))
-            .frame(height: 0.5)
-            .offset(y: CGFloat(h) * hourHeight)
-        }
+        // Hour lines: two shapes (every third hour darker) instead of a
+        // view per line — 7 columns × 16 hours of views made scrolling heavy.
+        hourLines(w, major: true).fill(Color.twBorder.opacity(0.9))
+        hourLines(w, major: false).fill(Color.twBorder.opacity(0.4))
         Rectangle().fill(Color.twBorder.opacity(0.6)).frame(width: 0.5)
         ForEach(blocks, id: \.block.id) { item in
           RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -160,16 +200,16 @@ struct AvailabilityWeekGrid: View {
     }
     .opacity(ymd < today ? 0.45 : 1)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityText(day, blocks.map(\.block)))
+    .accessibilityLabel(accessibilityText(day, blocks.map(\.block), twentyFourHour: twentyFourHour))
     .accessibilityAddTraits(.isButton)
   }
 
-  private func accessibilityText(_ day: Date, _ blocks: [WeekView.Block]) -> String {
+  private func accessibilityText(_ day: Date, _ blocks: [WeekView.Block], twentyFourHour: Bool) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
     style.timeZone = calendar.timeZone
     if blocks.isEmpty { return "\(day.formatted(style)), free" }
     let times = WeekView.busyRanges(blocks).map { $0.start == 0 && $0.end >= Availability.fullDay
-      ? "all day" : "\(Availability.timeLabel($0.start)) to \(Availability.timeLabel($0.end))" }
+      ? "all day" : "\(Availability.timeLabel($0.start, twentyFourHour: twentyFourHour)) to \(Availability.timeLabel($0.end, twentyFourHour: twentyFourHour))" }
     return "\(day.formatted(style)), unavailable \(times.joined(separator: ", "))"
   }
 

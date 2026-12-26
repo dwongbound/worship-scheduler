@@ -256,6 +256,10 @@ struct OrDivider: View {
 
 /// The logo, name and tagline, on the landing screen.
 struct BrandHeader: View {
+  /// The launch animation ends by gliding its word onto this one (see
+  /// RotalyLaunchView); nil in previews and anywhere it isn't running.
+  @Environment(LaunchHandoff.self) private var handoff: LaunchHandoff?
+
   var body: some View {
     VStack(spacing: 8) {
       Image("SignInMark")
@@ -263,8 +267,17 @@ struct BrandHeader: View {
         .scaledToFit()
         .frame(width: 72, height: 72)
         .accessibilityHidden(true)
-      Text("TapWorship")
-        .font(TW.title.bold())
+      Image("Wordmark")
+        .resizable()
+        .scaledToFit()
+        .frame(height: 30)
+        .accessibilityLabel("Rotaly")
+        // Hidden while the launch animation's word is on its way here, and
+        // tells it where "here" is.
+        .opacity(handoff?.carrying == true ? 0 : 1)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+          handoff?.wordmarkFrame = frame
+        }
       Text("Your sets, your swaps, your team.")
         .font(TW.subheadline)
         .foregroundStyle(.secondary)
@@ -307,7 +320,8 @@ struct DevServerBadge: View {
 struct ActionButtonStyle: ButtonStyle {
   /// `outline` is the plain white, outlined button (the landing's Sign in);
   /// `google` is the same shape, which is Google's own branded style.
-  enum Kind { case primary, destructive, google, outline }
+  /// `dangerOutline` is red text in a red outline (Reject on a card).
+  enum Kind { case primary, destructive, google, outline, dangerOutline }
   static let height: CGFloat = 50
   let kind: Kind
   @Environment(\.isEnabled) private var isEnabled
@@ -323,6 +337,7 @@ struct ActionButtonStyle: ButtonStyle {
       // (#131314) with #8E918F in dark mode — its sign-in branding guidelines.
       .overlay {
         if kind == .google || kind == .outline { Capsule().strokeBorder(googleBorder, lineWidth: 1) }
+        if kind == .dangerOutline { Capsule().strokeBorder(Color.red.opacity(0.6), lineWidth: 1) }
       }
       .opacity(configuration.isPressed ? 0.75 : 1)
       .contentShape(Capsule())
@@ -332,15 +347,17 @@ struct ActionButtonStyle: ButtonStyle {
 
   private var foreground: Color {
     switch kind {
-    case .primary, .destructive: .white
+    case .primary, .destructive: isEnabled ? .white : FilledButtonStyle.offText
+    case .dangerOutline: .red
     case .google, .outline: colorScheme == .dark ? Color(white: 0.89) : Color(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255)
     }
   }
 
   private var background: Color {
     switch kind {
-    case .primary: isEnabled ? .accentColor : Color.secondary.opacity(0.35)
-    case .destructive: isEnabled ? .red : Color.secondary.opacity(0.35)
+    case .primary: isEnabled ? Color.twAccent : FilledButtonStyle.offFill
+    case .destructive: isEnabled ? .red : FilledButtonStyle.offFill
+    case .dangerOutline: .clear
     case .google, .outline: colorScheme == .dark ? Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x14 / 255) : .white
     }
   }
@@ -350,4 +367,37 @@ struct ActionButtonStyle: ButtonStyle {
       ? Color(red: 0x8E / 255, green: 0x91 / 255, blue: 0x8F / 255)
       : Color(red: 0x74 / 255, green: 0x77 / 255, blue: 0x75 / 255)
   }
+}
+
+/// The accent-filled button at its label's own size, for one that can be
+/// switched off: a row's Add, a seat's Confirm, the Submit bar. The system's
+/// `.borderedProminent` draws its disabled state from the org's accent and
+/// came out solid black in dark mode (Dylan 2026-12-24), so the off look is
+/// ours: plain grey, the same as the big button's.
+struct FilledButtonStyle: ButtonStyle {
+  static let offFill = Color.primary.opacity(0.12)
+  static let offText = Color.secondary
+  @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.controlSize) private var controlSize
+
+  func makeBody(configuration: Configuration) -> some View {
+    let small = controlSize == .small || controlSize == .mini
+    configuration.label
+      .foregroundStyle(isEnabled ? Color.white : Self.offText)
+      .padding(.horizontal, small ? 10 : 12)
+      .padding(.vertical, small ? 5 : 7)
+      .background(Capsule().fill(isEnabled ? Color.twAccent : Self.offFill))
+      .opacity(configuration.isPressed ? 0.75 : 1)
+      .contentShape(Capsule())
+  }
+}
+
+#Preview("Buttons, on and off") {
+  VStack(spacing: 16) {
+    ForEach([false, true], id: \.self) { off in
+      Button("Add") {}.buttonStyle(ActionButtonStyle(kind: .primary)).disabled(off)
+      Button("Add") {}.buttonStyle(FilledButtonStyle()).disabled(off)
+    }
+  }
+  .padding()
 }

@@ -9,6 +9,13 @@ import TapWorshipKit
 struct MonthGrid<Cell: View>: View {
   @Binding var month: Date
   let calendar: Calendar
+  /// A "Today" button beside the month's name; nil hides it (Calendar
+  /// passes it only while today isn't already what's on screen).
+  var onToday: (() -> Void)? = nil
+  /// Something small beside the month's name (Availabilities' Week | Month).
+  var accessory: AnyView? = nil
+  /// The gap between days (Availabilities' heatmap tiles want a little air).
+  var spacing: CGFloat = 2
   @ViewBuilder let cell: (Date) -> Cell
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,9 +52,22 @@ struct MonthGrid<Cell: View>: View {
         }
         .accessibilityLabel("Previous month")
         Spacer()
-        Text(title)
-          .font(TW.headline)
-          .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 10) {
+          Text(title)
+            .font(TW.headline)
+            .accessibilityAddTraits(.isHeader)
+          if let accessory { accessory }
+          if let onToday {
+            Button("Today", action: onToday)
+              .font(TW.subheadline.weight(.semibold))
+              .buttonStyle(.bordered)
+              .buttonBorderShape(.capsule)
+              .controlSize(.small)
+              .frame(minHeight: 44)
+              .transition(.opacity.combined(with: .scale(scale: 0.9)))
+          }
+        }
+        .animation(.smooth(duration: 0.2), value: onToday == nil)
         Spacer()
         Button { step(1) } label: {
           Image(systemName: "chevron.right")
@@ -58,7 +78,7 @@ struct MonthGrid<Cell: View>: View {
       }
       .buttonStyle(.borderless)
 
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 7), spacing: spacing) {
         ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
           Text(day.short)
             .font(TW.caption.weight(.semibold))
@@ -102,10 +122,16 @@ struct DayNumber: View {
     Text("\(calendar.component(.day, from: date))")
       .font(TW.body.weight(isToday ? .bold : .regular))
       .monospacedDigit()
-      .foregroundStyle(isSelected ? Color.white : (isToday ? Color.accentColor : Color.primary))
+      .foregroundStyle(isSelected ? Color.white : (isToday ? Color.twAccent : Color.primary))
+      // Seven days across a phone: at the largest text sizes "21" became
+      // "…" in its 32pt circle. Capped like Calendar's own month grid, and
+      // allowed to shrink a little past that.
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
       .frame(width: 32, height: 32)
       .background {
-        if isSelected { Circle().fill(Color.accentColor) }
+        if isSelected { Circle().fill(Color.twAccent) }
       }
   }
 }

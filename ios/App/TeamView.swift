@@ -19,14 +19,23 @@ struct TeamView: View {
 
   /// Layout A (Dylan 2026-12-12): one card, each person once; a team chip
   /// narrows it to that team.
-  private var rows: [ApiAdminUser] {
-    TeamList.members(TeamList.filter(users, query: query), teamID: teamFilter)
+  private var matches: [ApiAdminUser] {
+    // Searching looks through EVERYONE in the org, whichever chip was on;
+    // closing the search goes back to that chip.
+    TeamList.members(TeamList.filter(users, query: query), teamID: model.teamSearchOpen ? nil : teamFilter)
   }
 
+  @State private var inviting = false
+  /// The org the list on screen belongs to (OrgSwitchCover).
+  @State private var loadedFor: String?
+
+  /// The member pages pushed over the list, so the assistant can open one.
+  @State private var memberPath: [String] = []
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $memberPath) {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .navigationTitle("Team")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
@@ -37,6 +46,8 @@ struct TeamView: View {
             teams: teams
           )
           .pausesTabSwipe()
+          .onAppear { model.teamPushed = true }
+          .onDisappear { model.teamPushed = false }
         }
         // The bar is hidden at the root (Admin's switch sits above both
         // halves), so the search box lives at the top of the page instead.
@@ -52,21 +63,44 @@ struct TeamView: View {
                 }
                 .transition(.opacity)
               } else {
-                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter)
-                  .transition(.opacity)
+                // Search leads the chips and scrolls with them (Dylan
+                // 2026-12-22: "the search circle doesnt line up, it should
+                // also scroll and not be cut off").
+                TeamFilterChips(teams: teams, total: users.count, selection: $teamFilter) {
+                  withAnimation(.smooth(duration: 0.25)) { model.teamSearchOpen = true }
+                }
+                .transition(.opacity)
               }
             }
             .frame(minHeight: 52)
+            // A sideways drag on this row scrolls the chips (or does
+            // nothing), never Admin's sections or the tabs, whichever end
+            // the chips are at.
+            .ownsSideSwipe(.both)
             // Opaque enough that rows passing under it don't read through.
             .background { Color.twPage.opacity(0.92).background(.ultraThinMaterial) }
           }
         }
         .refreshable { await load() }
-        .task(id: model.adminOrgID) { await load() }
+        .orgSwitchCover(for: model.adminOrgID, showing: loadedFor, failure: { if case .failed(let m) = phase { m } else { nil } }()) { await load() }
+        .task(id: model.adminOrgID) { await HiccupLog.watch("Team") { await load() } }
+        .overlay(alignment: .bottomTrailing) {
+          if phase == .loaded && !model.readOnly {
+            Button { inviting = true } label: { PlusDisc(rotated: false) }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Invite")
+              .padding(.trailing, 20)
+              .padding(.bottom, 104)
+          }
+        }
+        .sheet(isPresented: $inviting) { InviteSheet() }
+        .assistantScreen(.team) { assistantSay() }
     }
   }
 
   @ViewBuilder private var content: some View {
+    // Searched once per change, not once per use below.
+    let rows = matches
     switch phase {
     case .loading where users.isEmpty:
       List { Group {
@@ -110,7 +144,10 @@ struct TeamView: View {
         .animation(.smooth, value: query)
         // The chips sit right above the card, not a section's gap away.
         .contentMargins(.top, 4, for: .scrollContent)
-        .modifier(TucksAdminHeader())
+        // No more tucking the Admin header on scroll (Dylan 2026-12-22): the
+        // header and the list's top moved in two animations that didn't
+        // always agree, leaving an empty band above the chips, and could
+        // throw the list back to the top. The chips stay pinned under the switch.
       }
     }
   }
@@ -124,15 +161,17 @@ struct TeamView: View {
       async let people = model.api.adminUsers(orgId: orgId)
       async let catalog = model.api.teams(orgId: orgId)
       let (freshUsers, freshTeams) = try await (people, catalog)
+      // Switched again meanwhile: this answer is for the old org.
+      guard !Task.isCancelled, OrgSwitch.accepts(answerFor: orgId, chosen: model.adminOrgID) else { return }
+      loadedFor = orgId
       withAnimation(.smooth) {
         users = freshUsers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         teams = freshTeams
       }
       model.adminPeopleCount = freshUsers.count
-      model.adminHeaderCollapsed = false
       // A chip for a team this org doesn't have (after switching org) resets.
       if let teamFilter, !freshTeams.contains(where: { $0.id == teamFilter }) { self.teamFilter = nil }
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) { phase = .failed(message) }
     }
@@ -153,18 +192,13 @@ struct MemberRow: View {
     teamID.flatMap { id in user.teams.first { $0.id == id } }?.active == false
   }
   private var tags: [(text: String, tint: Color)] {
-    (user.isMD ? [("MD", Color.accentColor)] : [])
+    (user.isMD ? [("MD", Color.twAccent)] : [])
       + roles.map { (RoleLabels.label(for: $0), Color.secondary) }
   }
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(TeamList.initials(user.name))
-        .font(TW.caption.weight(.semibold))
-        .foregroundStyle(Color.accentColor)
-        .frame(width: 30, height: 30)
-        .background(Circle().fill(Color.twAccentSoft))
-        .accessibilityHidden(true)
+      InitialsAvatar(name: user.name)
       if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 4) {
           nameLine
@@ -220,60 +254,64 @@ private struct FoldingTags: View {
   }
 }
 
-/// Scrolling the list down tucks the Admin title and switch away; scrolling
-/// back up (or reaching the top) brings them back. A 30pt dead band keeps a
-/// small wobble from flicking it. iOS 18 and up; earlier the header stays.
-private struct TucksAdminHeader: ViewModifier {
-  @Environment(AppModel.self) private var model
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var anchor: CGFloat = 0
-
-  func body(content: Content) -> some View {
-    if #available(iOS 18.0, *) {
-      content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-        if y <= 4 {
-          anchor = y
-          set(false)
-        } else if model.adminHeaderCollapsed {
-          anchor = max(anchor, y)
-          if y < anchor - 30 { anchor = y; set(false) }
-        } else {
-          anchor = min(anchor, y)
-          if y > anchor + 30 { anchor = y; set(true) }
-        }
-      }
-    } else {
-      content
-    }
-  }
-
-  private func set(_ collapsed: Bool) {
-    guard model.adminHeaderCollapsed != collapsed else { return }
-    if reduceMotion {
-      model.adminHeaderCollapsed = collapsed
-    } else {
-      withAnimation(.smooth(duration: 0.3)) { model.adminHeaderCollapsed = collapsed }
-    }
-  }
-}
-
 /// All, then one chip per team: picks whose roster the list shows.
 private struct TeamFilterChips: View {
+  @Environment(AppModel.self) private var model
   let teams: [ApiOrgTeam]
   /// Everyone in the org: the "All" chip carries the count.
   let total: Int
   @Binding var selection: String?
+  /// Opens search across everyone. The circle is the row's first item.
+  let onSearch: () -> Void
+  /// A chip is 34pt until its text outgrows that; the circle follows the
+  /// same rule so the two stay level at every text size.
+  @ScaledMetric(relativeTo: .subheadline) private var textLine: CGFloat = 20
+  private var circle: CGFloat { max(34, textLine) }
 
   var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
-        chip("All \(total)", id: nil)
-        ForEach(teams) { chip($0.name, id: $0.id) }
+    // Edge to edge: chips slide off at the screen's edge, and the circle
+    // starts on the page's 16pt margin, centred on the chips.
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 0) {
+          // The row's very start, margin included: scrolling here shows the
+          // circle on the 16pt margin, not flush with the screen's edge.
+          Color.clear.frame(width: 0, height: 0).id(Self.start)
+          HStack(alignment: .center, spacing: 8) {
+            searchButton
+            chip("All \(total)", id: nil)
+            ForEach(teams) { chip($0.name, id: $0.id) }
+          }
+          .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 4)
       }
-      .padding(.horizontal, 16)
+      // Back at the start whenever the row reappears (search closed, or
+      // Team shown again), so search is always where it's expected.
+      .onAppear { proxy.scrollTo(Self.start, anchor: .leading) }
+      .onChange(of: model.adminSection) { _, now in
+        if now == .team { proxy.scrollTo(Self.start, anchor: .leading) }
+      }
     }
-    .padding(.vertical, 4)
     .sensoryFeedback(.selection, trigger: selection)
+  }
+
+  private static let start = "search"
+
+  private var searchButton: some View {
+    Button(action: onSearch) {
+      Image(systemName: "magnifyingglass")
+        .font(TW.subheadline.weight(.semibold))
+        .frame(width: circle, height: circle)
+        .background(Circle().fill(Color.twFill))
+        // A 44pt touch area that doesn't widen the gap to the chips.
+        .frame(width: max(44, circle), height: max(44, circle))
+        .contentShape(Rectangle())
+        .padding(.horizontal, -max(0, (44 - circle) / 2))
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Color.primary)
+    .accessibilityLabel("Search everyone")
   }
 
   private func chip(_ title: String, id: String?) -> some View {
@@ -287,7 +325,7 @@ private struct TeamFilterChips: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
         .foregroundStyle(on ? Color.white : Color.primary)
-        .background(Capsule().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+        .background(Capsule().fill(on ? Color.twAccent : Color.twFill))
         .contentShape(Capsule())
         .frame(minHeight: 44)
     }
@@ -520,8 +558,7 @@ struct MemberDetailView: View {
     defer { saving = false }
     do {
       try await model.api.renameMember(userID, name: name, orgId: orgId)
-      let old = users[index]
-      users[index] = ApiAdminUser(id: old.id, name: name, username: old.username, isMD: old.isMD, isAdmin: old.isAdmin, teams: old.teams, signInWith: old.signInWith)
+      users[index] = users[index].with(name: name)
       if isMe { model.renameSession(to: name) }
       saved += 1
     } catch {
@@ -544,11 +581,6 @@ struct MemberDetailView: View {
 }
 
 private extension ApiAdminUser {
-  func with(isAdmin: Bool? = nil, isMD: Bool? = nil, teams: [ApiMemberTeam]? = nil) -> ApiAdminUser {
-    ApiAdminUser(id: id, name: name, username: username, isMD: isMD ?? self.isMD,
-                 isAdmin: isAdmin ?? self.isAdmin, teams: teams ?? self.teams, signInWith: signInWith)
-  }
-
   func with(team id: String, _ change: (ApiMemberTeam) -> ApiMemberTeam) -> ApiAdminUser {
     with(teams: teams.map { $0.id == id ? change($0) : $0 })
   }
@@ -618,7 +650,7 @@ private struct TeamSearchField: View {
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 40)
-      .background(Capsule().fill(Color(.tertiarySystemFill)))
+      .background(Capsule().fill(Color.twFill))
       Button(action: close) {
         Image(systemName: "xmark")
           .font(TW.subheadline.weight(.semibold))
@@ -680,5 +712,56 @@ private struct HardTopEdge: ViewModifier {
     } else {
       content
     }
+  }
+}
+
+// MARK: Assistant
+
+extension TeamView {
+  /// What Team tells the assistant, and the moves it makes: a team's chip,
+  /// a search, and a member's page.
+  private func assistantSay() -> AssistantScreen {
+    AssistantScreen(
+      ready: { phase == .loaded },
+      about: {
+        let team = teams.first { $0.id == teamFilter }?.name
+        return [
+          "The Team page lists all \(users.count) people in this org.",
+          "Showing: \(team.map { "people on \($0)" } ?? "everyone")\(query.isEmpty ? "" : ", searched for \"\(query)\"").",
+          "Teams: \(teams.map(\.name).joined(separator: ", ")).",
+        ]
+      },
+      moves: [
+        "filter": { action in
+          guard case .filter(let text, _, let teamId) = action else { return "" }
+          if let teamId {
+            if !teamId.isEmpty && !teams.contains(where: { $0.id == teamId }) {
+              throw AssistantMoveError(message: "That team isn't in this org.")
+            }
+            withAnimation(.smooth(duration: 0.25)) {
+              teamFilter = teamId.isEmpty ? nil : teamId
+              // A search shows everyone, so picking a team ends it.
+              if text == nil { query = ""; model.teamSearchOpen = false }
+            }
+          }
+          if let text {
+            withAnimation(.smooth(duration: 0.25)) {
+              query = text
+              model.teamSearchOpen = !text.isEmpty
+            }
+          }
+          if let text, !text.isEmpty { return "Searched for \(text)" }
+          return teams.first { $0.id == teamFilter }.map { "Showing \($0.name)" } ?? "Showing everyone"
+        },
+        "open-person": { action in
+          guard case .openPerson(let id) = action, let user = users.first(where: { $0.id == id }) else {
+            throw AssistantMoveError(message: "They aren't in this org.")
+          }
+          memberPath = [id]
+          return "Opened \(user.name)"
+        },
+      ],
+      refresh: { await load() }
+    )
   }
 }

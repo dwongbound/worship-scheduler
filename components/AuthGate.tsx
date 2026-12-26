@@ -15,11 +15,15 @@
 // than the app, so nothing leaks before we know who (if anyone) is logged in.
 // Providers mounts once for the whole app, so this gates only the first load —
 // later client navigations keep `verified` and render instantly.
+import { forgetLook } from "@/lib/brandCache";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import LoadingScreen from "@/components/common/LoadingScreen";
+import { shouldSendToJoin } from "@/lib/joinGate";
 import { useMe } from "@/components/MeProvider";
+import { forgetChats } from "@/lib/assistant/chat";
+import { forgetPages } from "@/lib/pageCache";
 import { isPublicPath } from "@/lib/publicPaths";
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
@@ -44,11 +48,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (httpStatus === 401) {
           // Token's user is gone — clear the cookie and send to /login.
+          forgetLook();
           signOut({ callbackUrl: "/login" });
           return;
         }
-        const memberships = me?.memberships ?? [];
-        if (memberships.length === 0 && pathname !== "/join") {
+        // Only a real "you're in no org" answer sends them to /join; a failed
+        // fetch leaves them where they are (lib/joinGate.ts).
+        if (shouldSendToJoin(httpStatus, me, pathname)) {
           router.replace("/join");
         }
         setVerified(true);
@@ -66,6 +72,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   // Belt-and-suspenders for the no-session case (proxy.ts handles it at the
   // edge, but if we ever get here client-side, redirect rather than render).
   useEffect(() => {
+    if (status === "unauthenticated") {
+      forgetPages();
+      forgetChats();
+    }
     if (!isPublic && status === "unauthenticated") {
       router.replace("/login");
     }

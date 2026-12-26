@@ -225,6 +225,46 @@ test("signs up a namesake anyway when told it's a different person", async ({
 // linking lives in lib/auth.ts's signIn/jwt callbacks.
 test.skip("signs in with Google (needs OAuth credentials + mock)", () => {});
 
+// What /login itself does around that trip is testable: pretend Google is
+// configured and hold its answer.
+async function offerGoogle(page: Page) {
+  await page.route("**/api/auth/providers", (route) =>
+    route.fulfill({
+      json: {
+        google: {
+          id: "google",
+          name: "Google",
+          type: "oauth",
+          signinUrl: "/api/auth/signin/google",
+          callbackUrl: "/api/auth/callback/google",
+        },
+      },
+    })
+  );
+}
+
+test("Continue with Google shows the loading screen, with a way back", async ({ page }) => {
+  await offerGoogle(page);
+  // Never answered: the person closed Google's sheet, or it is just slow.
+  await page.route("**/api/auth/signin/google*", () => {});
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+
+  await expect(page.getByRole("status", { name: "Loading" })).toBeVisible();
+  const back = page.getByRole("button", { name: "Back to sign in" });
+  await expect(back).toBeHidden();
+  await expect(back).toBeVisible({ timeout: 12_000 });
+  await back.click();
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("a failed Google sign-in says so, once", async ({ page }) => {
+  await page.goto("/login?error=OAuthCallback");
+  await expect(page.getByText("Google sign-in didn't go through. Try again.")).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 // The two public pages: Google's OAuth verification fetches them with no
 // account, so a redirect to /login here would fail the review.
 test("the privacy policy and terms are readable signed out, and linked from sign in", async ({
@@ -293,8 +333,11 @@ test("the home page's sections arrive as you scroll, and all of them arrive", as
   // The roster card's rows stagger in from the card's own reveal rather than
   // one of their own — so they are the rows most easily left hidden, which is
   // an empty card beside the headline.
-  await expect(page.getByText("Lena Okafor")).toHaveCSS("opacity", "1");
-  await expect(page.getByText("Nobody yet")).toHaveCSS("opacity", "1");
+  // Inside <main>: while the page streams in, a hidden second copy of it can
+  // still be in the document.
+  const main = page.getByRole("main");
+  await expect(main.getByText("Lena Okafor")).toHaveCSS("opacity", "1");
+  await expect(main.getByText("Nobody yet")).toHaveCSS("opacity", "1");
 
   // Every revealed block on the page, once it has been scrolled past.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

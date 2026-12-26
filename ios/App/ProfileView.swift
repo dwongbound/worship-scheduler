@@ -7,7 +7,11 @@ import TapWorshipKit
 /// text fields save with the Save button.
 struct ProfileView: View {
   @Environment(AppModel.self) private var model
-  @Environment(\.openURL) private var openURL
+  /// Settings › Preferences (Dylan 2026-12-22): the same screen showing only
+  /// the person's preferences — appearance, calendar invites, the morning
+  /// summary, Slack — while Profile keeps name, email, password and teams.
+  var preferences = false
+  @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
 
   @State private var profile: ApiProfile?
   @State private var loadError: String?
@@ -19,6 +23,9 @@ struct ProfileView: View {
   @State private var savedTick = 0
 
   @State private var changingPassword = false
+  @State private var slackEditing: ApiProfile.Membership?
+  @State private var slackDraft = ""
+  @State private var slackError: String?
   @State private var askWithdraw = false
 
   private var nameChanged: Bool {
@@ -32,7 +39,8 @@ struct ProfileView: View {
         form(profile).loadedContent()
       } else if let loadError {
         BrandedEmpty(title: "Couldn't load your profile", systemImage: "wifi.exclamationmark", message: loadError) {
-          Button("Try again") { Task { await load() } }
+          Button("Try Again") { Task { await load() } }
+            .buttonStyle(.borderedProminent)
         }
       } else {
         // The profile's own shape, greyed and shimmering, while it loads.
@@ -53,15 +61,92 @@ struct ProfileView: View {
       }
     }
     .animation(.smooth(duration: 0.35), value: profile == nil)
-    .navigationTitle("Profile")
+    .navigationTitle(preferences ? "Preferences" : "Profile")
     .navigationBarTitleDisplayMode(.inline)
     .task { if profile == nil { await load() } }
     .refreshable { await load() }
     .sensoryFeedback(.success, trigger: savedTick)
+    .alert("Slack member ID", isPresented: Binding(
+      get: { slackEditing != nil },
+      set: { if !$0 { slackEditing = nil } }
+    ), presenting: slackEditing) { org in
+      TextField("U0123ABCDEF", text: $slackDraft)
+        .textInputAutocapitalization(.characters)
+        .autocorrectionDisabled()
+      Button("Save") {
+        let typed = slackDraft.trimmingCharacters(in: .whitespaces)
+        if typed.isEmpty {
+          Task { await saveSlack(org, nil) }
+        } else if let id = SlackLink.cleanId(typed) {
+          Task { await saveSlack(org, id) }
+        } else {
+          slackError = "That doesn't look like a Slack member ID (it starts with U)."
+        }
+      }
+      if org.slackUserId != nil {
+        Button("Unlink", role: .destructive) { Task { await saveSlack(org, nil) } }
+      }
+      Button("Close", role: .cancel) {}
+    } message: { org in
+      Text("Your member ID in \(org.slackTeamName ?? org.orgName)'s Slack.")
+    }
+  }
+
+  private func saveSlack(_ org: ApiProfile.Membership, _ id: String?) async {
+    slackError = nil
+    do {
+      _ = try await model.api.setSlackId(orgId: org.orgId, id)
+      savedTick += 1
+      await load()
+    } catch {
+      slackError = model.handle(error)
+    }
   }
 
   private func form(_ me: ApiProfile) -> some View {
     Form { Group {
+      if preferences {
+        Section {
+          PillSegments(AppTheme.allCases, selection: $theme) { $0.title }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets())
+        } header: {
+          Text("Appearance")
+        }
+        preferenceSections(me)
+        HiccupSection()
+      } else {
+        profileSections(me)
+      }
+    }
+.listRowBackground(Color.twCard)
+}.twList()
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        if saving {
+          ProgressView()
+        } else if nameChanged && !model.readOnly && !preferences {
+          Button("Save") { Task { await saveNameAndEmail() } }
+            .disabled(ProfileRules.cleanName(name) == nil)
+        }
+      }
+    }
+    .confirmationDialog(
+      "Also remove the invites you already have?",
+      isPresented: $askWithdraw,
+      titleVisibility: .visible
+    ) {
+      Button("Remove them") { Task { await save { $0.calendarInvites = false; $0.withdrawInvites = true } } }
+      Button("Keep them", role: .cancel) {}
+    } message: {
+      Text("New sets won't be added either way.")
+    }
+    .sheet(isPresented: $changingPassword) { Group {
+      ChangePasswordSheet(profile: me)
+    }.backdropFocus() }
+  }
+
+  @ViewBuilder private func profileSections(_ me: ApiProfile) -> some View {
       Section {
         TextField("Name", text: $name)
           .textContentType(.name)
@@ -127,6 +212,9 @@ struct ProfileView: View {
         Text("Set by your org admin.")
       }
 
+  }
+
+  @ViewBuilder private func preferenceSections(_ me: ApiProfile) -> some View {
       if me.email != nil {
         Section {
           Toggle("Put my sets on my calendar", isOn: Binding(
@@ -162,52 +250,43 @@ struct ProfileView: View {
         EmptyView()
       }
 
-      Section {
-        Button {
-          openURL(AppConfig.baseURL.appending(path: "profile"))
-        } label: {
-          Label("Slack and more on the web", systemImage: "safari")
+      let slackOrgs = SlackLink.orgs(me)
+      if !slackOrgs.isEmpty {
+        Section {
+          ForEach(slackOrgs, id: \.orgId) { org in
+            Button {
+              slackEditing = org
+              slackDraft = org.slackUserId ?? ""
+            } label: {
+              HStack {
+                Text(slackOrgs.count > 1 ? org.orgName : (org.slackTeamName ?? org.orgName))
+                  .foregroundStyle(.primary)
+                Spacer()
+                Text(org.slackUserId == nil ? "Not linked" : "Linked")
+                  .foregroundStyle(org.slackUserId == nil ? Color.secondary : Color.green)
+              }
+            }
+            .disabled(model.readOnly)
+          }
+        } header: {
+          Text("Slack")
+        } footer: {
+          Text(slackError ?? "Links you to the team's DMs and group chats. In Slack: your profile › ⋯ › Copy member ID.")
+            .foregroundStyle(slackError == nil ? Color.secondary : Color.red)
         }
-      } footer: {
-        EmptyView()
       }
-    }
-.listRowBackground(Color.twCard)
-}.twList()
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if saving {
-          ProgressView()
-        } else if nameChanged && !model.readOnly {
-          Button("Save") { Task { await saveNameAndEmail() } }
-            .disabled(ProfileRules.cleanName(name) == nil)
-        }
-      }
-    }
-    .confirmationDialog(
-      "Also remove the invites you already have?",
-      isPresented: $askWithdraw,
-      titleVisibility: .visible
-    ) {
-      Button("Remove them") { Task { await save { $0.calendarInvites = false; $0.withdrawInvites = true } } }
-      Button("Keep them", role: .cancel) {}
-    } message: {
-      Text("New sets won't be added either way.")
-    }
-    .sheet(isPresented: $changingPassword) { Group {
-      ChangePasswordSheet(profile: me)
-    }.backdropFocus() }
   }
 
   private func load() async {
     loadError = nil
     do {
       let fresh = try await model.api.profile()
-      withAnimation(.easeInOut(duration: 0.35)) { profile = fresh }
+      withAnimation(Motion.reveal) { profile = fresh }
       name = fresh.name ?? ""
       email = fresh.email ?? ""
     } catch {
-      loadError = model.handle(error)
+      // Fades in over the skeleton, like a loaded profile does.
+      withAnimation(Motion.reveal) { loadError = model.handle(error) }
     }
   }
 
@@ -297,18 +376,7 @@ struct ChangePasswordSheet: View {
 }.twList()
       .navigationTitle("Change password")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.disabled(working)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          if working {
-            ProgressView()
-          } else {
-            Button("Save") { Task { await save() } }.disabled(problem != nil)
-          }
-        }
-      }
+      .sheetChrome(closeDisabled: working, close: { dismiss() }, action: "Save", busy: working, actionDisabled: problem != nil) { Task { await save() } }
       .onAppear { focused = true }
       .interactiveDismissDisabled(working)
     }

@@ -55,7 +55,7 @@ export default function GroupChatPeoplePicker({
   return (
     <div>
       <p className="mb-1 text-sm font-medium">{title}</p>
-      <p className="mb-2 text-sm text-gray-500">{hint}</p>
+      <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">{hint}</p>
       <div className="flex flex-wrap items-center gap-2">
         {chosen.map((u) => (
           <span
@@ -79,7 +79,7 @@ export default function GroupChatPeoplePicker({
               onClick={() => onChange(selectedIds.filter((id) => id !== u.id))}
               aria-label={`Remove ${u.name}`}
               title="Remove"
-              className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-600 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
+              className="flex h-4 w-4 items-center justify-center rounded-full text-indigo-700 transition-colors hover:bg-indigo-200 hover:text-indigo-900 dark:text-indigo-300 dark:hover:bg-indigo-500/40 dark:hover:text-white"
             >
               <svg viewBox="0 0 14 14" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
@@ -113,7 +113,7 @@ export default function GroupChatPeoplePicker({
             {query.trim() && (
               <ul className="absolute left-0 top-full z-10 mt-1 max-h-56 w-64 overflow-y-auto overscroll-contain rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
                 {matches.length === 0 ? (
-                  <li className="px-3 py-1.5 text-sm text-gray-400">No matches.</li>
+                  <li className="px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400">No matches.</li>
                 ) : (
                   matches.map((u) => (
                     <li key={u.id}>
@@ -124,7 +124,7 @@ export default function GroupChatPeoplePicker({
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
                       >
                         <span>{u.name}</span>
-                        {!u.slackConnected && <span className="text-xs text-gray-400">(no Slack linked)</span>}
+                        {!u.slackConnected && <span className="text-xs text-gray-500 dark:text-gray-400">(no Slack linked)</span>}
                       </button>
                     </li>
                   ))

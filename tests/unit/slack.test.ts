@@ -171,7 +171,7 @@ describe("rosterDmText", () => {
     expect(lines).toHaveLength(7);
   });
 
-  it("links nothing per set, and ends with ONE My Sets link", () => {
+  it("links nothing per set, and ends with ONE My Schedule link", () => {
     const old = process.env.NEXTAUTH_URL;
     process.env.NEXTAUTH_URL = "https://app.test";
     try {
@@ -183,14 +183,14 @@ describe("rosterDmText", () => {
       );
       expect(added).not.toContain("?set=");
       expect(added.match(/<https?:/g)).toHaveLength(1);
-      expect(added.endsWith("Confirm in <https://app.test/set-manager|My Sets>.")).toBe(true);
+      expect(added.endsWith("Confirm in <https://app.test/set-manager|My Schedule>.")).toBe(true);
       const removed = rosterDmText(
         [change("removed", "s1", 1), change("removed", "s2", 8)],
         fmt,
         url
       );
       expect(removed).not.toContain("Confirm");
-      expect(removed.endsWith("See <https://app.test/set-manager|My Sets>.")).toBe(true);
+      expect(removed.endsWith("See <https://app.test/set-manager|My Schedule>.")).toBe(true);
       // Mixed: the one link closes the whole message, after the removals.
       const mixed = rosterDmText(
         [change("added", "s1", 1), change("removed", "s2", 8)],
@@ -198,9 +198,9 @@ describe("rosterDmText", () => {
         url
       );
       expect(mixed.match(/<https?:/g)).toHaveLength(1);
-      expect(mixed.endsWith("Confirm in <https://app.test/set-manager|My Sets>.")).toBe(true);
+      expect(mixed.endsWith("Confirm in <https://app.test/set-manager|My Schedule>.")).toBe(true);
       // No app URL configured: no footer at all.
-      expect(rosterDmText([change("added", "s1", 1), change("added", "s2", 8)], fmt, "")).not.toContain("My Sets");
+      expect(rosterDmText([change("added", "s1", 1), change("added", "s2", 8)], fmt, "")).not.toContain("My Schedule");
     } finally {
       process.env.NEXTAUTH_URL = old;
     }

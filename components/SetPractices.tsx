@@ -167,7 +167,7 @@ export default function SetPractices({
       </p>
 
       {practices.length === 0 ? (
-        <p className="text-sm text-gray-400">No practices yet.</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">No practices yet.</p>
       ) : (
         <div className="space-y-2">
           {practices.map((practice) => (
@@ -180,7 +180,7 @@ export default function SetPractices({
                   type="button"
                   aria-label="Delete practice"
                   onClick={() => setConfirmDelete(practice)}
-                  className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-gray-400
+                  className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-gray-500 dark:text-gray-400
                     hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
                 >
                   <svg viewBox="0 0 18 18" className="h-[18px] w-[18px]" aria-hidden>
@@ -220,7 +220,7 @@ export default function SetPractices({
         <button
           type="button"
           className="mt-2 w-full rounded-lg border border-dashed border-gray-300 py-2 text-sm font-medium
-            text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700
+            text-gray-500 dark:text-gray-400 transition-colors hover:border-gray-400 hover:text-gray-700
             disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600
             dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200"
           disabled={practices.length >= MAX_PRACTICES_PER_SET}
@@ -299,7 +299,7 @@ export default function SetPractices({
               Checking who&rsquo;s free…
             </div>
           ) : people.length === 0 ? (
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               Nobody is on this set yet, so there&rsquo;s nobody to check.
             </p>
           ) : (

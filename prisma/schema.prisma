@@ -163,6 +163,17 @@ model Org {
   // isn't re-counted every night.
   lastPrunedAt DateTime?
 
+  // The org's look in the iPhone app (lib/orgBranding.ts): which built-in
+  // home-screen icon its members' app switches to, and its accent colour.
+  // Null = the defaults (the classic "tw" icon, the brand teal). An icon is a
+  // KEY, never a picture: iOS can only switch to icons built into the app.
+  appIcon    String?
+  brandColor String?
+  // What the loading screens say for this org: its own app name (null =
+  // "Rotaly") and the line under it (null = the default quote).
+  appName        String?
+  loadingMessage String?
+
   memberships          OrgMembership[]
   teams                Team[]
   sets                 Set[]
@@ -170,6 +181,7 @@ model Org {
   availabilityRequests AvailabilityRequest[]
   reminders            WeeklyReminder[]
   scheduleDrafts       ScheduleDraft[]
+  aiRuns               AiRun[]
   schedulingRules      SchedulingRule[]
 
   createdAt DateTime @default(now())
@@ -420,6 +432,14 @@ model User {
   // Personal access keys this person made on /profile (see AccessKey).
   accessKeys      AccessKey[]
   templateChats   SetTemplateChatMember[]
+  pushDevices     PushDevice[]
+  aiRuns          AiRun[]
+
+  // Which iPhone push notifications this person wants, by NotificationType
+  // (lib/notificationPrefs.ts). Only the kinds they've switched are stored;
+  // anything unrecorded is ON. Separate from the org's own switches, which
+  // still win: an org that turns a kind off turns it off for push too.
+  pushPrefs Json?
 
   // Daily Slack summary of what needs this person's attention (lib/digest.ts).
   // Opt-out only: the send time is fixed at DIGEST_SEND_MINUTE, so on/off is
@@ -689,6 +709,9 @@ model Assignment {
   // A person can hold several roles on one set (e.g. worship leader + acoustic
   // guitar) but never the same role twice.
   @@unique([setId, userId, role])
+  // My seats, and the seats waiting on someone (open covers, approvals).
+  @@index([userId])
+  @@index([status])
   @@map("assignments")
 }
 
@@ -859,6 +882,8 @@ model Unavailability {
 
   createdAt DateTime @default(now())
 
+  @@index([userId])
+  @@index([requestId])
   @@map("unavailability")
 }
 
@@ -1056,6 +1081,31 @@ model ScheduleDraft {
   @@map("schedule_drafts")
 }
 
+// One call to the AI (lib/aiClient.ts), kept for two reasons: a day's rows are
+// the org's daily cap, and the token counts are what it really cost. The row is
+// written BEFORE the call, so two clicks at once can't both slip under the cap.
+// No prompt, no answer, no names.
+model AiRun {
+  id           String   @id @default(cuid())
+  orgId        String
+  org          Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  // Who asked, for the assistant's per-person cap. Null for a schedule, for rows
+  // older than the column, and once the account is gone.
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // What it was for: "schedule" or "chat". Each has its own daily cap.
+  kind         String
+  model        String
+  // Null until the call finishes, and on one that failed.
+  inputTokens  Int?
+  outputTokens Int?
+  createdAt    DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_runs")
+}
+
 // One of an org's scheduling rules — its own instructions to the auto-fill,
 // applied to every set on every team (see lib/schedulingRules.ts for the
 // vocabulary and lib/scheduler.ts for the fill that obeys them).
@@ -1116,4 +1166,26 @@ model AccessKey {
 
   @@index([userId])
   @@map("access_keys")
+}
+
+// One iPhone that can receive push notifications for one person
+// (lib/push). Registered by the app after sign-in, removed on sign-out, and
+// dropped by the sender when Apple says the token is dead. A token belongs to
+// one install, so signing in as someone else on that phone moves the row.
+model PushDevice {
+  id     String @id @default(cuid())
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  /// APNs device token, hex.
+  token       String   @unique
+  /// "sandbox" (a build from Xcode) or "production" (TestFlight / App Store):
+  /// Apple answers each on its own host.
+  environment String   @default("production")
+  bundleId    String
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_devices")
 }

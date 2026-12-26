@@ -14,12 +14,12 @@ extension View {
       .disabled(true)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(label)
-      .transition(.opacity.animation(.easeInOut(duration: 0.35)))
+      .transition(.opacity.animation(Motion.reveal))
   }
 
   /// How a loaded screen replaces its skeleton: a quick cross-fade.
   func loadedContent() -> some View {
-    transition(.opacity.animation(.easeInOut(duration: 0.35)))
+    transition(.opacity.animation(Motion.reveal))
   }
 }
 
@@ -32,12 +32,15 @@ extension View {
 /// them too.
 struct Shimmer: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Every tab loads at launch; only the one showing sweeps, so the hidden
+  /// ones don't redraw a whole masked page each frame under the launch.
+  @Environment(\.tabShowing) private var showing
 
   func body(content: Content) -> some View {
     if reduceMotion {
       content
     } else {
-      content.keyframeAnimator(initialValue: CGFloat(-2), repeating: true) { view, phase in
+      content.keyframeAnimator(initialValue: CGFloat(-2), repeating: showing) { view, phase in
         view.mask {
           GeometryReader { proxy in
             let width = proxy.size.width

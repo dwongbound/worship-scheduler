@@ -1,73 +1,71 @@
 "use client";
 // Full-screen loading splash shown while the app boots or a route loads.
-// The app name breathes (pulses) above a set of animated "worship" equalizer
-// bars, framed by radiating rings of light. Wired into app/loading.tsx so
-// Next.js shows it during route-level Suspense.
-
-const APP_NAME = "TapWorship";
-// Fixed subtext — the same on every full-screen loader, by design.
-const SUBTEXT = "\"Let's give a clap offering!\" — Joe Lee";
-
-// Equalizer bar heights + per-bar timing, tuned so it reads like music
-// rather than a mechanical loop.
+// Wired into app/loading.tsx so Next.js shows it during route-level Suspense.
 //
-// The colours are left over from an older favicon (a woven grid of orange,
-// crimson, teal, yellow and green) that the "tw" mark replaced. They're kept
-// deliberately for now — the splash is the one place with any colour in it,
-// and a monochrome equalizer reads as broken rather than restrained. Worth
-// revisiting as a palette, not as a find-and-replace.
-const BARS = [
-  { h: "h-6", delay: "0s", dur: "0.9s", color: "#E0913C" },
-  { h: "h-10", delay: "0.15s", dur: "1.1s", color: "#C13454" },
-  { h: "h-14", delay: "0.3s", dur: "0.8s", color: "#3E8A9E" },
-  { h: "h-10", delay: "0.05s", dur: "1.2s", color: "#E8D06A" },
-  { h: "h-8", delay: "0.25s", dur: "1s", color: "#2E6E5E" },
-];
+// One calm screen for everyone (Dylan, 2026-12-20: the old equalizer, rings
+// and red pulsing name were "too much going on"): the org's own icon
+// breathing gently if it picked one, otherwise the wheel turning
+// (RotalySpinner; its one coloured quarter is the org's accent, "their
+// emphasis color"), then the active org's name, with no line under it
+// (Dylan 2026-12-22: "Dont add a subline anymore"). The
+// name is the app name the org chose in Org settings → Customize, else the
+// org's own name, never the product's (Dylan 2026-12-21); all are as this device
+// last saw them (lib/brandCache.ts), because the splash shows before anything
+// has loaded. Nothing remembered (a first visit) = the wheel in the logo's
+// amber and no name.
+
+import { useMemo, useSyncExternalStore } from "react";
+import { parseRememberedLook, readRememberedLookRaw, rememberedName } from "@/lib/brandCache";
+import { DEFAULT_LOOK, ROTALY_ICONS } from "@/lib/orgBranding";
+import RotalySpinner from "./RotalySpinner";
+
+// The store never changes while a splash is up, so there's nothing to listen to.
+const noSubscribe = () => () => {};
+
+/** The org's own splash icon, or null for the wheel: the default look and
+ *  the wheel icons get the wheel. */
+export function splashIcon(look: { appIcon: string }): string | null {
+  if (look.appIcon === DEFAULT_LOOK.appIcon || ROTALY_ICONS.includes(look.appIcon)) return null;
+  return look.appIcon;
+}
 
 export default function LoadingScreen() {
+  // The server (and hydration) render the defaults; the browser reads what it
+  // remembered. Raw string as the snapshot, so it's stable between renders.
+  const raw = useSyncExternalStore(noSubscribe, readRememberedLookRaw, () => null);
+  const remembered = useMemo(() => parseRememberedLook(raw), [raw]);
+  const look = remembered ?? DEFAULT_LOOK;
+  const name = rememberedName(remembered);
+
   return (
     // z-20 sits below the sticky navbar (z-30) so the nav stays visible while
     // a page loads.
     <div
       role="status"
       aria-label="Loading"
-      className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-8
-        bg-gray-50 dark:bg-gray-900"
+      className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-4
+        bg-white px-6 dark:bg-gray-900"
     >
-      {/* Mark: radiating rings behind the animated worship equalizer. */}
-      <div className="relative flex h-40 w-40 items-center justify-center">
-        <span
-          className="absolute h-24 w-24 rounded-full animate-radiate"
-          style={{ backgroundColor: "rgba(193,52,84,0.18)" }}
+      {/* The one moving thing; still when the person asked for less motion.
+          An org's own icon stays its own; the default look gets the wheel,
+          its coloured quarter the org's accent (amber when no org is known). */}
+      {splashIcon(look) ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a tiny static preview
+        <img
+          src={`/app-icons/${look.appIcon}.png`}
+          alt=""
+          width={80}
+          height={80}
+          className="mb-2 h-20 w-20 rounded-[22%] shadow-lg motion-safe:animate-breathe"
         />
-        <span
-          className="absolute h-24 w-24 rounded-full animate-radiate"
-          style={{ backgroundColor: "rgba(62,138,158,0.18)", animationDelay: "1s" }}
-        />
-        <div className="flex items-end gap-1.5" aria-hidden="true">
-          {BARS.map((bar, i) => (
-            <span
-              key={i}
-              className={`${bar.h} w-2.5 origin-bottom rounded-full animate-equalize`}
-              style={{
-                backgroundColor: bar.color,
-                animationDelay: bar.delay,
-                animationDuration: bar.dur,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Pulsing app name (favicon crimson). */}
-      <h1
-        className="animate-pulse-name text-2xl font-bold tracking-tight"
-        style={{ color: "#C13454" }}
-      >
-        {APP_NAME}
-      </h1>
-
-      <p className="text-sm text-gray-500 dark:text-gray-400">{SUBTEXT}</p>
+      ) : (
+        <RotalySpinner look="brand" className="mb-2 h-20 w-20" accent={remembered?.brandColor} />
+      )}
+      {name && (
+        <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
+          {name}
+        </h1>
+      )}
       <span className="sr-only">Loading…</span>
     </div>
   );

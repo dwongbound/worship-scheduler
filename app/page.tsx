@@ -18,14 +18,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import Logo from "@/components/Logo";
+import Wordmark from "@/components/Wordmark";
 import Reveal from "@/components/Reveal";
 import CopyEmailButton from "@/components/CopyEmailButton";
 import RevealRoot from "@/components/RevealRoot";
 import { REVEAL_STAGGER_CLASS } from "@/lib/reveal";
 import { CONTACT_EMAIL, LEGAL_LINKS } from "@/lib/legal";
+import { APP_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "TapWorship",
+  title: APP_NAME,
   description:
     "Scheduling for teams that serve on a rota: build the roster, collect availability, and let people arrange their own covers.",
 };
@@ -99,11 +101,11 @@ export default function HomePage() {
       {/* The mark and the name together, which is what the OAuth review
           matches against the consent screen. Sticky so "Get started" is always
           one press away however far down the page you are. */}
-      <header className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/85 backdrop-blur dark:border-gray-800 dark:bg-gray-900/85">
+      <header className="sticky top-0 z-10 mx-[calc(50%-50vw)] border-b border-gray-200 bg-white/85 backdrop-blur dark:border-gray-800 dark:bg-gray-900/85">
         <div className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3">
           <a href="#top" className="mr-auto flex min-w-0 items-center gap-2.5">
             <Logo className="h-8 w-8" />
-            <span className={`${display} text-lg font-semibold`}>TapWorship</span>
+            <Wordmark className="text-lg" />
           </a>
           <a
             href="#how"
@@ -152,7 +154,7 @@ export default function HomePage() {
               delayIndex={2}
               className="mt-5 max-w-[34ch] text-lg text-gray-600 dark:text-gray-300"
             >
-              TapWorship builds the roster, keeps everyone&rsquo;s availability in
+              {APP_NAME} builds the roster, keeps everyone&rsquo;s availability in
               one place, and lets the team sort out its own covers.
             </Reveal>
             {/* "Get started" means getting an organization set up, which is a
@@ -305,7 +307,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2.5 px-4 py-7">
           <Logo className="h-6 w-6" />
           <small className="mr-auto text-sm text-gray-500 dark:text-gray-400">
-            TapWorship
+            {APP_NAME}
           </small>
           {LEGAL_LINKS.map((link) => (
             <Link

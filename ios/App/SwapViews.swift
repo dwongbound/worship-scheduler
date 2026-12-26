@@ -104,12 +104,12 @@ struct AnswerButtons: View {
       }
       .frame(maxWidth: .infinity, minHeight: 30)
     }
-    .buttonStyle(.borderedProminent)
+    .buttonStyle(FilledButtonStyle())
   }
 }
 
 /// Trade one of my seats for someone else's: pick their set, add a note,
-/// send. They answer on their own My Sets, and an admin approves after that.
+/// send. They answer on their own My Schedule, and an admin approves after that.
 struct SwapPickerSheet: View {
   let seat: ApiMyAssignment
   /// Runs once a request has been sent, so the list behind reloads.
@@ -128,14 +128,10 @@ struct SwapPickerSheet: View {
   var body: some View {
     NavigationStack {
       content
-        .animation(.smooth(duration: 0.3), value: phase)
+        .animation(Motion.phase, value: phase)
         .navigationTitle("Swap \(RoleLabels.label(for: seat.role))")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close") { dismiss() }
-          }
-        }
+        .sheetChrome(close: { dismiss() })
         .navigationDestination(for: ApiSwapCandidate.self) { candidate in
           SwapConfirmView(seat: seat, candidate: candidate) {
             await sent()
@@ -215,7 +211,7 @@ struct SwapPickerSheet: View {
       // row, but re-sorting across pages would move rows under a thumb.
       candidates = reset ? page.items : candidates + page.items.filter { fresh in !candidates.contains { $0.id == fresh.id } }
       hasMore = page.hasMore && !page.items.isEmpty
-      withAnimation(.easeInOut(duration: 0.35)) { phase = .loaded }
+      withAnimation(Motion.reveal) { phase = .loaded }
     } catch {
       if let message = model.handle(error) {
         if reset { phase = .failed(message) } else { hasMore = false }
@@ -228,7 +224,7 @@ struct SwapCandidateRow: View {
   let candidate: ApiSwapCandidate
 
   var body: some View {
-    // Same shape as a My Sets row: the date tile, the set's name, then the
+    // Same shape as a My Schedule row: the date tile, the set's name, then the
     // time and who it's with on one quiet line; warnings underneath.
     HStack(alignment: .top, spacing: 12) {
       DateTile(date: candidate.set.startsAt)
@@ -321,22 +317,29 @@ struct SwapTradeCard: View {
       side(giveUp, caption: "You give", tint: .secondary)
       // The arrow sits on a hairline between the two sets, under the tiles.
       HStack(spacing: 10) {
-        Image(systemName: "arrow.up.arrow.down")
-          .font(.footnote.weight(.bold))
-          .foregroundStyle(Color.accentColor)
-          .frame(width: 28, height: 28)
-          .background(Circle().fill(Color.twAccentSoft))
-          .frame(width: 52)
+        // Centred under the date tiles: laid over an invisible tile, so it
+        // is their width at every text size (their cap included).
+        AccentTile(width: 52, height: 1, relativeTo: .title2) { Color.clear }
+          .tileTypeCap()
+          .hidden()
+          .frame(height: 28)
+          .overlay {
+            Image(systemName: "arrow.up.arrow.down")
+              .font(.footnote.weight(.bold))
+              .foregroundStyle(Color.twAccent)
+              .frame(width: 28, height: 28)
+              .background(Circle().fill(Color.twAccentSoft))
+          }
         Rectangle().fill(Color.twBorder).frame(height: 1)
       }
       .padding(.vertical, 6)
       .accessibilityHidden(true)
-      side(take, caption: "You get", tint: .accentColor)
+      side(take, caption: "You get", tint: Color.twAccent)
       if showsWith {
       HStack(spacing: 8) {
         Image(systemName: "person.2.fill")
           .font(.footnote)
-          .foregroundStyle(Color.accentColor)
+          .foregroundStyle(Color.twAccent)
         Text("With \(with)")
           .font(TW.subheadline.weight(.semibold))
         Spacer(minLength: 8)

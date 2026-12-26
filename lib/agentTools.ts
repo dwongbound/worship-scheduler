@@ -3,6 +3,7 @@
 // Declared here (not in the route) because a route.ts may only export Next's
 // own handlers, and the unit test pins the list.
 import type { McpTool } from "./mcp";
+import { APP_NAME } from "./brand";
 
 /** The snapshot's sections (lib/agentSnapshot.ts), one tool each. */
 export const AGENT_SECTIONS = ["mySets", "schedule", "covers", "availability"] as const;
@@ -68,7 +69,7 @@ export const AGENT_WRITE_TOOLS: AgentWriteTool[] = [
     name: "confirm_set",
     title: "Confirm a set",
     description:
-      "Confirm one of the person's own seats (an assignmentId from get_my_sets), exactly as the Confirm button on My Sets does. Read the set and role back to them before calling.",
+      "Confirm one of the person's own seats (an assignmentId from get_my_sets), exactly as the Confirm button on My Schedule does. Read the set and role back to them before calling.",
     action: "confirm",
     readOnly: false,
     inputSchema: {
@@ -82,7 +83,7 @@ export const AGENT_WRITE_TOOLS: AgentWriteTool[] = [
     name: "request_cover",
     title: "Ask for cover",
     description:
-      "Put one of the person's own seats up for cover, as My Sets' Request cover does: everyone who could take it is messaged. The seat stays theirs until someone takes it and an admin approves. Confirm with the person first.",
+      "Put one of the person's own seats up for cover, as My Schedule's Request cover does: everyone who could take it is messaged. The seat stays theirs until someone takes it and an admin approves. Confirm with the person first.",
     action: "requestSwap",
     readOnly: false,
     destructive: true,
@@ -133,7 +134,7 @@ export function agentToolsFor(canWrite: boolean): McpTool[] {
 }
 
 const READ_ONLY_INSTRUCTIONS =
-  "Access to one person's view of TapWorship (tapworship.com), the app their church uses to schedule worship teams: " +
+  `Access to one person's view of ${APP_NAME} (tapworship.com), the app their church uses to schedule worship teams: ` +
   "the sets they are playing, their orgs' upcoming schedule with rosters, songs and practices, covers they could take, and their availability requests. " +
   "Times are ISO instants; show them in the church's time zone (America/Los_Angeles) unless told otherwise. ";
 

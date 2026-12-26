@@ -72,7 +72,13 @@ export type RuleParams =
   | { kind: "ROLE_HOST"; role: string; hostRoles: string[] }
   // These two roles may be held by the SAME person on one set. Everything
   // else is one role per person.
-  | { kind: "MAY_DOUBLE"; roles: [string, string] };
+  | { kind: "MAY_DOUBLE"; roles: [string, string] }
+  // ── Plain words ────────────────────────────────────────────────────────
+  // An "AI" rule: whatever the admin typed. `buildSchedule` can't read it and
+  // never looks at it; only the AI pass does (lib/aiSchedule.ts). It may be
+  // REQUIRED, but that is an order to the AI: no code can prove a sentence was
+  // followed, so the report says whenever it wasn't.
+  | { kind: "AI"; text: string };
 
 export type RuleKind = RuleParams["kind"];
 
@@ -116,6 +122,12 @@ export const RULE_KINDS: {
   // ONLY_IF_NEEDED can't be required (see the header).
   tiers: RuleTier[];
 }[] = [
+  {
+    kind: "AI",
+    title: "Your own words",
+    description: "Type anything. AI reads it when it schedules.",
+    tiers: ["REQUIRED", "PREFERENCE"],
+  },
   {
     kind: "ONLY_IF_NEEDED",
     title: "Only if needed",
@@ -170,6 +182,8 @@ export const RULE_KINDS: {
 
 export const MAX_RULES = 200;
 export const LIMIT_MAX = 31;
+// Long enough for a couple of sentences; each one is read on every AI run.
+export const AI_RULE_MAX_CHARS = 300;
 
 // ── Parsing ───────────────────────────────────────────────────────────────
 
@@ -238,6 +252,13 @@ export function parseRuleParams(raw: unknown): RuleParams | string {
       if (!isPair(r.roles)) return "Pick two roles.";
       if (r.roles[0] === r.roles[1]) return "Pick two different roles.";
       return { kind: "MAY_DOUBLE", roles: [r.roles[0], r.roles[1]] };
+    case "AI": {
+      // One line, however it was typed: the text is quoted into a list.
+      const text = typeof r.text === "string" ? r.text.replace(/\s+/g, " ").trim() : "";
+      if (!text) return "Type what you'd like.";
+      if (text.length > AI_RULE_MAX_CHARS) return `Keep it under ${AI_RULE_MAX_CHARS} characters.`;
+      return { kind: "AI", text };
+    }
     default:
       return "Unknown kind of rule.";
   }
@@ -314,6 +335,9 @@ export function ruleRefs(p: RuleParams): {
       return { users: [], roles: [p.role, ...p.hostRoles], templates: [], sets: [] };
     case "MAY_DOUBLE":
       return { users: [], roles: [...p.roles], templates: [], sets: [] };
+    case "AI":
+      // Names in the text are just words, so nothing here can go stale.
+      return { users: [], roles: [], templates: [], sets: [] };
   }
 }
 
@@ -559,6 +583,8 @@ export function canonicalKey(p: RuleParams): string {
       return `RH|${p.role}`;
     case "MAY_DOUBLE":
       return `MD|${pairKey(...p.roles)}`;
+    case "AI":
+      return `AI|${p.text.toLowerCase()}`;
   }
 }
 
@@ -603,6 +629,8 @@ export function describeRule(p: RuleParams, names: RuleNames): RulePart[] {
       return [S(names.role(p.role)), T(" is only played by someone already on "), S(roleList(p.hostRoles, names))];
     case "MAY_DOUBLE":
       return [S(names.role(p.roles[0])), T(" and "), S(names.role(p.roles[1])), T(" can be played by the same person")];
+    case "AI":
+      return [T(p.text)];
   }
 }
 
@@ -669,6 +697,10 @@ export function explainRule(p: RuleParams, tier: RuleTier, names: RuleNames): st
     }
     case "MAY_DOUBLE":
       return `One person can hold both ${names.role(p.roles[0])} and ${names.role(p.roles[1])} on the same set. Every other pair of roles is one person each.`;
+    case "AI":
+      return req
+        ? "AI must follow this whenever you auto schedule, even if a slot has to stay open. What AI considered tells you if it couldn't."
+        : "AI follows this when it can, and What AI considered tells you when it couldn't. Its place in the ranking counts.";
   }
 }
 

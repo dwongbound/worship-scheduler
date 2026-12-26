@@ -8,8 +8,10 @@ import Navbar from "@/components/Navbar";
 import PullToRefresh from "@/components/PullToRefresh";
 import SwipePager from "@/components/SwipePager";
 import { SwipeProvider } from "@/components/SwipeProvider";
+import AssistantGate from "@/components/assistant/AssistantGate";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { THEME_COLORS } from "@/lib/theme";
+import { APP_NAME } from "@/lib/brand";
 
 // Figtree is the app's UI typeface — a humanist geometric sans with a tall
 // x-height, picked so dense schedule views stay legible at 14px. Loaded as a
@@ -24,14 +26,14 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "TapWorship",
+  title: APP_NAME,
   description: "Schedule worship teams, cover sets, and manage availability.",
   // "Add to Home Screen" on iOS: open standalone (no Safari chrome) with a
   // short icon label. The manifest (app/manifest.ts) covers Android; older
   // iOS needs these apple-mobile-web-app-* meta tags too.
   appleWebApp: {
     capable: true,
-    title: "TapWorship",
+    title: APP_NAME,
     statusBarStyle: "default",
   },
 };
@@ -103,7 +105,7 @@ export default function RootLayout({
           feeds tailwind its JS config through `@config`, and relying on that to
           reach v4's default-font plumbing is fragile. One class removes the
           guesswork. */}
-      <body className="min-h-screen bg-gray-50 font-sans text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100">
+      <body className="min-h-screen bg-white font-sans text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100">
         <Providers>
           {/* SwipeProvider wraps the navbar (which registers the tab list) and
               the pager (which runs the swipe gesture) so they share drag state. */}
@@ -125,6 +127,7 @@ export default function RootLayout({
             </main>
           </SwipeProvider>
           <ScrollToTopButton />
+          <AssistantGate />
         </Providers>
         {analyticsEnabled && <Analytics />}
       </body>

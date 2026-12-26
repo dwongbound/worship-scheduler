@@ -3,25 +3,33 @@
 // a URL only Google knows about.
 import type { Metadata } from "next";
 import LegalPage, { Section } from "@/components/LegalPage";
+import { aiSettings } from "@/lib/aiProviders";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
+import { APP_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · TapWorship",
-  description: "What TapWorship stores about you, why, and how to have it deleted.",
+  title: `Privacy Policy · ${APP_NAME}`,
+  description: `What ${APP_NAME} stores about you, why, and how to have it deleted.`,
 };
 
+// Read per request, not baked in at build: the page names the AI company this
+// deployment sends to, and that is a setting (lib/aiProviders.ts).
+export const dynamic = "force-dynamic";
+
 export default function PrivacyPage() {
+  const ai = aiSettings();
+  const aiName = ai?.name ?? "Anthropic";
   return (
     <LegalPage
       title="Privacy Policy"
-      intro="TapWorship is scheduling software for teams that serve on a rota. The
+      intro={`${APP_NAME} is scheduling software for teams that serve on a rota. The
         organization you belong to runs it for its own teams, and this page explains what
-        the app stores about you, why it needs it, and how to have it removed."
+        the app stores about you, why it needs it, and how to have it removed.`}
     >
       <Section title="Who holds your information">
         <p>
-          Each organization decides who is on its teams and who administers it.
-          TapWorship stores that information on the organization&rsquo;s behalf.
+          Each organization decides who is on its teams and who administers it.{" "}
+          {APP_NAME} stores that information on the organization&rsquo;s behalf.
           Your organization&rsquo;s administrators can see
           everything in their own organization; they cannot see other organizations.
         </p>
@@ -84,13 +92,13 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          TapWorship&rsquo;s use of information received from Google APIs follows
+          {APP_NAME}&rsquo;s use of information received from Google APIs follows
           Google&rsquo;s{" "}
           <a
             href="https://developers.google.com/terms/api-services-user-data-policy"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             API Services User Data Policy
           </a>
@@ -108,11 +116,45 @@ export default function PrivacyPage() {
             href="https://myaccount.google.com/permissions"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             myaccount.google.com/permissions
           </a>
           .
+        </p>
+      </Section>
+
+      <Section title="AI">
+        <p>
+          Where AI scheduling is switched on, an administrator&rsquo;s Auto schedule
+          sends the plan to {aiName}, which provides the AI. That is the names of the
+          team members who could serve, the roles they play, whether each is free for
+          each date (never why, and no calendar event details), the dates they already
+          serve, and the scheduling rules the administrator wrote. Email addresses,
+          passwords and notes are not sent.
+        </p>
+        <p>
+          Anyone signed in can also ask an assistant for help. It sends their
+          messages the same way, with what is on their screen and what it looks up to
+          answer them. That can include people&rsquo;s names, teams and roles, who is
+          on which date and whether they have confirmed or need cover, the songs, and
+          the person&rsquo;s own availability. An administrator&rsquo;s questions can
+          also use who is free, requests waiting for approval and recent changes. The
+          assistant can only look up what the person asking can already see in the
+          app. Email addresses, passwords, notes and the reasons people give are not
+          looked up.
+        </p>
+        <p>
+          It is used only to answer and to suggest changes. We keep a count of
+          messages, not what they say.{" "}
+          {/* A promise only for the company whose terms were read. */}
+          {ai?.kind !== "compatible" && (
+            <>
+              Anthropic&rsquo;s business terms do not let it train its models on this
+              information.{" "}
+            </>
+          )}
+          Nothing is changed until the person asking approves it.
         </p>
       </Section>
 
@@ -122,7 +164,7 @@ export default function PrivacyPage() {
           your organization to remove your account, or write to{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>{" "}
@@ -161,7 +203,7 @@ export default function PrivacyPage() {
           Questions about this policy or your information:{" "}
           <a
             href={`mailto:${LEGAL_CONTACT_EMAIL}`}
-            className="text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-indigo-700 hover:underline dark:text-indigo-400"
           >
             {LEGAL_CONTACT_EMAIL}
           </a>

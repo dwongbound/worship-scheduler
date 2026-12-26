@@ -1,5 +1,5 @@
 // Personal access keys: a person makes one on their profile, an assistant
-// reads TapWorship through it (GET /api/agent, and /api/mcp as an MCP server),
+// reads Rotaly through it (GET /api/agent, and /api/mcp as an MCP server),
 // a key made to act for them confirms and asks for cover through the app's own
 // routes, and revoking a key shuts it off at once. Same design as vff-app's.
 //
@@ -47,7 +47,7 @@ async function revokeAll(page: Page) {
   for (const k of keys) await page.request.delete(`/api/access-keys/${k.id}`);
 }
 
-test("a key reads TapWorship read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
+test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({ page, playwright, baseURL }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");
@@ -60,7 +60,7 @@ test("a key reads TapWorship read-only, and stops the moment it's revoked", asyn
   await expect(card.getByText(key.slice(0, 10))).toHaveCount(0);
 
   // A fresh context: no session cookie, only the key.
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL });
   expect((await outside.get("/api/agent")).status()).toBe(401);
 
   const snapshot = await outside.get("/api/agent", { headers: { Authorization: `Bearer ${key}` } });
@@ -110,7 +110,7 @@ test("a key reads TapWorship read-only, and stops the moment it's revoked", asyn
   await outside.dispose();
 });
 
-test("a key made to act for you asks for cover and withdraws it through MCP", async ({ page, playwright }) => {
+test("a key made to act for you asks for cover and withdraws it through MCP", async ({ page, playwright, baseURL }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");
@@ -119,7 +119,7 @@ test("a key made to act for you asks for cover and withdraws it through MCP", as
   // The box goes back to off for the next key.
   await expect(card.getByLabel(CAN_WRITE_LABEL)).not.toBeChecked();
 
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL });
   const init = await (await mcp(outside, key, "initialize", {})).json();
   expect(init.result.instructions).toMatch(/confirm the person's own sets/);
   const names = (await (await mcp(outside, key, "tools/list")).json()).result.tools.map(
@@ -137,7 +137,7 @@ test("a key made to act for you asks for cover and withdraws it through MCP", as
   expect(await tool(outside, key, "request_cover", { assignmentId: seatId, reason: "e2e trip" })).toEqual({
     data: { done: "requestSwap", assignmentId: seatId, status: "Asked for cover" },
   });
-  // The app itself shows it: My Sets lists the seat as asked for cover.
+  // The app itself shows it: My Schedule lists the seat as asked for cover.
   await page.goto("/set-manager");
   await expect(page.getByRole("button", { name: "Cancel cover request" }).first()).toBeVisible();
 
