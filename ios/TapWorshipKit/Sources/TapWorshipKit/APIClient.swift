@@ -134,7 +134,7 @@ public struct APIClient: Sendable {
 
   /// Pure: the timeout for one request.
   public static func timeout(method: String, path: String) -> TimeInterval {
-    if path.hasPrefix("/api/admin/assistant") { return assistantTimeout }
+    if path.hasPrefix("/api/assistant") { return assistantTimeout }
     guard method.uppercased() == "GET" else { return slowTimeout }
     // Import's calendar list and preview read the person's Google Calendar.
     if path.hasPrefix("/api/google-calendar/") { return slowTimeout }
