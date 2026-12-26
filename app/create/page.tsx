@@ -2,6 +2,7 @@
 // Create tab (admins only): define weekly set templates, run the
 // auto-scheduler, and see who has finished entering availability.
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import AttentionDot from "@/components/common/AttentionDot";
@@ -17,12 +18,12 @@ import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import AvailabilityCalendar from "@/components/AvailabilityCalendar";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { useOnceTrue } from "@/components/useOnceTrue";
 import TemplateModal from "@/components/TemplateModal";
 import GenerateModal, {
   type GenerateOptions,
   type TemplateColors,
 } from "@/components/GenerateModal";
-import StagedScheduleModal from "@/components/StagedScheduleModal";
 import DraftsModal from "@/components/DraftsModal";
 import type { DraftSummary } from "@/lib/drafts";
 import {
@@ -62,6 +63,13 @@ import type {
   StagedPlan,
   StagedSet,
 } from "@/lib/types";
+
+// The review workspace is the biggest thing this page can open and most visits
+// never do, so its code waits until a schedule is about to be generated or
+// reopened (`workspaceNeeded`).
+const StagedScheduleModal = dynamic(
+  () => import("@/components/StagedScheduleModal")
+);
 
 // Max rows the Recurring table shows per page.
 const TEMPLATES_PER_PAGE = 4;
@@ -164,6 +172,10 @@ function CreateView() {
   const [generateOpen, setGenerateOpen] = useState(false);
   // A generate run is in flight: the review workspace is open on its skeleton.
   const [generating, setGenerating] = useState(false);
+  // The options, a draft or a link to one is open, so the workspace comes next.
+  const workspaceNeeded = useOnceTrue(
+    generateOpen || draftsOpen || !!linkedDraftSlug || !!stagedPlan
+  );
   // Identifies the current run, so a result that arrives after the user closed
   // the workspace (or started another run) is discarded instead of applied.
   const generateRun = useRef(0);
@@ -1351,27 +1363,29 @@ function CreateView() {
         onCreated={reload}
       />
 
-      <StagedScheduleModal
-        plan={stagedPlan}
-        colors={planColors}
-        users={users}
-        teams={teams}
-        busy={busyAction === "apply"}
-        onApply={applyPlan}
-        onSaveDraft={saveDraft}
-        openedDraft={openedDraft}
-        loading={generating}
-        drafts={drafts}
-        onDeleteDraft={deleteDraft}
-        onClose={() => {
-          if (generating) cancelGenerate();
-          setStagedPlan(null);
-          // The next preview is its own thing — don't keep writing into the
-          // draft this one came from.
-          setOpenedDraft(null);
-          setDraftParam(null);
-        }}
-      />
+      {workspaceNeeded && (
+        <StagedScheduleModal
+          plan={stagedPlan}
+          colors={planColors}
+          users={users}
+          teams={teams}
+          busy={busyAction === "apply"}
+          onApply={applyPlan}
+          onSaveDraft={saveDraft}
+          openedDraft={openedDraft}
+          loading={generating}
+          drafts={drafts}
+          onDeleteDraft={deleteDraft}
+          onClose={() => {
+            if (generating) cancelGenerate();
+            setStagedPlan(null);
+            // The next preview is its own thing — don't keep writing into the
+            // draft this one came from.
+            setOpenedDraft(null);
+            setDraftParam(null);
+          }}
+        />
+      )}
 
       <DraftsModal
         open={draftsOpen}

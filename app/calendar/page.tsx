@@ -14,6 +14,7 @@
 // changed set's roster diff through PATCH /api/admin/sets/:id/roster.
 import { actingOrgId } from "@/lib/orgBranding";
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Banner from "@/components/common/Banner";
@@ -22,8 +23,8 @@ import Button from "@/components/common/Button";
 import Select from "@/components/common/Select";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { useOnceTrue } from "@/components/useOnceTrue";
 import CalendarMonth from "@/components/CalendarMonth";
-import { startOfMonth, startOfWeek } from "@/lib/calendarScroll";
 import { mergeSetWindows, missingRanges, unionRange } from "@/lib/sets";
 import SetDetailModal from "@/components/SetDetailModal";
 import CreateSetModal from "@/components/CreateSetModal";
@@ -31,7 +32,6 @@ import MySetsPanel from "@/components/MySetsPanel";
 import ExportModal from "@/components/ExportModal";
 import PreviewModeModal from "@/components/PreviewModeModal";
 import DraftsModal from "@/components/DraftsModal";
-import StagedScheduleModal from "@/components/StagedScheduleModal";
 import ShieldIcon from "@/components/common/ShieldIcon";
 import type { SetTypeColors } from "@/components/SetTypePicker";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
@@ -42,6 +42,7 @@ import {
   SETS_WINDOW_MAX_DAYS,
 } from "@/lib/constants";
 import { toYmd } from "@/lib/dates";
+import { keepPage, keptPage, pageKey, unlessSame } from "@/lib/pageCache";
 import { SET_PARAM } from "@/lib/setLink";
 import { replaceUrl } from "@/lib/urlParam";
 import { setStatus, type SetStatus } from "@/lib/setStatus";
@@ -70,6 +71,13 @@ import type {
   StagedSet,
 } from "@/lib/types";
 
+// The review workspace is the biggest thing this page can open and most visits
+// never do, so its code waits until Preview Mode is opened or linked to
+// (`workspaceNeeded`).
+const StagedScheduleModal = dynamic(
+  () => import("@/components/StagedScheduleModal")
+);
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // Sidebar resize bounds. Dragging the divider so the panel would be narrower
@@ -77,6 +85,20 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_PANEL_WIDTH = 220;
 const maxPanelWidth = () =>
   typeof window === "undefined" ? 600 : Math.round(window.innerWidth * 0.6);
+
+/**
+ * The days whose sets a month's view needs. The grid draws spillover days from
+ * the neighbouring months, so a week is padded on each side or those chips
+ * would be missing.
+ */
+function daysAroundMonth(firstOfMonth: Date): { start: number; end: number } {
+  const y = firstOfMonth.getFullYear();
+  const m = firstOfMonth.getMonth();
+  return {
+    start: new Date(y, m, -7).getTime(),
+    end: new Date(y, m + 1, 7).getTime(),
+  };
+}
 
 // useSearchParams() must sit under a Suspense boundary, so the page export
 // just wraps the real component in one (see app/login/page.tsx).
@@ -92,10 +114,27 @@ function CalendarView() {
   const { data: session } = useSession();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [sets, setSets] = useState<ApiSet[] | null>(null);
+  // Org context: the navbar switcher's view filter ("all" or one org), and
+  // which orgs I administer (gates the admin affordances per set).
+  const { orgs, viewOrgId, setViewOrg, adminOrgId, isAdminOf, isAdminAny } =
+    useOrgs();
+  const isAdmin = isAdminAny;
+
+  // Coming back to this tab starts from what it last showed, while the sets are
+  // asked for again. Not when a link names a set or a draft: whether that one
+  // exists has to be judged on the real answer.
+  const cacheKey = pageKey("/calendar", session?.user?.id, viewOrgId);
+  const [lastShown] = useState(() =>
+    searchParams.has(SET_PARAM) || searchParams.has(DRAFT_PARAM)
+      ? undefined
+      : keptPage<{ sets: ApiSet[]; swaps: ApiSwapRequest[] }>(cacheKey)
+  );
+  const [sets, setSets] = useState<ApiSet[] | null>(lastShown?.sets ?? null);
   // Cover requests the current user could take (already instrument-filtered by
   // /api/swaps). Powers the "you can cover this" hover popover on the calendar.
-  const [takeableSwaps, setTakeableSwaps] = useState<ApiSwapRequest[]>([]);
+  const [takeableSwaps, setTakeableSwaps] = useState<ApiSwapRequest[]>(
+    lastShown?.swaps ?? []
+  );
   // The open set is derived from the URL's ?set=<id>, not its own state — that
   // way the URL and the modal can never drift apart.
   const selectedSetId = searchParams.get(SET_PARAM);
@@ -169,6 +208,10 @@ function CalendarView() {
   // real answer ("no saved plans"), so it can't double as "not asked" — and a
   // ?draft= link has to know the difference before it says a slug is dead.
   const [draftsLoaded, setDraftsLoaded] = useState(false);
+  // Step 1 is open, or a link or a draft is heading straight for step 2.
+  const workspaceNeeded = useOnceTrue(
+    previewOpen || draftsOpen || !!linkedDraftSlug || !!previewPlan
+  );
   // Sidebar width; defaults to ~30% of the screen once mounted.
   const [panelWidth, setPanelWidth] = useState(420);
   // Per-org admin user lists (assignment dropdowns are scoped to the open
@@ -186,26 +229,19 @@ function CalendarView() {
   //
   // The opening window is deliberately lopsided. Forward, it's three months —
   // enough for the tab you just opened plus the planning anyone actually does,
-  // and it grows if you scroll past it. Backward, it's not a span but a fact
-  // about the view: the first cell the grid draws on open, which is the Sunday
-  // on or before the 1st. Anything less and the sets from earlier THIS month —
-  // already on screen — would be missing until something widened the window.
+  // and it grows if you scroll past it. Backward, it's exactly what the grid
+  // asks for as it opens (handleViewMonthChange), so that opening the page is
+  // one request for sets and not a second one for the days just before it.
   const [setsWindow, setSetsWindow] = useState(() => {
     const now = new Date();
     return {
-      start: startOfWeek(startOfMonth(now)).getTime(),
+      start: daysAroundMonth(now).start,
       end: now.getTime() + CALENDAR_WINDOW_AHEAD_DAYS * MS_PER_DAY,
     };
   });
 
   const [filter, setFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<SetStatus | "all">("all");
-
-  // Org context: the navbar switcher's view filter ("all" or one org), and
-  // which orgs I administer (gates the admin affordances per set).
-  const { orgs, viewOrgId, setViewOrg, adminOrgId, isAdminOf, isAdminAny } =
-    useOrgs();
-  const isAdmin = isAdminAny;
 
   // Switching the org view recreates refetchSets and re-runs its effect, so two
   // fetches can be in flight at once. Tag each with an id and let only the
@@ -253,9 +289,10 @@ function CalendarView() {
     ]);
     if (reqId !== setsReqId.current) return; // superseded by a newer refetch
     loadedRef.current = { scope: viewOrgId, start, end };
-    setSets(fresh);
-    setTakeableSwaps(swaps);
-  }, [orgs, viewOrgId, setsWindow, fetchRange]);
+    keepPage(cacheKey, { sets: fresh, swaps });
+    setSets((shown) => unlessSame(shown, fresh));
+    setTakeableSwaps((shown) => unlessSame(shown, swaps));
+  }, [orgs, viewOrgId, setsWindow, fetchRange, cacheKey]);
 
   // The org Preview Mode works in. Recurring sets and role catalogs are per
   // org, so the preview is always ONE org's: the one being viewed when that's
@@ -338,12 +375,7 @@ function CalendarView() {
   // start slides forward — dropping old history rather than the month you're
   // looking at, which is what would otherwise re-create the empty-month wall.
   const handleViewMonthChange = useCallback((firstOfMonth: Date) => {
-    const y = firstOfMonth.getFullYear();
-    const m = firstOfMonth.getMonth();
-    // The grid draws spillover days from the neighbouring months — pad a week
-    // each side so those chips aren't missing.
-    const gridStart = new Date(y, m, -7).getTime();
-    const gridEnd = new Date(y, m + 1, 7).getTime();
+    const { start: gridStart, end: gridEnd } = daysAroundMonth(firstOfMonth);
     setSetsWindow((w) => {
       let start = Math.min(w.start, gridStart);
       const end = Math.max(w.end, gridEnd);
@@ -1059,28 +1091,30 @@ function CalendarView() {
       {/* Step 2: the Create tab's review workspace, opened over the real
           rosters. Edits stay local until "Save Changes" (onApply) writes the
           diff back; leaving with unsaved edits asks first, inside the modal. */}
-      <StagedScheduleModal
-        plan={previewPlan}
-        mode="preview"
-        orgId={previewOrgId}
-        users={adminUsersByOrg[previewOrgId] ?? []}
-        teams={previewRefs?.teams ?? []}
-        colors={previewColors}
-        busy={previewSaving}
-        onApply={savePreview}
-        applyError={previewError}
-        onSaveDraft={saveDraft}
-        openedDraft={openedDraft}
-        drafts={drafts}
-        onDeleteDraft={deleteDraft}
-        onClose={() => {
-          setPreviewPlan(null);
-          setPreviewBase(null);
-          setPreviewError("");
-          setOpenedDraft(null);
-          setDraftParam(null);
-        }}
-      />
+      {workspaceNeeded && (
+        <StagedScheduleModal
+          plan={previewPlan}
+          mode="preview"
+          orgId={previewOrgId}
+          users={adminUsersByOrg[previewOrgId] ?? []}
+          teams={previewRefs?.teams ?? []}
+          colors={previewColors}
+          busy={previewSaving}
+          onApply={savePreview}
+          applyError={previewError}
+          onSaveDraft={saveDraft}
+          openedDraft={openedDraft}
+          drafts={drafts}
+          onDeleteDraft={deleteDraft}
+          onClose={() => {
+            setPreviewPlan(null);
+            setPreviewBase(null);
+            setPreviewError("");
+            setOpenedDraft(null);
+            setDraftParam(null);
+          }}
+        />
+      )}
 
       {/* A draft can outlive the sets it was about. Saying so once, over the
           workspace, is the only way an admin would learn that a roster they
