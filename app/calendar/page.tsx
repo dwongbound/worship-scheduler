@@ -14,6 +14,7 @@
 // changed set's roster diff through PATCH /api/admin/sets/:id/roster.
 import { actingOrgId } from "@/lib/orgBranding";
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Banner from "@/components/common/Banner";
@@ -22,6 +23,7 @@ import Button from "@/components/common/Button";
 import Select from "@/components/common/Select";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
+import { useOnceTrue } from "@/components/useOnceTrue";
 import CalendarMonth from "@/components/CalendarMonth";
 import { mergeSetWindows, missingRanges, unionRange } from "@/lib/sets";
 import SetDetailModal from "@/components/SetDetailModal";
@@ -30,7 +32,6 @@ import MySetsPanel from "@/components/MySetsPanel";
 import ExportModal from "@/components/ExportModal";
 import PreviewModeModal from "@/components/PreviewModeModal";
 import DraftsModal from "@/components/DraftsModal";
-import StagedScheduleModal from "@/components/StagedScheduleModal";
 import ShieldIcon from "@/components/common/ShieldIcon";
 import type { SetTypeColors } from "@/components/SetTypePicker";
 import { SWAPS_CHANGED_EVENT } from "@/components/Navbar";
@@ -70,6 +71,13 @@ import type {
 } from "@/lib/types";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+// The review workspace is the biggest thing this page can open and most visits
+// never do, so its code waits until Preview Mode is opened or linked to
+// (`workspaceNeeded`).
+const StagedScheduleModal = dynamic(
+  () => import("@/components/StagedScheduleModal")
+);
+
 
 // Sidebar resize bounds. Dragging the divider so the panel would be narrower
 // than MIN_PANEL_WIDTH closes it (drag all the way right to dismiss).
@@ -200,6 +208,10 @@ function CalendarView() {
   // The opening window is deliberately lopsided. Forward, it's three months —
   // enough for the tab you just opened plus the planning anyone actually does,
   // and it grows if you scroll past it. Backward, it's exactly what the grid
+  // Step 1 is open, or a link or a draft is heading straight for step 2.
+  const workspaceNeeded = useOnceTrue(
+    previewOpen || draftsOpen || !!linkedDraftSlug || !!previewPlan
+  );
   // asks for as it opens (handleViewMonthChange), so that opening the page is
   // one request for sets and not a second one for the days just before it.
   const [setsWindow, setSetsWindow] = useState(() => {
@@ -1066,28 +1078,30 @@ function CalendarView() {
       {/* Step 2: the Create tab's review workspace, opened over the real
           rosters. Edits stay local until "Save Changes" (onApply) writes the
           diff back; leaving with unsaved edits asks first, inside the modal. */}
-      <StagedScheduleModal
-        plan={previewPlan}
-        mode="preview"
-        orgId={previewOrgId}
-        users={adminUsersByOrg[previewOrgId] ?? []}
-        teams={previewRefs?.teams ?? []}
-        colors={previewColors}
-        busy={previewSaving}
-        onApply={savePreview}
-        applyError={previewError}
-        onSaveDraft={saveDraft}
-        openedDraft={openedDraft}
-        drafts={drafts}
-        onDeleteDraft={deleteDraft}
-        onClose={() => {
-          setPreviewPlan(null);
-          setPreviewBase(null);
-          setPreviewError("");
-          setOpenedDraft(null);
-          setDraftParam(null);
-        }}
-      />
+      {workspaceNeeded && (
+        <StagedScheduleModal
+          plan={previewPlan}
+          mode="preview"
+          orgId={previewOrgId}
+          users={adminUsersByOrg[previewOrgId] ?? []}
+          teams={previewRefs?.teams ?? []}
+          colors={previewColors}
+          busy={previewSaving}
+          onApply={savePreview}
+          applyError={previewError}
+          onSaveDraft={saveDraft}
+          openedDraft={openedDraft}
+          drafts={drafts}
+          onDeleteDraft={deleteDraft}
+          onClose={() => {
+            setPreviewPlan(null);
+            setPreviewBase(null);
+            setPreviewError("");
+            setOpenedDraft(null);
+            setDraftParam(null);
+          }}
+        />
+      )}
 
       {/* A draft can outlive the sets it was about. Saying so once, over the
           workspace, is the only way an admin would learn that a roster they
