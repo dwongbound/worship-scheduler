@@ -47,7 +47,7 @@ async function revokeAll(page: Page) {
   for (const k of keys) await page.request.delete(`/api/access-keys/${k.id}`);
 }
 
-test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({ page, playwright }) => {
+test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({ page, playwright, baseURL }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");
@@ -60,7 +60,7 @@ test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({
   await expect(card.getByText(key.slice(0, 10))).toHaveCount(0);
 
   // A fresh context: no session cookie, only the key.
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL });
   expect((await outside.get("/api/agent")).status()).toBe(401);
 
   const snapshot = await outside.get("/api/agent", { headers: { Authorization: `Bearer ${key}` } });
@@ -110,7 +110,7 @@ test("a key reads Rotaly read-only, and stops the moment it's revoked", async ({
   await outside.dispose();
 });
 
-test("a key made to act for you asks for cover and withdraws it through MCP", async ({ page, playwright }) => {
+test("a key made to act for you asks for cover and withdraws it through MCP", async ({ page, playwright, baseURL }) => {
   await login(page, "tess");
   await page.goto("/profile");
   const card = page.getByTestId("access-keys");
@@ -119,7 +119,7 @@ test("a key made to act for you asks for cover and withdraws it through MCP", as
   // The box goes back to off for the next key.
   await expect(card.getByLabel(CAN_WRITE_LABEL)).not.toBeChecked();
 
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL });
   const init = await (await mcp(outside, key, "initialize", {})).json();
   expect(init.result.instructions).toMatch(/confirm the person's own sets/);
   const names = (await (await mcp(outside, key, "tools/list")).json()).result.tools.map(

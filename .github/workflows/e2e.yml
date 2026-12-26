@@ -1,0 +1,85 @@
+name: E2E
+
+# The browser tests, split into jobs that run at the same time. Each job is
+# its own machine with its own server and freshly seeded database, so nothing
+# one job does can change another's result, and a red one re-runs on its own.
+#
+# This needs every spec FILE to pass on its own, against the seed alone: which
+# files share a job changes as tests are added. Tests inside one file run in
+# order and may build on each other.
+#
+# Every project in playwright.config.ts must appear below: a project no job
+# names is a spec file that silently never runs in CI, which is how
+# tablet.spec.ts went unrun after the tablet projects were added. All jobs use
+# the same docker compose "test" profile you run locally, so the environment
+# (TZ, db, browsers) matches exactly — just with the command overridden.
+#
+# e2e serves a PRODUCTION build (`npm run e2e:build`, then E2E_PROD=1 makes
+# playwright.config.ts run `next start`), not `next dev`: the dev server would
+# sometimes answer real nested API routes with its HTML 404 page for minutes
+# at a time, and a build is what production actually runs.
+on:
+  pull_request:
+    # Nothing here can change the website.
+    paths-ignore: ["ios/**", "**/*.md"]
+  push:
+    branches: [main]
+
+# A new push to a PR stops the run it replaces.
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: e2e-${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Let the others finish: one red job shouldn't hide what else is wrong.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: desktop-1, args: "--project=chromium --shard=1/4" }
+          - { name: desktop-2, args: "--project=chromium --shard=2/4" }
+          - { name: desktop-3, args: "--project=chromium --shard=3/4" }
+          - { name: desktop-4, args: "--project=chromium --shard=4/4" }
+          - { name: mobile-ios, args: "--project=mobile-ios" }
+          - { name: mobile-android, args: "--project=mobile-android" }
+          - { name: tablet, args: "--project=tablet-ipad --project=tablet-android" }
+    steps:
+      - uses: actions/checkout@v4
+      # env/ is gitignored (real secrets live there locally), so CI writes the
+      # throwaway TEST values itself. Nothing here is secret.
+      - name: Create env/test.env
+        run: |
+          mkdir -p env
+          cat > env/test.env <<'EOF'
+          POSTGRES_USER=worship
+          POSTGRES_PASSWORD=worship
+          POSTGRES_DB=worship_test
+          DATABASE_URL=postgresql://worship:worship@localhost:5433/worship_test
+          NEXTAUTH_URL=http://localhost:3100
+          NEXTAUTH_SECRET=test-only-secret
+          SEED_ADMIN_USERNAME=admin
+          SEED_ADMIN_PASSWORD=password123
+          ORG_KEYS=Sunday Church:test-sunday-key,Youth Ministry:test-youth-key
+          SUPERADMIN_EMAILS=superadmin@example.com
+          APP_TZ=America/Los_Angeles
+          EOF
+      # Both images at once, rather than each when its container starts.
+      - name: Pull images
+        run: docker compose --profile test pull --quiet
+      # CI=1 turns on the one retry and the annotations (playwright.config.ts).
+      - name: E2e tests (playwright)
+        run: >
+          docker compose --profile test run --rm -e CI=1 worship-scheduler-test
+          sh -c "npm ci && npm run e2e:build && E2E_PROD=1 npm run test:e2e -- ${{ matrix.args }}"
+      # Traces of anything that failed, a test that then passed included.
+      - name: Upload test artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results-${{ matrix.name }}
+          path: test-results/
+          if-no-files-found: ignore

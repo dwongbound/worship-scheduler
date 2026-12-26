@@ -288,7 +288,9 @@ migration locally (`npx prisma migrate dev --name <desc>`), commit
 **Gotchas:** use the **pooled** URL for the app at runtime but the **direct**
 URL for `migrate deploy`; always set `TZ` on Vercel (its runtime defaults to
 UTC and recurring set times would silently shift); Vercel Hobby is
-non-commercial/single-developer (Pro at $20/mo removes the ambiguity).
+non-commercial/single-developer (Pro at $20/mo removes the ambiguity); keep
+`regions` in `vercel.json` the same place as the Neon project (`pdx1` =
+`aws-us-west-2`, Oregon) — every query a page makes pays the distance.
 
 ⁶ Guards the daily cron (`/api/cron/daily`), which has no session to
 check — Vercel authenticates itself by sending `Authorization: Bearer
