@@ -59,6 +59,20 @@ const config: Config = {
           "0%, 80%, 100%": { transform: "translateY(0)", opacity: "0.5" },
           "40%": { transform: "translateY(-60%)", opacity: "1" },
         },
+        // The tapestry splash (common/TapestryLoadingScreen.tsx): its
+        // equalizer bars, the name's soft pulse, the rings behind them.
+        equalize: {
+          "0%, 100%": { transform: "scaleY(0.35)" },
+          "50%": { transform: "scaleY(1)" },
+        },
+        "pulse-name": {
+          "0%, 100%": { opacity: "0.6", transform: "scale(0.99)" },
+          "50%": { opacity: "1", transform: "scale(1.015)" },
+        },
+        radiate: {
+          "0%": { transform: "scale(0.6)", opacity: "0.6" },
+          "100%": { transform: "scale(1.8)", opacity: "0" },
+        },
         // An org's own splash icon breathing gently (LoadingScreen, when the
         // org picked an icon; the default look gets the wheel below).
         breathe: {
@@ -112,6 +126,9 @@ const config: Config = {
       },
       animation: {
         jump: "jump 1.2s ease-in-out infinite",
+        equalize: "equalize 1s ease-in-out infinite",
+        "pulse-name": "pulse-name 1.8s ease-in-out infinite",
+        radiate: "radiate 2s ease-out infinite",
         breathe: "breathe 2.4s ease-in-out infinite",
         wheel: "wheel 2.4s infinite",
         "wheel-click": "wheel-click 2.8s infinite",
