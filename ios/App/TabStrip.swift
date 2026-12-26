@@ -140,7 +140,10 @@ struct TabStrip: View {
     .task(id: swiping) {
       guard swiping else { return }
       while !Task.isCancelled {
-        let wait = max(0.02, (touchLock.lock.lapses ?? .now).timeIntervalSinceNow)
+        // Short naps, not one long sleep: the release shortens the lapse from
+        // 1.5 s to 0.2 s, and a sleep sized mid-drag kept the pages dead
+        // for the rest of it, so the next swipe right after didn't land.
+        let wait = min(0.05, max(0.02, (touchLock.lock.lapses ?? .now).timeIntervalSinceNow))
         try? await Task.sleep(for: .seconds(wait))
         if !touchLock.lock.isLocked(at: .now) {
           swiping = false
